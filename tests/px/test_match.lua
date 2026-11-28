@@ -351,7 +351,7 @@ local function new_match(opts)
       worms[#worms + 1] = setmetatable({
         id = (per_team > 2 and team * 1000 or team * 16) + index, team = team,
         alliance = team - 1, ammo_group = team - 1, hp = 100,
-        kind = "worm", x = 0, y = 0, vx = 0, vy = 0, facing = 1,
+        kind = "worm", x = 0, y = 0, vx = 0, vy = 0, facing = 1, shots_used = 0,
         gravity = 1, -- WA's normal
       }, Worm)
     end
@@ -5662,6 +5662,22 @@ do
   check("the settling keeps it for 10 s", M.gravity == high)
   M.message(w, wa.msg.FRAME_FINISH)
   check("the settling, the clock still for 10 s, puts it back", M.gravity == 0.014373779296875)
+  M.turn_start({ worm = w, active = w })
+  -- WA holds the clock between a weapon's shots, the worm free to act: 10 s
+  -- there (orange's Shadow-Bolt at 0.3x) put the gravity back mid-turn.
+  M.digit = 5
+  M.message(w, wa.msg.FRAME_FINISH)
+  M.digit = nil
+  M.message(w, wa.msg.FIRE_WEAPON)
+  w.shots_used = 1
+  for _ = 1, 700 do M.message(w, wa.msg.FRAME_FINISH) end
+  check("between two shots, the clock still for 14 s, keeps it", M.gravity == high, tostring(M.gravity))
+  w.shots_used = 0
+  for _ = 1, 500 do M.message(w, wa.msg.FRAME_FINISH) end
+  check("after the last shot, the clock still keeps it for 10 s", M.gravity == high)
+  M.message(w, wa.msg.FRAME_FINISH)
+  check("then puts it back", M.gravity == 0.014373779296875, tostring(M.gravity))
+  M.turn_end({ worm = w, active = w })
   M.turn_start({ worm = w, active = w })
   -- The retreat: the clock stands still, the gravity holds until the turn ends.
   M.digit = 5

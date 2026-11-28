@@ -48,6 +48,11 @@ function weapon.setup()
     if not gravity_factor or retreating then
       return
     end
+    -- WA holds the clock between a weapon's shots (the Shadow-Bolt's two): not a softlock.
+    if worm.turn and worm.shots_used > 0 then
+      clock_seen = {}
+      return
+    end
     local clock = wa.world.turn_clock()
     local seen = clock_seen[worm.id]
     if not seen or seen.clock ~= clock then
