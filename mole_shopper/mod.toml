@@ -1,6 +1,6 @@
 id = "px.mole_shopper"
 name = "Mole Shopper"
-version = "0.1.19"
+version = "0.1.20"
 author = "popka, 0rang3 and Project X authors; WormBench port"
 api_version = 5
 format_version = 2
@@ -23,6 +23,10 @@ frames = 1
 
 [sprites."sprites/thrown_ming_vase/hold.png"]
 frames = 1
+
+[sprites."sprites/thrown_ming_vase/trail.png"]
+fps = 15
+play = "loop"
 
 [[components]]
 id = "px.lantern"

@@ -35,7 +35,7 @@ local weapon = {
   },
   missile_sprite = {
     sheet = "sprites/thrown_dynamite/tdynamite.png", frames = 4,
-    animate = true, anim_speed = 1.7, hide = true,
+    animate = true, anim_speed = 1.7, spin = true, hide = true,
   },
 }
 

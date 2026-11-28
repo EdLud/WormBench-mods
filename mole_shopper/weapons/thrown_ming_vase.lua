@@ -7,7 +7,7 @@ return {
   install = function()
     wa.weapons.replace{
       copy_from = "stock.ming_vase", name = "Thrown Ming Vase", panel_icon = ART .. "icon.png",
-      sprite = ART .. "hold.png",
+      sprite = ART .. "body", -- 32 turns of the vase, which WA spins through in flight
       params = {sprite_columns = 1},
       worm_sprites = holds.PX_POSTURE,
       hold = {sheet = ART .. "hold.png", frames = 1, thrown = true,
@@ -25,7 +25,7 @@ return {
         retreat = 3000,
       },
       missile = {
-        animation = 5,
+        animation = 1,
         countdown = 0,
         fuse = 10000,
         gravity_pct = 120,
@@ -83,10 +83,11 @@ return {
             bias = 40,
             power = 55,
           },
+          -- Project X's sprite 250 is its red puff (sprite_curtis_250), not WA's.
           trail = {
             power = 25,
             speed = 200,
-            sprite = 250,
+            sprite = ART .. "trail.png",
           },
         },
       },
