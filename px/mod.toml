@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.115"
+version = "0.20.116"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -310,15 +310,6 @@ play = "loop"
 [sprites."sprites/helicopter/jumpin.png"]
 fps = 15
 play = "loop"
-
-[sprites."sprites/helicopter/dash_bar.png"]
-frames = 1
-
-[sprites."sprites/helicopter/dash_frame.png"]
-frames = 1
-
-[sprites."sprites/helicopter/dash_glow.png"]
-frames = 1
 
 [sprites."sprites/helicopter/dash_line.png"]
 frames = 1

@@ -20,8 +20,7 @@ function weapon.definition()
     panel_icon = "sprites/helicopter/heli_ico.png",
     sprites = {
       "sprites/helicopter/flying.png", "sprites/helicopter/jumpin.png",
-      "sprites/helicopter/dash_bar.png", "sprites/helicopter/dash_frame.png",
-      "sprites/helicopter/dash_glow.png", "sprites/helicopter/dash_line.png",
+      "sprites/helicopter/dash_line.png",
     },
     sounds = {
           "sounds/helicopter/helicopterloop.wav",
@@ -395,9 +394,10 @@ function weapon.setup()
     end
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
+  -- over the dash bar: 4 over its top, as the tooltip sits over the utility tray
   require("lib/weapon_hint").hint("px.helicopter", function()
     if dash_options().fuel > 0 then return "Helicopter\nPress Shift to dash" end
-  end)
+  end, { y = -77 })
 
   if wa.on.contact then
     wa.on.contact(function(worm, other, c)
@@ -409,17 +409,52 @@ function weapon.setup()
     end)
   end
 
-  if wa.on.draw and wa.draw and wa.draw.brush and wa.draw.ribbon then
+  if wa.on.hud and wa.hud.rect and wa.hud.size then
+    -- The dash bar in WA's wind bar's size and look: 181x17, white line, black inside,
+    -- corners notched, its right edge 9 in as the wind bar's. Its bottom is 3 over WA's
+    -- utility tray's top (53 up), so the tray has its place over the wind bar, shown or not.
+    local BAR_W, BAR_H, BAR_RIGHT, BAR_BOTTOM = 181, 17, 9, 56
+    local INNER_W, INNER_H = BAR_W - 4, BAR_H - 4
+    local BLACK, LINE = 0xFF000000, 0xFFFCFEFC -- WA's colours.img
+    local function rect(x, y, w, h, color) wa.hud.rect({ x = x, y = y, w = w, h = h, color = color }) end
+
+    local function draw_bar(h)
+      local full = dash_full()
+      if full <= 0 then return end
+      local sw, sh = wa.hud.size()
+      if sw <= 0 then return end
+      local x, y = sw - BAR_RIGHT - BAR_W, sh - BAR_BOTTOM - BAR_H
+      local line = h.dash_empty and 0xFFFF7070 or LINE
+      rect(x + 1, y + 1, BAR_W - 2, BAR_H - 2, BLACK)
+      rect(x + 1, y, BAR_W - 2, 1, line)
+      rect(x + 1, y + BAR_H - 1, BAR_W - 2, 1, line)
+      rect(x, y + 1, 1, BAR_H - 2, line)
+      rect(x + BAR_W - 1, y + 1, 1, BAR_H - 2, line)
+      for _, c in ipairs({ { 1, 1 }, { BAR_W - 2, 1 }, { 1, BAR_H - 2 }, { BAR_W - 2, BAR_H - 2 } }) do
+        rect(x + c[1], y + c[2], 1, 1, line)
+      end
+      rect(x + 2, y + 2, INNER_W, INNER_H, 0xE0363E82)
+      local w = math.floor(INNER_W * math.max(0, math.min(1, h.dash_left / full)) + 0.5)
+      if w > 0 then
+        local fill = 0xFF9C9DFE
+        if h.dash then
+          fill = 0xFFFE6A5A
+        elseif h.dash_empty then
+          fill = 0xFFD8282E -- run dry: red until it's full again
+        end
+        rect(x + 2, y + 2, w, INNER_H, fill)
+      end
+    end
+
+    wa.on.hud(function()
+      for _, h in pairs(helis) do
+        if h.flying and h.body and h.dash_left and h.worm.visible ~= false then draw_bar(h) end
+      end
+    end)
+  end
+
+  if wa.on.draw and wa.draw and wa.draw.ribbon then
     local ART = "sprites/helicopter/"
-    local bar = wa.draw.brush({ sprite = ART .. "dash_bar.png", blend = "alpha", depth = HELI_DEPTH })
-    local frame = wa.draw.brush({ sprite = ART .. "dash_frame.png", blend = "alpha", depth = HELI_DEPTH })
-    local glow = wa.draw.brush({ sprite = ART .. "dash_glow.png", blend = "add", depth = HELI_DEPTH })
-    local BAR_W, BAR_H, RING = 44, 10, 2 -- dash_frame.png: a grey and a black ring, as stock bars
-    local INNER_W, INNER_H = BAR_W - 2 * RING, BAR_H - 2 * RING
-    -- the bar's bottom above the heli's centre: clear of its rotor in level flight. It stays
-    -- there whatever the tilt (a dash tilts the heli into it, and it draws over the heli),
-    -- since following the tilted outline made it jump at every dash and bob with speed
-    local BAR_ABOVE = 25
 
     -- Streamlines hugging the heli, in the flying sprite's frame facing right (x ahead,
     -- y down): each bends round the nose like a U, follows the outline a few pixels out
@@ -509,36 +544,9 @@ function weapon.setup()
       end
     end
 
-    -- At the heli actor's drawn place: it follows the worm smoothly, the hidden worm doesn't.
-    local function draw_heli(h)
-      local body, worm = h.body, h.worm
-      local x, y = body.x, body.y
-      local full = dash_full()
-      if full > 0 then
-        local left = math.floor(x - BAR_W / 2 + 0.5)
-        local top = math.floor(y - BAR_ABOVE - BAR_H + 0.5)
-        local cx, cy = left + BAR_W / 2, top + BAR_H / 2
-        local w = INNER_W * math.max(0, math.min(1, h.dash_left / full))
-        local fx = left + RING + w / 2
-        bar:box(cx, cy, INNER_W, INNER_H, 0, 0, 0xE0363E82, worm)
-        if w > 0 then
-          if h.dash then
-            glow:box(fx, cy, w + 12, INNER_H + 12, 0, 0, 0x50FF4A2A, worm)
-            bar:box(fx, cy, w, INNER_H, 0, 0, 0xFFFE6A5A, worm)
-          elseif h.dash_empty then
-            bar:box(fx, cy, w, INNER_H, 0, 0, 0xFFD8282E, worm) -- run dry: red until it's full again
-          else
-            bar:box(fx, cy, w, INNER_H, 0, 0, 0xFF9C9DFE, worm)
-          end
-        end
-        frame:box(cx, cy, BAR_W, BAR_H, 0, 0, h.dash_empty and 0xFFFF7070 or 0xFFFFFFFF, worm)
-      end
-      draw_streaks(h, x, y, body.facing, worm)
-    end
-
     wa.on.draw(function()
       for _, h in pairs(helis) do
-        if h.flying and h.body and h.dash_left then draw_heli(h) end
+        if h.flying and h.body then draw_streaks(h, h.body.x, h.body.y, h.body.facing, h.worm) end
       end
     end)
   end

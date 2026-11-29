@@ -4,7 +4,8 @@ local tooltip = {}
 
 local COLOURS = { "red", "blue", "green", "yellow", "purple", "cyan" }
 local NOTICE_FRAMES = 150 -- 3 seconds at WA's 50 frames a second
-local readers = {}
+local Y = -57 -- its bottom 57 up: 4 over WA's utility tray, shown or not
+local readers, places = {}, {}
 local installed, window, showing, notice
 
 local function banner(text, alliance)
@@ -13,16 +14,17 @@ local function banner(text, alliance)
   wa.hud.message_top(line, { to = "coalition", alliance = alliance })
 end
 
-local function show(text, alliance)
-  local key = alliance .. "\0" .. text
+local function show(text, alliance, y)
+  y = y or Y
+  local key = alliance .. "\0" .. y .. "\0" .. text
   if key == showing then return end
   showing = key
   if not wa.hud.window then return banner(text, alliance) end
-  local spec = { text = text, border = COLOURS[alliance + 1] or "grey", to = "coalition", alliance = alliance }
+  local spec = { text = text, border = COLOURS[alliance + 1] or "grey", to = "coalition", alliance = alliance, y = y }
   if window then
     window:set(spec)
   else
-    spec.x, spec.y, spec.align, spec.font = -10, -30, "bottom_right", "medium"
+    spec.x, spec.align, spec.font = -10, "bottom_right", "medium"
     window = wa.hud.window(spec)
   end
 end
@@ -44,15 +46,17 @@ local function install()
     end
     local reader = worm.hp > 0 and readers[worm.weapon]
     local text = reader and reader(worm)
-    if text then show(text, worm.alliance) else close() end
+    if text then show(text, worm.alliance, places[worm.weapon]) else close() end
   end, { msgs = { wa.msg.FRAME_FINISH } })
   local function reset() notice = nil; close() end
   wa.on.turn_start(reset)
   wa.on.turn_end(reset)
 end
 
-function tooltip.hint(id, reader)
+-- opts.y: the window's y for this weapon, when it draws something of its own over the tray
+function tooltip.hint(id, reader, opts)
   readers[id] = reader
+  places[id] = opts and opts.y
   install()
 end
 

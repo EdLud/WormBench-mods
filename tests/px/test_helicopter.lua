@@ -1,13 +1,13 @@
 -- lua mods/tests/px/test_helicopter.lua
 -- Helicopter Dash: while Shift is held the heli flies as normal, only faster (at the Dash steering share of
--- its grip), then coasts on; the fuel drains and refills, the bar draws.
+-- its grip), then coasts on; the fuel drains and refills, the bar draws over WA's utility tray.
 -- Each press costs part of the bar; run dry, the bar turns red until it's full again.
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
 package.path = root .. "?.lua;" .. package.path
 
 package.loaded["wf-lib/own_time"] = { frames = function() return 1 end }
-local hints = {}
-package.loaded["lib/weapon_hint"] = { hint = function(id, reader) hints[id] = reader end }
+local hints, hint_opts = {}, {}
+package.loaded["lib/weapon_hint"] = { hint = function(id, reader, opts) hints[id], hint_opts[id] = reader, opts end }
 
 local function check(what, ok, detail)
   if not ok then error("FAIL: " .. what .. (detail and ("   [" .. tostring(detail) .. "]") or ""), 2) end
@@ -56,10 +56,10 @@ local function dash_frames(vx, vy, keys, n, k, steer, facing)
   return vx, vy
 end
 
-local handlers, draws, quads, ribbons, spawned, worms, shift, pops, booms
+local handlers, draws, huds, quads, ribbons, rects, spawned, worms, shift, pops, booms
 
 local function new_match(options)
-  handlers, draws, quads, ribbons, spawned, worms, shift, pops = {}, {}, {}, {}, {}, {}, false, {}
+  handlers, draws, huds, quads, ribbons, rects, spawned, worms, shift, pops = {}, {}, {}, {}, {}, {}, {}, {}, false, {}
   booms = {}
   wa = {
     depth = { FRONT = 0x10000 },
@@ -67,6 +67,11 @@ local function new_match(options)
     on = {
       worm_message = function(f) handlers[#handlers + 1] = f end,
       draw = function(f) draws[#draws + 1] = f end,
+      hud = function(f) huds[#huds + 1] = f end,
+    },
+    hud = {
+      rect = function(r) rects[#rects + 1] = r end,
+      size = function() return 640, 480 end,
     },
     sound = { play = function(_, id, opts)
       if id == 115 then pops[#pops + 1] = opts and opts.pitch end
@@ -142,7 +147,17 @@ local function draw()
   return quads
 end
 
-local function width(q) return q.points[2][1] - q.points[1][1] end
+-- The dash bar's rects as the pack draws them: the black inside, its four lines, the four
+-- corner pixels, the empty bar, then the fill. nil when none draws.
+local function bar()
+  rects = {}
+  for _, f in ipairs(huds) do f() end
+  if #rects == 0 then return nil end
+  return { inside = rects[1], top = rects[2], line = rects[2].color, back = rects[10], fill = rects[11],
+    width = rects[11] and rects[11].w or 0 }
+end
+
+local function filled(share) return math.floor(177 * share + 0.5) end
 
 local function strongest()
   local top = 0
@@ -150,8 +165,7 @@ local function strongest()
   return top
 end
 
-local BAR, FRAME = "sprites/helicopter/dash_bar.png", "sprites/helicopter/dash_frame.png"
-local GLOW, LINE = "sprites/helicopter/dash_glow.png", "sprites/helicopter/dash_line.png"
+local LINE = "sprites/helicopter/dash_line.png"
 
 local function sheets(list, sheet)
   local found = {}
@@ -162,16 +176,18 @@ end
 print("helicopter dash: direction, ramp, lock, steering, fuel")
 do
   local w = new_match()
-  check("its tooltip tells the player about the dash", hints["px.helicopter"](w) == "Helicopter\nPress Shift to dash")
+  check("its tooltip tells the player about the dash, over the dash bar",
+    hints["px.helicopter"](w) == "Helicopter\nPress Shift to dash" and hint_opts["px.helicopter"].y == -77)
   take_off(w)
   check("the take-off's full bar makes no pop", #pops == 0)
   local body = spawned[#spawned]
   body.x, body.y = 503.5, 301.25 -- drawn ahead of the worm, as the follow puts it
-  local bars, frames = sheets(draw(), BAR), sheets(quads, FRAME)
-  check("flying: a full stock-blue bar in its outline, above the heli's drawn place",
-    #bars == 2 and #frames == 1 and near(width(bars[2]), 40) and bars[2].color == 0xFF9C9DFE
-    and near(width(frames[1]), 44) and frames[1].points[1][1] == 482 and frames[1].points[3][2] < body.y - 21
-    and #sheets(quads, GLOW) == 0 and #ribbons == 0, frames[1].points[1][1])
+  draw()
+  local b = bar()
+  check("flying: a full stock-blue bar the wind bar's size, 3 over the utility tray, in its white line",
+    b and b.top.x == 451 and b.top.y == 407 and b.top.w == 179 and b.inside.h == 15 and b.line == 0xFFFCFEFC
+    and b.fill.x == 452 and b.fill.y == 409 and b.width == 177 and b.fill.h == 13 and b.fill.color == 0xFF9C9DFE
+    and #rects == 11 and #ribbons == 0, b and b.top.x .. "," .. b.top.y)
 
   w.keys = { up = true, right = true }
   shift = true
@@ -181,11 +197,6 @@ do
     near(w.vx, ex) and near(w.vy, ey) and near(w.vx, 1.2) and w.gravity == 0 and w.wind == 0, w.vx .. "," .. w.vy)
   frame(w)
   check("the heli turns its nose the way it goes, 30 degrees a frame", math.abs(body.angle - 315) < 1e-6, body.angle)
-  local level = frames[1].points[1][2]
-  body.x, body.y = 503.5, 301.25
-  local tilted = sheets(draw(), FRAME)[1]
-  check("the bar keeps its height over the tilted heli", tilted.points[1][2] == level and level == 266,
-    tilted.points[1][2] .. " " .. level)
   frame(w, 28)
   ex, ey = dash_frames(0, 0, w.keys, 30)
   check("held, up and right reach 300% of the heli's top speed (5) together: a diagonal is no faster",
@@ -206,11 +217,10 @@ do
     near(w.vx, ex) and near(w.vy, ey) and near(w.vx / w.vy, vx0 / vy0)
     and near(math.sqrt(w.vx * w.vx + w.vy * w.vy), 15), w.vx .. "," .. w.vy)
 
-  bars = sheets(draw(), BAR)
-  local lines = sheets(ribbons, LINE)  bars = sheets(draw(), BAR)
+  draw()
   local lines = sheets(ribbons, LINE)
-  check("dashing: the fill turns red and glows, streaks of air flow round the heli",
-    bars[2].color == 0xFFFE6A5A and #sheets(quads, GLOW) == 1 and #lines > 20 and #lines == #ribbons
+  check("dashing: the fill turns red, streaks of air flow round the heli",
+    bar().fill.color == 0xFFFE6A5A and #lines > 20 and #lines == #ribbons
     and lines[1].n == 5, #lines)
   local dashing, dashing_count = strongest(), #ribbons
 
@@ -235,17 +245,17 @@ do
   frame(w, 17)
   shift = false
   frame(w, 49)
-  bars = sheets(draw(), BAR)
+  draw()
   check("the refill runs from the dash's end at 30% of the burn: 71 frames, 14.2 fuel",
-    near(width(bars[2]), 40 * 0.3 * 71 / 150), width(bars[2]))
+    bar().width == filled(0.3 * 71 / 150), bar().width)
   check("slowed to the heli's own speed, the coast is over and the limit back",
     math.abs(w.vx) <= 5 and math.abs(w.vy) <= 5 and strongest() == 0 and w.steer == "true limited", w.steer)
   shift = true
   frame(w)
-  bars, frames = sheets(draw(), BAR), sheets(quads, FRAME)
+  b = bar()
   check("run dry, the bar refills red and Shift doesn't dash",
-    w.gravity == 0.2 and #pops == 0 and bars[2].color == 0xFFD8282E and frames[1].color == 0xFFFF7070,
-    string.format("%X", bars[2].color))
+    w.gravity == 0.2 and #pops == 0 and b.fill.color == 0xFFD8282E and b.line == 0xFFFF7070,
+    string.format("%X", b.fill.color))
   shift = false
   local waited = 0
   while #pops == 0 and waited < 1000 do frame(w); waited = waited + 1 end
@@ -257,8 +267,7 @@ do
   shift = true
   w.facing = 1
   frame(w)
-  bars, frames = sheets(draw(), BAR), sheets(quads, FRAME)
-  check("full again: the outline is white again", frames[1].color == 0xFFFFFFFF)
+  check("full again: the line is white again", bar().line == 0xFFFCFEFC)
   ex, ey = dash_step(-4, 3, {})
   check("moving, Shift with no arrow speeds it up the way it goes and turns it that way",
     near(w.vx, ex) and near(w.vy, ey) and near(w.vx / w.vy, -4 / 3) and w.facing == -1, w.vx .. "," .. w.vy)
@@ -447,7 +456,7 @@ do
   w.keys = { right = true }
   frame(w)
   check("dash fuel 0: no dash, no bar and no tooltip",
-    w.gravity == 0.2 and #sheets(draw(), BAR) == 0 and hints["px.helicopter"](w) == nil)
+    w.gravity == 0.2 and bar() == nil and hints["px.helicopter"](w) == nil)
 end
 
 print("helicopter dash: each press costs part of the bar, and a dry bar waits until it's full")
@@ -456,9 +465,8 @@ do
   take_off(w)
   shift, w.keys = true, { right = true }
   frame(w)
-  local bars = sheets(draw(), BAR)
   check("a press takes 15% of the bar, then the dash burns its frame",
-    w.gravity == 0 and near(width(bars[2]), 40 * (15 - 2.25 - 1) / 15), width(bars[2]))
+    w.gravity == 0 and bar().width == filled((15 - 2.25 - 1) / 15), bar().width)
   shift = false
   frame(w)
   shift = true
@@ -471,8 +479,8 @@ do
     shift = true
     frame(w)
     taps = taps + 1
-  until sheets(draw(), FRAME)[1].color == 0xFFFF7070 or taps > 20
-  check("tapping on runs it dry: 5 taps, then the outline turns red", taps == 5 and #pops == 0, taps)
+  until bar().line == 0xFFFF7070 or taps > 20
+  check("tapping on runs it dry: 5 taps, then the line turns red", taps == 5 and #pops == 0, taps)
   shift = false
   frame(w)
   shift = true
@@ -481,7 +489,7 @@ do
   shift = false
   local waited = 0
   while #pops == 0 and waited < 1000 do frame(w); waited = waited + 1 end
-  check("full again: the crate pop, once", #pops == 1 and sheets(draw(), FRAME)[1].color == 0xFFFFFFFF, waited)
+  check("full again: the crate pop, once", #pops == 1 and bar().line == 0xFFFCFEFC, waited)
   shift = true
   frame(w)
   check("and it dashes again", w.gravity == 0)

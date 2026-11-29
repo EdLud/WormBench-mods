@@ -45,7 +45,7 @@ These are public helpers, separate from Highlander's internal match state.
 Module tables and private globals are separate for each consuming bundle.
 
 `require("wf-lib/tooltip")` is the weapon tooltip: one window in WA's medium font
-at the bottom right, over the wind bar, bordered in the active team's colour
+at the bottom right, over the utility tray's place, bordered in the active team's colour
 and seen by that team's coalition. WormBench fades it out while WA's weapon
 panel is open.
 
@@ -55,7 +55,13 @@ local tooltip = require("wf-lib/tooltip")
 tooltip.hint("my.weapon", function(worm) return "My Weapon: " .. mode .. "\n+ next mode" end)
 -- Something that just happened, for three seconds (or `seconds`) of the turn.
 tooltip.notice(worm, "No space to launch!")
+-- A weapon that draws its own bar over the utility tray lifts its tooltip above it.
+tooltip.hint("my.vehicle", reader, { y = -77 })
 ```
+
+The tooltip's `y` defaults to -57, its bottom 57 pixels above the screen's
+bottom: 4 over the utility tray, so a tray sliding in never moves it. A hint's
+`{ y = ... }` sets it for that weapon (the Helicopter's dash bar uses -77).
 
 `\n` breaks lines. Run both from simulation callbacks. With an engine older
 than `wa.hud.window`, the text goes to WA's top banner instead, on one line.
