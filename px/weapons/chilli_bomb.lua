@@ -6,11 +6,12 @@ local weapon = {}
 local children = {}
 local pending = {}
 local shooter
+local launching = false -- a burst now is a child's, bursting as WA builds it
 
 local function on_explode(ev)
   local id = ev.missile
   if not id then return end
-  if children[id] then
+  if launching or children[id] then
     children[id] = nil
     return
   end
@@ -88,25 +89,28 @@ weapon.missile_sprite = {
 
 function weapon.setup()
 
-  children, pending, shooter = {}, {}, nil
+  children, pending, shooter, launching = {}, {}, nil, false
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON and worm.weapon == "px.chilli_bomb" then
       shooter = worm
     elseif msg == wa.msg.FRAME_FINISH and #pending > 0 then
       local owner = shooter or worm
-      for _, p in ipairs(pending) do
+      local list = pending
+      pending = {}
+      for _, p in ipairs(list) do
         for _ = 1, CHILDREN.count do
           local vx = wa.random(-196608, 196608) / 65536
           local vy = wa.random(-655360, -458752) / 65536
-          local id = wa.weapons.launch({
+          launching = true
+          local ok, id = pcall(wa.weapons.launch, {
             weapon = "px.chilli_bomb", owner = owner, x = p.x, y = p.y, vx = vx, vy = vy,
             missile = CHILDREN.missile,
           })
-          children[id] = true
+          launching = false
+          if ok and id then children[id] = true end
         end
       end
-      pending = {}
     end
   end, { msgs = { wa.msg.FIRE_WEAPON, wa.msg.FRAME_FINISH } })
 end

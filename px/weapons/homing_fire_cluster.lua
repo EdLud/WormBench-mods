@@ -90,11 +90,12 @@ local clustlets = {}
 local bursts = {}
 local blasts = {}
 local shooter
+local launching = false -- a burst now is a clustlet's, bursting as WA builds it
 
 local function on_explode(ev)
   local id = ev.missile
   if not id then return end
-  if clustlets[id] then
+  if launching or clustlets[id] then
     clustlets[id] = nil
     blasts[#blasts + 1] = { x = ev.x, y = ev.y }
   else
@@ -123,7 +124,7 @@ function weapon.definition()
 end
 
 function weapon.setup()
-  clustlets, bursts, blasts, shooter = {}, {}, {}, nil
+  clustlets, bursts, blasts, shooter, launching = {}, {}, {}, nil, false
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON and worm.weapon == "px.homing_fire_cluster" then
@@ -132,18 +133,21 @@ function weapon.setup()
     end
     if msg ~= wa.msg.FRAME_FINISH then return end
     local owner = shooter or worm
-    for _, p in ipairs(bursts) do
+    local list = bursts
+    if list[1] then bursts = {} end
+    for _, p in ipairs(list) do
       for _ = 1, CLUSTLETS do
         local vx = wa.random(-196608, 196608) / 65536
         local vy = wa.random(-655360, -458752) / 65536
-        local id = wa.weapons.launch({
+        launching = true
+        local ok, id = pcall(wa.weapons.launch, {
           weapon = "px.homing_fire_cluster", owner = owner, x = p.x, y = p.y, vx = vx, vy = vy,
           missile = CLUSTLET,
         })
-        if id then clustlets[id] = true end
+        launching = false
+        if ok and id then clustlets[id] = true end
       end
     end
-    if bursts[1] then bursts = {} end
     for _, p in ipairs(blasts) do
       wa.world.explode({ x = p.x, y = p.y, owner = owner, id = PUSH, damage = DAMAGE, below = false })
     end

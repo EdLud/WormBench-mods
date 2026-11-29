@@ -48,6 +48,15 @@ end
 def.on_explode({ missile = 0x5001, x = 100, y = 50 })
 hook(shooter, FINISH)
 assert(#launched == 5, "a clustlet's burst throws no more")
+wa.weapons.launch = function(spec)
+  launched[#launched + 1] = spec
+  def.on_explode({ missile = 0x6000 + #launched, x = spec.x, y = spec.y })
+  return nil
+end
+def.on_explode({ missile = 0x200, x = 10, y = 20 })
+hook(shooter, FINISH)
+hook(shooter, FINISH)
+assert(#launched == 10, "clustlets bursting as they are built (inside a body) throw no more")
 print("Fire Cluster Bomb passed")
 
 -- Digging Cluster Bomb: five digging clustlets at PX's fixed speeds.
@@ -67,6 +76,15 @@ end
 def.on_explode({ missile = 0x5003, x = 10, y = 20 })
 hook(shooter, FINISH)
 assert(#launched == 5)
+wa.weapons.launch = function(spec)
+  launched[#launched + 1] = spec
+  def.on_explode({ missile = 0x6000 + #launched, x = spec.x, y = spec.y })
+  return nil
+end
+def.on_explode({ missile = 0x200, x = 10, y = 20 })
+hook(shooter, FINISH)
+hook(shooter, FINISH)
+assert(#launched == 10, "clustlets bursting as they are built (inside a body) throw no more")
 print("Digging Cluster Bomb passed")
 
 -- Homing Digger: the rocket's burst throws one digger at three times its last
