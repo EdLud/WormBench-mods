@@ -5,7 +5,9 @@ local SPRITES = {
   big = { left = "sprites/king/leftbigking.png", right = "sprites/king/rightbigking.png" },
 }
 
-local TEAM = { red = 1, blue = 2, green = 3, yellow = 4, purple = 5, cyan = 6 }
+-- PX picks the sides by colour (worm.alliance), not by team.
+local COLOUR = { red = 0, blue = 1, green = 2, yellow = 3, purple = 4, cyan = 5 }
+local COLOUR_NAME = { [0] = "Red", "Blue", "Green", "Yellow", "Purple", "Cyan" }
 
 local FIFTHS = 5
 local ROOF_MIN = 150 -- PX's cave roof
@@ -17,12 +19,14 @@ local FLOOR_MIN = 24 -- land left under a dug cave
 local CORRIDOR_R = 9
 local TUNNEL_R = 7 -- zig-zag exit radius
 local TUNNEL_STEP = 3 -- one dig circle every 3 px
-local CHECK_INTERVAL = 5 -- PX checks the king every 5 frames
 local MS_PER_FRAME = 20 -- 50 fps lockstep
-local STAMP_DX, STAMP_DY = 0, 0
 local LAYOUT_FRAME = 5 -- lay out the round once WA has placed its worms
 local KING_BOX = { small = { w = 20, h = 40 }, big = { w = 40, h = 80 } }
+local KING_ART = { small = { w = 25, h = 40 }, big = { w = 40, h = 80 } } -- the PNGs
 local KING_NAME = "The King"
+local DEFENDER_INSET = 250 -- king and defenders: this far in from the middle of the edge fifth
+local SOUND_MINUTE = "sounds/king/1_minute_remains.wav"
+local SOUND_30 = "sounds/king/30_seconds_remain.wav"
 
 return function(ctx)
   local function opt(key, fallback)
@@ -35,30 +39,31 @@ return function(ctx)
   local king_size = opt("king_size", "small")
   if not KING_BOX[king_size] then king_size = "small" end
   local box = KING_BOX[king_size]
+  local art = KING_ART[king_size]
   local sprites = SPRITES[king_size]
   wa.assets.load{
     sprites = { sprites.left, sprites.right },
+    sounds = { SOUND_MINUTE, SOUND_30 },
     gpu_prefix = "sprites/king/",
   }
   local side_mode = opt("side", "left")
   local allow_carve = opt("allow_carve", true)
   local move_worms = opt("move_worms", true)
-  local attackersTeam = TEAM[opt("attackers_team", "red")] or 1
-  local defendersTeam = TEAM[opt("defenders_team", "blue")] or 2
+  local attackers = COLOUR[opt("attackers_team", "red")] or 0
+  local defenders = COLOUR[opt("defenders_team", "blue")] or 1
   local timerType = opt("timer_mode", "attack_only") == "defend_and_compensate"
     and "DefendAndCompensate" or "AttackOnly"
   local defenderGainMs = opt("defender_gain_ms", 5)
   local destroyPercent = opt("destruction_percent", 70)
-  local defenderInset = opt("defender_inset_px", 250) or 250 -- king and defenders, from the edge fifth
   local showTimer = opt("show_timer", true)
   local showKingHp = opt("show_king_hp", true)
 
   local size, water
-  local initialized, matchOver, winningTeam, winReason = false, false, nil, ""
+  local initialized, matchOver, winner, winReason = false, false, nil, ""
   local king
   local timerMs = (opt("attack_time_seconds", 300) or 300) * 1000
-  local lastWormId = 99
-  local frameCheck = 0
+  -- The turn's worm, and whether WA's turn clock ran this frame (PX's IsTimerActive).
+  local turnWorm, lastClock = nil, nil
 
   local function px(v) return math.floor(v + 0.5) end
 
@@ -187,7 +192,7 @@ return function(ctx)
   end
 
   local function find_spot(side)
-    local centre = slice_centre(side, defenderInset)
+    local centre = slice_centre(side, DEFENDER_INSET)
     local offsets = { 0, -12, 12, -24, 24, -36, 36 }
     local thin
     for _, dx in ipairs(offsets) do
@@ -206,7 +211,7 @@ return function(ctx)
   end
 
   local function open_spot(side)
-    local centre = slice_centre(side, defenderInset)
+    local centre = slice_centre(side, DEFENDER_INSET)
     local offsets = { 0, -16, 16, -32, 32 }
     for _, dx in ipairs(offsets) do
       local x = centre + dx
@@ -224,24 +229,16 @@ return function(ctx)
     local ky = spot.floorY - box.h
     if kx < 0 then kx = 0 end
     if kx + box.w > size.w then kx = size.w - box.w end
-    wa.land.stamp{ sprite = sprites[spot.side], frame = 0,
-      x = kx + STAMP_DX, y = ky + STAMP_DY }
+    -- wa.land.stamp centres the frame; Project X draws the art's top-left at the box's.
+    wa.land.stamp{ sprite = sprites[spot.side], frame = 0, x = kx + art.w // 2, y = ky + art.h // 2 }
     spot.kingX, spot.kingY = kx, ky
-    local feet = first_air(kx + math.floor(box.w / 2), ky + 2)
-    wa.log(string.format("[AutoKTK] king bottom edge at %s, floor at %s (gap %s)",
-      tostring(feet), tostring(spot.floorY),
-      feet and tostring(spot.floorY - feet) or "?"))
-    wa.log(string.format("[AutoKTK] stamp at (%d,%d) frame %d; ground under feet: %s; floorY %s",
-      kx, ky, wa.world.frame() or -1,
-      tostring(wa.land.solid(kx + math.floor(box.w / 2), ky + box.h)),
-      tostring(spot.floorY)))
     return kx, ky
   end
 
-  local function team_worms(team)
+  local function side_worms(colour)
     local list = {}
     for _, w in ipairs(wa.worms.all()) do
-      if w.team == team and w.hp > 0 then list[#list + 1] = w end
+      if w.alliance == colour and w.hp > 0 then list[#list + 1] = w end
     end
     return list
   end
@@ -273,13 +270,13 @@ return function(ctx)
     if x0 < near0 then x0 = near0 end
     if x1 > near1 then x1 = near1 end
     local face = spot.side == "right" and -1 or 1
-    spread(team_worms(defendersTeam), x0, x1, row, face)
+    spread(side_worms(defenders), x0, x1, row, face)
   end
 
   local function move_attackers(kingSide)
     local side = kingSide == "right" and "left" or "right"
     local centre = slice_centre(side)
-    local list = team_worms(attackersTeam)
+    local list = side_worms(attackers)
     local n = #list
     if n == 0 then return end
     local face = side == "right" and -1 or 1
@@ -308,7 +305,7 @@ return function(ctx)
     local k = {
       x1 = kx, y1 = ky, x2 = kx + box.w, y2 = ky + box.h,
       totalArea = total, currentArea = total,
-      threshold = math.floor(total * (1 - destroyPercent / 100)),
+      threshold = total - total * destroyPercent // 100,
       active = total > 0, destroyed = false, percent = 0,
     }
     if total == 0 then
@@ -319,11 +316,11 @@ return function(ctx)
 
   local function check_king(k)
     if not k or not k.active or k.destroyed then return false end
+    -- As PX: only a loss counts, so land added in the box (a Girder) never heals the king.
     local n = count_solid(k.x1, k.y1)
+    if n >= k.currentArea then return false end
     k.currentArea = n
-    if k.totalArea > 0 then
-      k.percent = math.floor(((k.totalArea - n) * 100) / k.totalArea)
-    end
+    k.percent = (k.totalArea - n) * 100 // k.totalArea
     if n <= k.threshold then
       k.destroyed = true
       return true
@@ -331,15 +328,16 @@ return function(ctx)
     return false
   end
 
-  local function eliminate(losingTeam, winner, reason)
+  -- Every team of the losing colour surrenders.
+  local function eliminate(losers, winning, reason)
     if matchOver then return end
     matchOver = true
-    winningTeam = winner
+    winner = winning
     winReason = reason
-    wa.log(string.format("[AutoKTK] %s; team %d loses", reason, losingTeam))
-    for _, w in ipairs(wa.worms.all()) do
-      if w.team == losingTeam and w.hp > 0 then w:hit(w.hp) end
-    end
+    wa.log(string.format("[AutoKTK] %s: %s surrenders", reason, COLOUR_NAME[losers]))
+    local teams = {}
+    for _, w in ipairs(side_worms(losers)) do teams[w.team] = true end
+    for _, team in ipairs(wa.sorted(teams)) do wa.teams.surrender(team) end
   end
 
   local function format_time(ms)
@@ -400,7 +398,31 @@ return function(ctx)
     end
   end
 
-  wa.on.worm_message(function(worm)
+  local function tick_timer()
+    local clock = turnWorm and wa.world.turn_clock()
+    local running = clock ~= nil and lastClock ~= nil and clock < lastClock
+    lastClock = clock
+    if not running then return end
+
+    local side = turnWorm.alliance
+    if side == attackers then
+      local before = timerMs
+      timerMs = timerMs - MS_PER_FRAME
+      if before > 60000 and timerMs <= 60000 then wa.sound.play(turnWorm, SOUND_MINUTE) end
+      if before > 30000 and timerMs <= 30000 then wa.sound.play(turnWorm, SOUND_30) end
+      if timerMs <= 0 then
+        timerMs = 0
+        eliminate(attackers, defenders, "attack timer expired")
+      end
+    elseif timerType == "DefendAndCompensate" and side == defenders then
+      timerMs = timerMs + defenderGainMs
+    end
+  end
+
+  wa.on.turn_start(function(event) turnWorm, lastClock = event.worm, nil end)
+  wa.on.turn_end(function() turnWorm, lastClock = nil, nil end)
+
+  wa.on.frame(function()
     if not initialized and (wa.world.frame() or 0) >= LAYOUT_FRAME then
       initialized = true
       local ok, err = pcall(layout)
@@ -408,32 +430,13 @@ return function(ctx)
     end
     if matchOver or not king then return end
 
-    local isNewFrame = worm.id <= lastWormId
-    lastWormId = worm.id
+    tick_timer()
+    if matchOver then return end
 
-    if worm.turn then
-      if worm.team == attackersTeam then
-        timerMs = timerMs - MS_PER_FRAME
-        if timerMs <= 0 then
-          timerMs = 0
-          eliminate(attackersTeam, defendersTeam, "attack timer expired")
-          return
-        end
-      elseif timerType == "DefendAndCompensate" and worm.team == defendersTeam then
-        timerMs = timerMs + defenderGainMs
-      end
+    if check_king(king) then
+      eliminate(defenders, attackers, KING_NAME .. " destroyed")
     end
-
-    if isNewFrame then
-      frameCheck = frameCheck + 1
-      if frameCheck >= CHECK_INTERVAL then
-        frameCheck = 0
-        if check_king(king) then
-          eliminate(defendersTeam, attackersTeam, KING_NAME .. " destroyed")
-        end
-      end
-    end
-  end, { msgs = { wa.msg.FRAME_FINISH } })
+  end)
 
   wa.on.hud(function()
     if not initialized or not king then return end
@@ -451,8 +454,8 @@ return function(ctx)
       end
       wa.hud.line(line)
     end
-    if matchOver and winningTeam then
-      wa.hud.line(string.format("=== TEAM %d WINS (%s) ===", winningTeam, winReason))
+    if matchOver and winner then
+      wa.hud.line(string.format("=== %s WINS (%s) ===", COLOUR_NAME[winner]:upper(), winReason))
     end
   end)
 end

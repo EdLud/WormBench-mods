@@ -6700,9 +6700,10 @@ do
     local found = 0
     -- The ports with files of their own (reddaz's) register their sounds
     -- in them, outside Highlander's entries, as PyroMan's turrets do theirs
-    -- (lib/pyro_turret.lua, test_turrets.lua).
+    -- (lib/pyro_turret.lua, test_turrets.lua) and Kill the King its voice lines
+    -- (components/kill_the_king.lua, test_kill_the_king.lua).
     local OWN_FILES = { "sounds/attack_helicopter/", "sounds/buffalo/", "sounds/bunker_buster/", "sounds/ninja_star/",
-      "sounds/pyro_turrets/" }
+      "sounds/pyro_turrets/", "sounds/kill_the_king/" }
     local function own(rel)
       for _, dir in ipairs(OWN_FILES) do
         if rel:sub(1, #dir) == dir then return true end
