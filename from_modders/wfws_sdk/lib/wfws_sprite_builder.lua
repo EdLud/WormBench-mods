@@ -20,7 +20,7 @@
 --
 --   DIG isn't a state: a digging round has no art of its own. The record's
 --     dig sprite indexes are zeroed (a mole or the wsv* frames would draw
---     underneath), and the builder simply cycles the flight sheet while the
+--     underneath), and the builder cycles the flight sheet while the
 --     nose is in the land. See `dig =` below.
 --
 -- API:
@@ -87,8 +87,12 @@
 -- `wf.sdk` dependency, so this bundle requires it by its public module name.
 
 local shared = require("wf-lib/holds")
+local swing = require("wf-lib/wfws_swing")
+local trail_lib = require("wf-lib/wfws_trail")
 
 local M = {}
+M.clip_pose = swing.clip_pose
+M.swing = swing
 
 local ANIM_TYPE = {
   track = 2,
@@ -116,7 +120,7 @@ local ANIM_SPEED = { slow = 0.5, medium = 0.8, fast = 1.35 }
 -- authored pointing up, so carrying the offset over would tilt every stamp of
 -- an off-axis sheet. A mirrored (left-facing) pose keeps its side in the sign.
 --
--- Entries aren't dropped on despawn: the explosion callback runs around the
+-- Entries are not dropped on despawn: the explosion callback runs around the
 -- same time, and the id may still be needed for a frame. The table is bounded
 -- instead, and a reset only costs one frame for anything still in flight.
 local drawn_by = {}
@@ -183,7 +187,7 @@ local function sign(n) return n > 0 and 1 or (n < 0 and -1 or 0) end
 -- instead of looping it hard back to the first frame, which is what an
 -- animation authored to reverse itself needs. The phase still spans one
 -- forwards-plus-backwards pass, so `anim_speed` means the same thing either way,
--- and the two endpoints aren't held for a double frame.
+-- and the two endpoints are not held for a double frame.
 function M.cyclical_frame(phase, anim_speed, num_frames, pingpong)
   if not phase then phase = 0.0 end
   local spd = (anim_speed or 1.0) * 30 / 1000
@@ -217,7 +221,7 @@ end
 -- ground. On the ground (`grounded`) this holds `rest` and lets the art lean at
 -- most `up` degrees above it or `down` below it while the animal steps. In the
 -- air it tracks the velocity exactly like `track`: a flying animal points where
--- it flies, as PX's sheep art does. Angles are radians; the
+-- it flies, which is what PX's sheep art does. Angles are radians; the
 -- caller keeps the three limits.
 function M.roam_angle(vx, vy, rest, up, down, speed, grounded, prev)
   if not grounded then
@@ -279,6 +283,7 @@ local function dig_settings(o, size)
     scale = t.scale ~= nil and (t.scale * (size or 1.0)) or nil,
     mirror = t.mirror,
     z = t.z,
+    trail = type(t.trail) == "table" and trail_lib.create(t.trail) or nil,
   }
 end
 
@@ -372,6 +377,9 @@ local function resolve(o, size, offset)
   end
   -- `homing = { arm = ms, time = ms, sheet = "...", ... }`: art for the
   -- homing window, resolved once at install like every other role.
+  if type(o.trail) == "table" then
+    cfg.trail = trail_lib.create(o.trail)
+  end
   if type(o.homing) == "table" then
     local h = resolve(o.homing, size, offset)
     h.arm = o.homing.arm or 0
@@ -597,8 +605,8 @@ function M.flight(ctx, opts)
   -- Bounded per-missile state. `gone` (a follower's brain) is what normally
   -- clears these, and a missile that never gets a follower has no brain to run:
   -- a stock walk pose WA draws itself, a `states` entry with `native`, a roam
-  -- primary before takeoff. Without the sweep those leave `kind`/`sig`/`active`/...
-  -- behind for the rest of the match. First sightings are kept in the order they
+  -- primary before takeoff. Those used to leave `kind`/`sig`/`active`/... behind
+  -- for the rest of the match. First sightings are kept in the order they
   -- arrived, which is age order, and the head is dropped once it is a second old
   -- with no follower to clean up after it. The clock has to be the world frame:
   -- `age[id]` stops advancing on exactly the paths that return early and never
@@ -711,6 +719,7 @@ function M.flight(ctx, opts)
       logged[id] = nil
       age[id] = nil
       deferred[id], deferred_at[id] = nil, nil
+      trail_lib.forget_all(id)
       b:remove()
     end
   end
@@ -733,7 +742,7 @@ function M.flight(ctx, opts)
       local now = frame_now()
       local was_deferred = deferred[id] == true
       if was_deferred and deferred_at[id] == now then
-        -- Same frame, other phase: the round hasn't had time to go.
+        -- Same frame, other phase: the round has not had time to go.
         return
       end
       ent = classify(m, was_deferred)
@@ -800,7 +809,7 @@ function M.flight(ctx, opts)
         -- render slot, it is an exact signal that beats the key.
         if fly_pose and m.sprite == fly_pose then flying[id] = true end
       end
-      -- A stock walk pose: leave the ground to WA until the
+      -- A stock walk pose is WA art: leave the ground to WA until the
       -- animal is airborne. Without one nothing draws the walk, so the builder
       -- keeps drawing it (`anim = roam` rests it on the ground).
       if roam and ent.ident == "main" and walk_pose and not flying[id] then
@@ -880,6 +889,7 @@ function M.flight(ctx, opts)
         cfg = cfg, gen = gen,
         actor = wa.actors.spawn({
           sprite = cfg.sheet, x = m.x, y = m.y,
+          gravity = 0,
           -- No worm has the turn while a worm that lost control is still
           -- flying its shot, and a spawn without an owner errors: the bits
           -- then flew with the stock sprite hidden and no art at all. The follower
@@ -1006,6 +1016,11 @@ function M.flight(ctx, opts)
       b.x = m.x + ox * cr - oy * sr
       b.y = m.y + ox * sr + oy * cr
     end
+    local trail = (digging and dig.trail) or cfg.trail
+    if trail then
+      trail_lib.emit(trail, id, b.x, b.y, m.vx or 0, m.vy or 0,
+        world_deg, b.facing, frame_now())
+    end
   end)
 end
 
@@ -1039,10 +1054,14 @@ M.PX_HANDS = shared.PX_HANDS
 -- ---------------------------------------------------------------------------
 local HOLD_DEPTH = 0x10000          -- `worm_hold.rs`: our.depth.FRONT
 local HOLD_HAND_CELL = 60.0         -- PX's three hand sheets are 60x60
-local HOLD_AIM_STATES = { ready = true, charging = true, prefiring = true }
+local HOLD_AIM_STATES = {
+  ready = true, charging = true, prefiring = true,
+}
 -- WA's firing frames. They are the two frames of a shot, which is why a firing
 -- animation needs a window of its own (`fire.ticks`).
-local HOLD_FIRE_STATES = { firing = true, fired = true }
+local HOLD_FIRE_STATES = {
+  firing = true, fired = true,
+}
 -- The keys the engine reads off `hold` (`HoldSpec`). Everything else in the
 -- table is ours: cells, offset, silent sheet, `weapon`, `size`, `hand_size`.
 local HOLD_KEYS = {
@@ -1057,10 +1076,6 @@ local HOLD_KEYS = {
 
 local hold_entries = {}
 local hold_state = {}              -- [entry][worm id] = { counter, phase, frame, muted }
--- The swing is one at a time: WA is turn based, so exactly one worm can hold a
--- weapon up and press Space. `swing_of[entry] = { worm, start, aim, facing,
--- taken, hit }`, and no per-worm table for it.
-local swing_of = {}
 local hold_hooked = false
 
 -- `grow` from `worm_hold.rs`: the 20-frame draw-out, one invisible frame first.
@@ -1140,9 +1155,9 @@ function M.hold_needs_lua(spec)
   local hand = spec.hand_offset
   if type(hand) == "table" and ((hand.x or 0) ~= 0 or (hand.y or 0) ~= 0) then return true end
   if spec.clip ~= nil or spec.echo ~= nil or spec.swing ~= nil then return true end
-  -- A firing role is always ours: the engine draws nothing after its two firing
-  -- frames, and px_hold_art draws only inside them.
-  if spec.fire ~= nil then return true end
+  -- A firing or buffering role is always ours: the engine draws nothing after
+  -- its two firing frames, and has no native buffer state at all.
+  if spec.fire ~= nil or spec.buffer ~= nil then return true end
   -- The held art on WA's firing frames is ours too (`keep_firing`): the engine
   -- draws it there only while `h.firing` is set, which a burst repeats without.
   if spec.keep_firing ~= nil then return true end
@@ -1155,119 +1170,6 @@ function M.hold_needs_lua(spec)
   -- A second hand is the layer's: `HoldSpec` has exactly one hand slot.
   if type(spec.extra_hand) == "table" and spec.extra_hand.draw ~= false then return true end
   return false
-end
-
--- ---------------------------------------------------------------------------
--- The Space swing (`swing` in the spec, `project.aimClip` in the editor).
---
--- A clip is data, not Lua: keyframes over 50 Hz ticks, each holding an angle
--- added to the drawn one, a dx/dy in sheet pixels, a size multiplier, an
--- optional strip frame and alpha, and the easing that reaches it. `M.clip_pose`
--- is a pure function of the ticks since the press, which is what keeps the two
--- halves honest: the simulation decides *when* (the key edge, the finish) and
--- the draw decides *how it looks*, from the same arithmetic the editor's
--- preview runs. Nothing here reads the render clock, and nothing writes state
--- from inside `wa.on.draw`.
--- ---------------------------------------------------------------------------
-local CLIP_EASE = {
-  linear = function(t) return t end,
-  in_quad = function(t) return t * t end,
-  out_quad = function(t) return 1 - (1 - t) * (1 - t) end,
-  inout_quad = function(t)
-    if t < 0.5 then return 2 * t * t end
-    return 1 - 2 * (1 - t) * (1 - t)
-  end,
-  in_cubic = function(t) return t * t * t end,
-  out_cubic = function(t) return 1 - (1 - t) ^ 3 end,
-  inout_cubic = function(t)
-    if t < 0.5 then return 4 * t * t * t end
-    return 1 - 4 * (1 - t) ^ 3
-  end,
-  out_back = function(t)
-    local c = 1.70158
-    local u = t - 1
-    return 1 + (c + 1) * u * u * u + c * u * u
-  end,
-  out_elastic = function(t)
-    if t == 0 or t == 1 then return t end
-    local u = t - 1
-    return 2 ^ (-10 * t) * wa.math.sin((u * 10 - 0.75) * (2 * math.pi / 3)) + 1
-  end,
-  hold = function(t)
-    if t >= 1 then return 1 end
-    return 0
-  end,
-}
-
-local function clip_lerp(a, b, f)
-  return a + (b - a) * f
-end
-
--- The pose at `t` ticks. Keys are read in file order but sorted by `t` once, at
--- install, so this stays allocation-free enough for a draw callback: it returns
--- one small table per call and the caller drops it.
-function M.clip_pose(clip, t)
-  local keys = clip and clip.keys
-  if not keys or #keys == 0 then return nil end
-  local first, last = keys[1], keys[#keys]
-  if t <= first.t then
-    return { angle = first.angle or 0, dx = first.dx or 0, dy = first.dy or 0,
-      scale = first.scale or 1, frame = first.frame, alpha = first.alpha or 1 }
-  end
-  if t >= last.t then
-    return { angle = last.angle or 0, dx = last.dx or 0, dy = last.dy or 0,
-      scale = last.scale or 1, frame = last.frame, alpha = last.alpha or 1 }
-  end
-  local i = 1
-  while i < #keys and keys[i + 1].t <= t do i = i + 1 end
-  local a, b = keys[i], keys[i + 1]
-  local span = b.t - a.t
-  local raw = span > 0 and (t - a.t) / span or 1
-  local ease = CLIP_EASE[b.ease or "inout_quad"] or CLIP_EASE.inout_quad
-  local f = ease(raw)
-  local a_scale, b_scale = a.scale or 1, b.scale or 1
-  local a_alpha, b_alpha = a.alpha or 1, b.alpha or 1
-  return {
-    angle = clip_lerp(a.angle or 0, b.angle or 0, f),
-    dx = clip_lerp(a.dx or 0, b.dx or 0, f),
-    dy = clip_lerp(a.dy or 0, b.dy or 0, f),
-    scale = clip_lerp(a_scale, b_scale, f),
-    -- A frame is an index, not a number to blend: it steps at the segment end.
-    frame = (raw >= 1) and b.frame or a.frame,
-    -- `fade = false` on the key makes opacity step the same way: hold the
-    -- previous value for the segment, then land on this key's. A snap-back (the
-    -- art returning to the worm after a cut) must not fade on the way.
-    alpha = b.fade == false and a_alpha or clip_lerp(a_alpha, b_alpha, f),
-  }
-end
-
--- Sorted copy of a clip's keys, so `clip_pose` never has to sort in a callback.
-local function clip_prepare(clip)
-  if type(clip) ~= "table" or type(clip.keys) ~= "table" or #clip.keys == 0 then
-    return nil
-  end
-  local keys = {}
-  for i = 1, #clip.keys do
-    local k = clip.keys[i]
-    if type(k) == "table" and type(k.t) == "number" then keys[#keys + 1] = k end
-  end
-  table.sort(keys, function(a, b) return a.t < b.t end)
-  if #keys == 0 then return nil end
-  local echo = type(clip.echo) == "table" and clip.echo or nil
-  return {
-    keys = keys,
-    ticks = math.max(1, math.floor(clip.ticks or keys[#keys].t or 1)),
-    finish = clip.finish,
-    -- The trail behind a swing: the same clip evaluated at earlier ticks, each
-    -- ghost fainter than the last. Nothing is recorded, because the pose is a
-    -- pure function of the tick, so a ghost costs one `clip_pose` and one quad.
-    echo = echo and {
-      count = math.max(1, math.min(8, math.floor(echo.count or 3))),
-      every = math.max(1, math.floor(echo.every or 2)),
-      fade = math.max(0.05, math.min(0.95, echo.fade or 0.55)),
-      blend = echo.blend == "add" and "add" or "alpha",
-    } or nil,
-  }
 end
 
 local function hold_mute(entry, on)
@@ -1283,7 +1185,7 @@ local function hold_mute(entry, on)
 end
 
 -- One aiming frame of the engine's draw, as a quad: `draw_holds` in
--- `worm_hold.rs`, aim branch only. The put-away and firing poses aren't drawn
+-- `worm_hold.rs`, aim branch only. The put-away and firing poses are not drawn
 -- here, because the engine keeps them (PX's aiming has no put-away of its own).
 -- The second hand (`extra_hand`): the same measurement as the engine's hand
 -- (`rot - PI*radial_rotation` for the position, `rot + PI*rotation` for the
@@ -1378,7 +1280,7 @@ local function hold_draw_aim(entry, w, ws, pose, firing_hold, alpha_mul, blend, 
   hold_quad(entry.sheet, cx, cy, ang,
     entry.cell_w * size * 0.5, entry.cell_h * size * 0.5, facing, frame, w, alpha, blend)
 
-  if not weapon_only and entry.hand and entry.draw_hand ~= false and (entry.hand_radius or 0) ~= 0 then
+  if not weapon_only and entry.hand and entry.draw_hand ~= false then
     local hx = w.x + facing * wa.math.sin(rot_h) * entry.hand_radius
     local hy = w.y - wa.math.cos(rot_h) * entry.hand_radius
     local h_ang = (static and static.hand * pi or (rot + pi * entry.hand_rotation)) * facing
@@ -1405,103 +1307,108 @@ local function hold_draw_aim(entry, w, ws, pose, firing_hold, alpha_mul, blend, 
   end
 end
 
--- One firing frame of the firing role (`fire` in the spec): the same aim pose
+local function hold_clamp_aim(entry, aim)
+  local a = aim or 0.5
+  local r = entry.aim_range
+  if not r then return a end
+  if a < r.lo then return r.lo end
+  if a > r.hi then return r.hi end
+  return a
+end
+
+-- One frame of a role sheet (`fire` or `buffer` in the spec): the same aim pose
 -- the held art takes, the same cell and hand rules, but its own sheet, size,
--- strip and numbers. No draw-out and no clip: a shot isn't an aim.
-local function hold_draw_fire(entry, w, ws)
-  local fire = entry.fire
+-- strip and numbers. No draw-out and no clip: a shot/charge isn't an aim.
+local function hold_draw_role(entry, role, phase, w)
   local pi = math.pi
   local facing = w.facing < 0 and -1 or 1
-  -- The raw aim, on purpose: `aim_clamp` writes the stock aim target in
-  -- `body_move`, before WA's body step, so this value is already the clamped
-  -- one and can only sit one native step (180/128 of a degree) past the limit.
-  -- `hold_clamp_aim` belongs to the *held* art, which must draw exactly at the
-  -- limit while the aim is still easing there; using it here would also draw a
-  -- clamped shot on a build where the native write was refused, where the round
-  -- really does leave at the raw aim.
-  local a = w.aim or 0.5
+  local a = hold_clamp_aim(entry, w.aim)
   local rot = (1.0 - a) * pi
-  local rot_w = rot + pi * fire.weap_radial_rotation
-  local rot_h = rot - pi * fire.hand_radial_rotation
-  local size = fire.scale or 1.0
-  local cx = w.x + facing * wa.math.sin(rot_w) * fire.weap_radius
-  local cy = w.y - wa.math.cos(rot_w) * fire.weap_radius
-  local ang = (pi - pi * a - pi * (1.0 - fire.weap_rotation)) * facing
-  local frames = math.max(1, fire.frames or 1)
-  local frame = math.floor((ws.fire_phase or 0.0) * frames)
+  local rot_w = rot + pi * role.weap_radial_rotation
+  local rot_h = rot - pi * role.hand_radial_rotation
+  local size = role.scale or 1.0
+  local cx = w.x + facing * wa.math.sin(rot_w) * role.weap_radius
+  local cy = w.y - wa.math.cos(rot_w) * role.weap_radius
+  local ang = (pi - pi * a - pi * (1.0 - role.weap_rotation)) * facing
+  local frames = math.max(1, role.frames or 1)
+  local frame = math.floor((phase or 0.0) * frames)
   if frame >= frames then frame = frames - 1 end
   if frame < 0 then frame = 0 end
-  -- `offset = { x, y }`: the firing art nudged inside its own cell, in sheet
-  -- pixels and scaled with the role's own `scale`, the same channel the held
-  -- art has, turned with the drawn angle and mirrored with the side.
-  local ox = (fire.ox or 0) * size
-  local oy = (fire.oy or 0) * size
+  local ox = (role.ox or 0) * size
+  local oy = (role.oy or 0) * size
   if ox ~= 0 or oy ~= 0 then
     if facing < 0 then ox = -ox end
     local cr, sr = wa.math.cos(ang), wa.math.sin(ang)
     cx = cx + ox * cr - oy * sr
     cy = cy + ox * sr + oy * cr
   end
-  local cell_w = fire.cell_w or HOLD_HAND_CELL
-  local cell_h = fire.cell_h or HOLD_HAND_CELL
-  hold_quad(fire.sheet, cx, cy, ang,
+  local cell_w = role.cell_w or HOLD_HAND_CELL
+  local cell_h = role.cell_h or HOLD_HAND_CELL
+  hold_quad(role.sheet, cx, cy, ang,
     cell_w * size * 0.5, cell_h * size * 0.5, facing, frame, w, 1)
 
-  if fire.hand and fire.draw_hand ~= false and (fire.hand_radius or 0) ~= 0 then
-    local hx = w.x + facing * wa.math.sin(rot_h) * fire.hand_radius
-    local hy = w.y - wa.math.cos(rot_h) * fire.hand_radius
-    local h_ang = (rot + pi * fire.hand_rotation) * facing
-    local hsize = (fire.hand_scale or 1.0)
-    local h_half = (fire.hand_size or HOLD_HAND_CELL) * hsize * 0.5
-    -- The hand's nudge rides its own cell, so it scales with `hand_scale`.
-    local hox = (fire.hox or 0) * hsize
-    local hoy = (fire.hoy or 0) * hsize
+  if role.hand and role.draw_hand ~= false then
+    local hx = w.x + facing * wa.math.sin(rot_h) * role.hand_radius
+    local hy = w.y - wa.math.cos(rot_h) * role.hand_radius
+    local h_ang = (rot + pi * role.hand_rotation) * facing
+    local hsize = (role.hand_scale or 1.0)
+    local h_half = (role.hand_size or HOLD_HAND_CELL) * hsize * 0.5
+    local hox = (role.hox or 0) * hsize
+    local hoy = (role.hoy or 0) * hsize
     if hox ~= 0 or hoy ~= 0 then
       if facing < 0 then hox = -hox end
       local cr, sr = wa.math.cos(h_ang), wa.math.sin(h_ang)
       hx = hx + hox * cr - hoy * sr
       hy = hy + hox * sr + hoy * cr
     end
-    hold_quad(fire.hand, hx, hy, h_ang, h_half, h_half, facing, 0, w, 1)
+    hold_quad(role.hand, hx, hy, h_ang, h_half, h_half, facing, 0, w, 1)
   end
 
-  -- The support hand stays on the gun while the firing sheet replaces it, at
-  -- full size and with its own grip numbers (a shot isn't an aim, so no
-  -- draw-out and no clip carry).
   hold_draw_extra_hand(entry, w, rot, 1.0, facing, nil, true)
 end
 
 -- The firing window, one step per 50 Hz frame. WA's two firing states are the
--- whole of a shot for WA, so on its own a firing sheet flashes for a single
--- frame; `fire.ticks` keeps it up for that many frames from the first firing
--- frame, and 0 means "WA's two firing frames only". A gap of more than a frame
+-- whole of a shot for WA, which is why a firing sheet used to flash for a
+-- single frame; `fire.ticks` keeps it up for that many frames from the first
+-- firing frame, and 0 means "the stock frames only". A gap of more than a frame
 -- between two firing states is a new shot, and restarts the strip.
+-- Also honours deterministic `sb.hold_trigger(worm, "fire", ticks)` calls from
+-- `firing.beam` / `firing.sequence` so shots after a buffer or in a multi-shot
+-- burst play the full firing strip reliably.
 local function hold_fire_step(entry, w, ws, now)
   local fire = entry.fire
   local keep = entry.keep_firing
-  if not fire and not keep then return false end
   local firing = w.state ~= nil and HOLD_FIRE_STATES[w.state] or false
-  local ticks = fire and (fire.ticks or 0) or 0
-  -- A held weapon that stays on the firing frames (`keep_firing`) needs no
-  -- window of its own: WA's two firing frames are the shot.
-  if keep and not fire then ticks = 0 end
-  if firing then
+  if not firing then
+    ws.fire_passive_locked = nil
+  end
+  if not fire and not keep then return false end
+  local ticks = ws.fire_override_ticks or (fire and (fire.ticks or 0) or 0)
+  if keep and not fire and not ws.fire_override_ticks then ticks = 0 end
+  if firing and not ws.fire_override_ticks and not ws.fire_passive_locked then
     if ws.fire_start == nil or not ws.fire_last or now - ws.fire_last > 1 then
       ws.fire_start = now
       ws.fire_phase = 0.0
       ws.fire_hold_phase = 0.0
-      ws.fire_frame = now - 1
+      ws.fire_frame = now
     end
     ws.fire_last = now
   end
   if ws.fire_start == nil then return false end
   if ws.fire_start > now then
     ws.fire_start = nil
+    ws.fire_override_ticks = nil
     return false
   end
   if ticks <= 0 then
-    if not firing then return false end
+    if not firing then
+      ws.fire_start = nil
+      return false
+    end
   elseif now - ws.fire_start >= ticks then
+    ws.fire_start = nil
+    ws.fire_override_ticks = nil
+    ws.fire_passive_locked = true
     return false
   end
   if ws.fire_frame ~= now then
@@ -1511,6 +1418,26 @@ local function hold_fire_step(entry, w, ws, now)
     end
     if keep and (entry.frames or 1) > 1 then
       ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
+    end
+  end
+  return true
+end
+
+-- The buffering / wind-up window, driven deterministically by `sb.hold_trigger(w, "buffer", ticks)`.
+local function hold_buffer_step(entry, ws, now)
+  local buf = entry.buffer
+  if not buf or ws.buf_start == nil or not ws.buf_ticks or ws.buf_ticks <= 0 then
+    return false
+  end
+  if ws.buf_start > now or now - ws.buf_start >= ws.buf_ticks then
+    ws.buf_start = nil
+    ws.buf_ticks = nil
+    return false
+  end
+  if ws.buf_frame ~= now then
+    ws.buf_frame = now
+    if (buf.frames or 1) > 1 then
+      ws.buf_phase = hold_next_phase(ws.buf_phase or 0.0, buf.anim_speed or 1.0)
     end
   end
   return true
@@ -1532,211 +1459,71 @@ local function hold_worm_state(entry, w)
   return per_worm, ws
 end
 
--- One strike sound: a pack WAV if the weapon uploaded one, else a stock id.
--- The file wins, so a strip that keeps both keys played while it had a WAV does
--- not start playing its old id when the WAV is removed (`priority` is the third
--- argument `wa.sound.play` takes for either kind).
-local function hold_melee_sound(spec, role)
-  local wav = spec[role .. "_wav"]
-  if type(wav) == "string" and wav ~= "" then
-    return {
-      sound = wav,
-      priority = math.floor(tonumber(spec[role .. "_priority"]) or 8),
-    }
-  end
-  local id = math.floor(tonumber(spec[role .. "_sound"]) or 0)
-  if id == 0 then return nil end
-  return { sound = id, priority = math.floor(tonumber(spec[role .. "_priority"]) or 8) }
-end
-
--- A strike's own sample (`wav` / `sound` / `priority` on its row), for a combo
--- whose jabs and haymakers are heard differently. `nil` falls back to the
--- weapon's own `hit_wav` / `hit_sound` in `hold_melee_strike`.
-local function hold_melee_hit_audio(h)
-  local wav = h.wav
-  if type(wav) == "string" and wav ~= "" then
-    return { sound = wav, priority = math.floor(tonumber(h.priority) or 8) }
-  end
-  local id = math.floor(tonumber(h.sound) or 0)
-  if id == 0 then return nil end
-  return { sound = id, priority = math.floor(tonumber(h.priority) or 8) }
-end
-
--- The strikes a melee swing lands: `hits = { { frame, damage, power, lift }, ... }`
--- for a combo, or the single `hit_frame` / `damage` / `power` / `lift` of a
--- single-strike weapon. Sorted by frame, because the swing lands them in tick
--- order however the author typed them, and a strike with no numbers of its own
--- inherits the weapon's.
-local function hold_melee_hits(spec, push_aim)
-  local out = {}
-  local listed = type(spec.hits) == "table" and spec.hits or nil
-  if listed then
-    for i = 1, #listed do
-      local h = listed[i]
-      if type(h) == "table" then
-        out[#out + 1] = {
-          frame = math.max(0, math.floor(tonumber(h.frame) or 0)),
-          damage = math.max(0, tonumber(h.damage) or 0),
-          power = h.power ~= nil and tonumber(h.power) or (push_aim and (tonumber(spec.power) or 0) or 0),
-          lift = h.lift ~= nil and tonumber(h.lift) or (tonumber(spec.lift) or 0),
-          vx = h.vx ~= nil and tonumber(h.vx) or nil,
-          vy = h.vy ~= nil and tonumber(h.vy) or nil,
-          audio = hold_melee_hit_audio(h),
-        }
+-- Deterministically trigger a hold role ("buffer", "fire", or "stop") for
+-- `ticks` 50 Hz frames from simulation callbacks (`firing.beam`, `firing.sequence`, etc.).
+function M.hold_trigger(w, role, ticks)
+  if not w or w.id == nil then return end
+  local now = wa.world and wa.world.frame and wa.world.frame() or 0
+  local dur = math.max(0, math.floor(tonumber(ticks) or 0))
+  for i = 1, #hold_entries do
+    local entry = hold_entries[i]
+    if entry.weapon == w.weapon then
+      local _, ws = hold_worm_state(entry, w)
+      if role == "stop" then
+        ws.buf_start = nil
+        ws.buf_ticks = nil
+        ws.fire_start = nil
+        ws.fire_override_ticks = nil
+        ws.fire_passive_locked = true
+      elseif role == "buffer" then
+        if dur > 0 then
+          ws.fire_start = nil
+          ws.fire_override_ticks = nil
+          ws.fire_passive_locked = true
+          if entry.buffer then
+            ws.buf_start = now
+            ws.buf_ticks = dur
+            ws.buf_phase = 0.0
+            ws.buf_frame = now
+          else
+            ws.buf_start = nil
+            ws.buf_ticks = nil
+          end
+        else
+          ws.buf_start = nil
+          ws.buf_ticks = nil
+        end
+      elseif role == "fire" then
+        ws.buf_start = nil
+        ws.buf_ticks = nil
+        ws.fire_passive_locked = true
+        if ticks ~= nil and dur <= 0 then
+          ws.fire_start = nil
+          ws.fire_override_ticks = nil
+        elseif entry.fire or entry.keep_firing then
+          local use_ticks = dur > 0 and dur or (entry.fire and entry.fire.ticks) or 4
+          if use_ticks > 0 then
+            ws.fire_start = now
+            ws.fire_override_ticks = use_ticks
+            ws.fire_phase = 0.0
+            ws.fire_hold_phase = 0.0
+            ws.fire_frame = now
+            ws.fire_last = now
+          end
+        end
       end
     end
   end
-  if #out == 0 then
-    out[1] = {
-      frame = math.max(0, math.floor(tonumber(spec.hit_frame) or 0)),
-      damage = math.max(0, tonumber(spec.damage) or 0),
-      power = tonumber(spec.power) or 0,
-      lift = tonumber(spec.lift) or 0,
-    }
-  end
-  table.sort(out, function(a, b) return a.frame < b.frame end)
-  return out
-end
-
--- The melee strike (`melee` in the spec). The box is the worm's own aim and
--- direction, nothing about the art: `hold_melee_scan` below reads `worm.aim`
--- and `worm.facing` and turns the swing's angle into it, so turning the sheet
--- or moving its pivot can't move the strike. (Two earlier versions read the
--- art instead, once through its offset and once through its drawn angle, and
--- both pointed the box at the striker's back.)
-local MELEE_SLACK = 3
-
-local function hold_melee_scan(entry, w, pose, aim_ov, facing_ov)
-  local pi = math.pi
-  local facing = (facing_ov or w.facing) < 0 and -1 or 1
-  local a = aim_ov or w.aim or 0.5
-  -- The worm's own aim, and nothing else. `worm.aim` is WA's sweep (0 straight
-  -- down, 0.5 level, 1 straight up) and `facing` is the side, so the direction is
-  -- `(facing * sin(a*PI), cos(a*PI))`, world y down. The art's `weap_rotation`
-  -- and `weap_radius` are drawing controls: turning a sheet or moving its pivot
-  -- doesn't change where the worm points, and using either here is what put the
-  -- box behind the striker.
-  local phi = a * pi
-  local swing = 0
-  if entry.melee.follow_swing and pose and pose.angle then
-    swing = pose.angle * pi / 180.0
-  end
-  local s = swing * facing
-  local x = facing * wa.math.sin(phi)
-  local y = wa.math.cos(phi)
-  local cr, sr = wa.math.cos(s), wa.math.sin(s)
-  return x * cr - y * sr, x * sr + y * cr
-end
-
--- One strike: hit `index` of the swing, on the tick it lands. Worms only:
--- `wa.worms.all()` is a deterministic list, so every peer hits the same worms in
--- the same order, and the weapon's own `hit` callback decides what a hit does
--- (damage, kind, sound). `hit` is handed over as the callback's fourth argument,
--- so a combo can give each strike its own damage and throw.
-local function hold_melee_strike(entry, w, st, index)
-  local m = entry.melee
-  local hit = m.hits[index]
-  local pose = nil
-  if entry.clip then pose = M.clip_pose(entry.clip, hit.frame) end
-  -- The aim the swing was thrown with, not the one WA has drifted to since: a
-  -- swing is one committed motion, and a taken worm can still turn its aim.
-  local vx, vy = hold_melee_scan(entry, w, pose, st.aim, st.facing)
-  -- The throw. `push = "aim"` throws along the same unit vector the box was
-  -- tested with, so a hit goes the way the strike went; a `{ x, y }` table is the
-  -- author's literal throw (per hit when it has one, else the weapon's). `lift`
-  -- is subtracted from y (world y is down, so a positive lift throws up).
-  -- Explicit `if`s, not `and/or`: a zero component is a value (an aim straight
-  -- up has `vx = 0`, a level one has `vy = 0`).
-  local push_x, push_y
-  if m.push_aim then
-    push_x, push_y = vx * hit.power, vy * hit.power
-  else
-    push_x, push_y = (hit.vx or m.fvx), (hit.vy or m.fvy)
-  end
-  push_y = push_y - hit.lift
-  -- One table per strike: a worm can take hit 1 and hit 2, but not hit 2 twice.
-  st.hit = st.hit or {}
-  local done = st.hit[index] or {}
-  st.hit[index] = done
-  local worms = wa.worms.all()
-  local hits = 0
-  local first_hit = nil
-  for i = 1, #worms do
-    local o = worms[i]
-    local skip = nil
-    if (o.hp or 0) <= 0 then skip = "dead"
-    elseif m.spare_shooter and o.id == w.id then skip = "self"
-    elseif m.once and done[o.id] then skip = "already hit" end
-    local dx, dy = o.x - w.x, o.y - w.y
-    local along = dx * vx + dy * vy
-    local across = -dx * vy + dy * vx
-    local inside = along >= -MELEE_SLACK and along <= m.radius and math.abs(across) <= m.width
-    -- Under `log` every worm is reported with its own distance, so an empty box
-    -- says whether it was behind the striker (bad `facing`), out of reach, or out
-    -- of the arc, instead of only that nothing was hit.
-    if m.log then
-      wa.log(string.format("[melee] worm %d%s: d %.1f,%.1f along %.1f across %.1f %s%s",
-        o.id, o.id == w.id and " (self)" or "", dx, dy, along, across,
-        inside and "inside" or "outside", skip and (" [" .. skip .. "]") or ""))
-    end
-    if inside and not skip then
-      done[o.id] = true
-      hits = hits + 1
-      first_hit = first_hit or o
-      -- A broken callback must not take the whole 50 Hz message down with it.
-      -- The strike itself is the fourth argument, so a combo's callback reads
-      -- `hit.damage` instead of one number baked into the closure.
-      if m.hit then pcall(m.hit, o, push_x, push_y, hit) end
-    end
-  end
-  st.hits = (st.hits or 0) + hits
-  -- The strike's own sound. `wa.sound.play` takes a native id or a pack WAV path
-  -- and localises the voice at the emitter: the first worm the box took when it
-  -- landed, the striker when it took nobody. A whiff plays its own sound here,
-  -- because the claim eats WA's fire and the record's own sound never plays.
-  -- `wa.sound` arrived with 0.9.x, so an older engine keeps the strike and loses
-  -- only the sound.
-  if wa.sound and wa.sound.play then
-    -- The strike's own sample wins over the weapon's, which is what lets a
-    -- combo open with a light hit and close with a heavy one.
-    local audio = hits > 0 and (hit.audio or m.hit_audio) or m.miss_audio
-    if audio then
-      local emitter = hits > 0 and first_hit or w
-      if emitter then pcall(wa.sound.play, emitter, audio.sound, audio.priority) end
-    end
-  end
-  if m.log then
-    wa.log(string.format("[melee] hit %d/%d at frame %d: %d worm(s) of %d, scan %.2f,%.2f, reach %d wide %d, aim %.2f facing %s, damage %d, push %.1f,%.1f",
-      index, #m.hits, hit.frame, hits, #worms, vx, vy, m.radius, m.width,
-      st.aim or -1, tostring(st.facing), hit.damage, push_x, push_y))
-  end
-end
-
--- Every strike whose frame has been reached and hasn't landed yet. `>=` with a
--- per-strike latch, not `==`: a frame whose message never arrives can't cost a
--- strike its hit, and it still lands only once. Returns whether anything landed.
-local function hold_melee_step(entry, w, st, tick)
-  local m = entry.melee
-  local landed = false
-  st.struck = st.struck or {}
-  for i = 1, #m.hits do
-    if not st.struck[i] and tick >= m.hits[i].frame then
-      st.struck[i] = true
-      hold_melee_strike(entry, w, st, i)
-      landed = true
-    end
-  end
-  return landed
 end
 
 -- An aim clamp (`aim_clamp = { up = 60, down = 60 }` in the spec, degrees either
 -- side of level). WA's sweep is 180 degrees: 0 is straight down, 0.5 level, 1
 -- straight up, and both ends are where a held weapon looks worst, because the art
--- leaves its cell and a cut aimed vertically reads as noise. The stock bat pipes
+-- leaves its cell and a cut aimed vertically reads as noise. WA's bat pipes
 -- its aim for the same reason.
 --
 -- `worm.aim` and `worm.aim_target` are read-only, but `worm:input{ aim = deg }`
--- writes the same target as the stock `control_aim` (+0x24C, Project X's
+-- writes the same target WA's `control_aim` writes (+0x24C, Project X's
 -- FireAngle), so the clamp is applied to WA's aim as well as to the layer's draw
 -- (`hold_install_aim_clamp`) and the shot itself stays inside the limit.
 local function hold_aim_range(spec)
@@ -1751,7 +1538,7 @@ local function hold_aim_range(spec)
   return { lo = 0.5 - degrees(c.down), hi = 0.5 + degrees(c.up) }
 end
 
--- The native half of the clamp: the stock aim target, written every frame the
+-- The native half of the clamp: WA's aim target, written every frame the
 -- turn's worm holds this weapon. `wa.on.body_move` is the per-frame simulation
 -- hook for worms and it runs before WA's body step, so WA adds at most one of its
 -- own aim steps (180/128 of a degree while an aim key is held) after the write:
@@ -1779,19 +1566,10 @@ local function hold_install_aim_clamp(entry)
     local ok, err = pcall(w.input, w, spec)
     if not ok and not warned then
       warned = true
-      wa.log(("[wfws] aim_clamp cannot write WA's aim (%s): the draw stays clamped, "
-        .. "the shot does not"):format(tostring(err)))
+      wa.log(("[wfws] aim_clamp can't write the aim target (%s): the draw stays clamped, "
+        .. "and the shot can leave at the raw aim"):format(tostring(err)))
     end
   end, { kinds = { "worm" } })
-end
-
-local function hold_clamp_aim(entry, aim)
-  local a = aim or 0.5
-  local r = entry.aim_range
-  if not r then return a end
-  if a < r.lo then return r.lo end
-  if a > r.hi then return r.hi end
-  return a
 end
 
 -- True while the engine would draw this worm's hold: alive, visible, body
@@ -1817,15 +1595,15 @@ local function hold_ensure_hook()
       local per_worm = hold_state[entry]
       if per_worm then
         -- A worm keeps its state while the weapon is its own: aiming, in the
-        -- firing window, or in between. The aim states aren't the test, or the
+        -- firing window, or in between. The aim states are not the test, or the
         -- firing window would lose its start on the first firing frame.
-        local swing = swing_of[entry]
+        local st_swing = swing.state(entry)
         for j = 1, #worms do
           local w = worms[j]
           local ws = per_worm[w.id]
           -- The swing's own worm keeps its state even if WA has moved the
           -- selection away from us mid-clip: the swing is what draws it.
-          local mine = swing and swing.start and swing.worm_id == w.id
+          local mine = st_swing and st_swing.start and st_swing.worm_id == w.id
           if ws and not mine and not (w.hp and w.hp > 0 and w.visible and w.body_visible
             and w.weapon == entry.weapon) then
             per_worm[w.id] = nil
@@ -1837,9 +1615,9 @@ local function hold_ensure_hook()
         local aiming = hold_aiming(entry, w)
         local owns = w.hp and w.hp > 0 and w.visible and w.body_visible
           and w.weapon == entry.weapon
-        local st = swing_of[entry]
+        local st = swing.state(entry)
         -- A swing in progress is its own reason to draw: the pack took the
-        -- worm, so the clip and not WA's state is the clock that ends the animation.
+        -- worm, so WA's state is no longer the clock that ends the animation.
         -- `wa.worms.all()` hands out a new handle per call and the engine defines
         -- no `__eq`, so a stored handle never compares equal to the one in this
         -- frame's list. The stable id (team * 16 + index) is the comparison.
@@ -1847,27 +1625,31 @@ local function hold_ensure_hook()
         local ws = nil
         -- A running swing is its own reason to draw (the clip owns the worm),
         -- whether or not WA still shows this weapon selected.
-        if swinging or (owns and (aiming or entry.fire or entry.keep_firing)) then
+        if swinging or (owns and (aiming or entry.fire or entry.buffer or entry.keep_firing)) then
           local _, state = hold_worm_state(entry, w)
           ws = state
         end
         if ws then
-          local firing = hold_fire_step(entry, w, ws, now)
+          -- Buffer window takes strict priority over passive WA firing-state detection so
+          -- aim -> buffer never flashes the fire pose for a frame before switching to buffer.
+          local buffering = hold_buffer_step(entry, ws, now)
+          local firing = (not buffering) and hold_fire_step(entry, w, ws, now) or false
           if aiming or swinging then
             -- Advance once per 50 Hz frame, never once per rendered frame: the
             -- render rate isn't the game's and differs between machines.
             if ws.frame ~= now then
               ws.frame = now
-              -- 21, not 20: aim frames draw `hold_grow(counter - 1)`, so the
-              -- last grow-in frame needs the extra tick to reach full size.
               ws.counter = math.min(21, ws.counter + 1)
               if entry.frames > 1 then
                 ws.phase = hold_next_phase(ws.phase, entry.anim_speed)
               end
             end
-            -- `fire.hide_main`: the firing art replaces the held weapon while
-            -- its window is open, so the gun isn't drawn underneath it.
-            if not (firing and entry.fire and entry.fire.hide_main) then
+            -- `hide_main`: the active role replaces the held weapon while its
+            -- window is open, so the gun isn't drawn underneath it.
+            local hidden_by_role =
+              (firing and entry.fire and entry.fire.hide_main)
+              or (buffering and entry.buffer and entry.buffer.hide_main)
+            if not hidden_by_role then
               local pose = nil
               local tick = nil
               local aim_ov = nil
@@ -1875,19 +1657,11 @@ local function hold_ensure_hook()
               if swinging then
                 tick = now - st.start
                 pose = M.clip_pose(entry.clip, tick)
-                -- The aim the swing was thrown with, so a taken worm that turns
-                -- its aim mid-clip doesn't drag the art round with it.
                 aim_ov = st.aim
                 face_ov = st.facing
               else
-                -- `aim_clamp`: the aim the layer draws stops at the limit, so
-                -- the player sees the weapon refuse the angle rather than
-                -- swinging from somewhere it can't reach.
                 aim_ov = hold_clamp_aim(entry, w.aim)
               end
-              -- Ghost trail: the same clip at earlier ticks, farthest first so
-              -- the live art lands on its own smear. The pose is a pure
-              -- function of the tick, so nothing has to be recorded in the sim.
               local echo = entry.clip and entry.clip.echo
               if echo and tick then
                 for k = echo.count, 1, -1 do
@@ -1895,11 +1669,6 @@ local function hold_ensure_hook()
                   if gt >= 0 then
                     local ghost = M.clip_pose(entry.clip, gt)
                     if ghost then
-                      -- `full_size`: a ghost is the same clip evaluated at an
-                      -- earlier tick, not an aim being drawn out, so it is the
-                      -- live art's size and not the 20-frame grow-in. Without
-                      -- it a swing thrown right after the weapon is selected
-                      -- left ghosts smaller than the art they trail.
                       hold_draw_aim(entry, w, ws, ghost, false,
                         echo.fade ^ k, echo.blend, true, aim_ov, face_ov, true)
                     end
@@ -1914,20 +1683,44 @@ local function hold_ensure_hook()
             -- The engine's draw-out replays from the start on the next aim.
             ws.counter = 0
           end
-          if firing then
+          if buffering and entry.buffer then
+            if not aiming and not swinging and entry.keep_firing and not entry.buffer.hide_main then
+              if ws.fire_frame ~= now then
+                ws.fire_frame = now
+                if (entry.frames or 1) > 1 then
+                  ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
+                end
+              end
+              hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
+              mute = true
+            end
+            hold_draw_role(entry, entry.buffer, ws.buf_phase, w)
+            if entry.buffer.hide_main then mute = true end
+          elseif firing then
             -- `keep_firing`: the held art stays on WA's firing frames, under
-            -- the firing sheet if there is one. `px_hold_art` drew this
-            -- before the layer, and it is the same aim geometry at full size.
-            if entry.keep_firing then
-              hold_draw_aim(entry, w, ws, nil, true)
+            -- the firing sheet if there is one. This is what px_hold_art used to
+            -- fill, and it is the same aim geometry at full size.
+            if not aiming and not swinging and entry.keep_firing and not (entry.fire and entry.fire.hide_main) then
+              hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
               mute = true
             end
             if entry.fire then
-              hold_draw_fire(entry, w, ws)
-              -- The engine would draw its own held sheet on 0x6A/0x6B when the
-              -- weapon keeps it while firing; a hidden main weapon must not show.
+              hold_draw_role(entry, entry.fire, ws.fire_phase, w)
               if entry.fire.hide_main then mute = true end
             end
+          elseif not aiming and not swinging and entry.keep_firing and owns and w.state ~= nil and HOLD_FIRE_STATES[w.state] then
+            -- Between explicit flash windows while WA stays in a firing state
+            -- (gaps in a multi-shot sequence or buffer without buffer sheet),
+            -- keep drawing full-scale held art so WA never unmutes to a
+            -- tiny/put-away frame mid-burst.
+            if ws.fire_frame ~= now then
+              ws.fire_frame = now
+              if (entry.frames or 1) > 1 then
+                ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
+              end
+            end
+            hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
+            mute = true
           end
         end
       end
@@ -1936,147 +1729,6 @@ local function hold_ensure_hook()
       hold_mute(entry, mute)
     end
   end)
-end
-
--- The simulation half of the swing: one handler for every layer, run per worm
--- message, gated to the first call of each 50 Hz frame so the entries and the
--- worm list are walked once. `wa.world.keys().space` is the turn player's
--- synchronised keyboard, so the edge lands on the same frame on every peer;
--- `wa.on.draw` runs at the renderer's rate, so it only draws the swing.
-local swing_hooked = false
-local swing_tick = -1
-local swing_space = false
-
-local function swing_ensure()
-  if swing_hooked then return end
-  if not (wa.on and wa.on.worm_message and wa.world and wa.world.frame) then return end
-  -- `wa.msg` is built with `wa` in this engine, but the filter is a table read at
-  -- install: on a build without it (or one that gates it) the index would throw
-  -- inside the weapon's `install` and take the whole bundle down, not just the
-  -- swing. The handler works unfiltered, so this only costs the filter.
-  if not (wa.msg and wa.msg.FRAME_FINISH) then return end
-  swing_hooked = true
-  wa.on.worm_message(function()
-    local now = wa.world.frame() or 0
-    if now == swing_tick then return end
-    swing_tick = now
-    -- WA is turn based: one worm has the turn, and the keys are its player's.
-    -- There is no second swing to reconcile with.
-    local w = nil
-    local worms = wa.worms.all()
-    for i = 1, #worms do
-      if worms[i].turn and worms[i].hp and worms[i].hp > 0 then
-        w = worms[i]
-        break
-      end
-    end
-    local keys = wa.world.keys and wa.world.keys() or nil
-    local space = keys and keys.space and true or false
-    -- The edge itself, independent of which entry (if any) can use it.
-    local pressed = space and not swing_space
-    swing_space = space
-    local started = false
-    -- Did the turn's worm hold one of this bundle's weapons at the press? Only
-    -- then is a press that started nothing worth reporting: every other Space
-    -- press in the match belongs to somebody else's weapon (a jump, a backflip,
-    -- a stock gun) and logging those would fill the game log of anyone who
-    -- installs one WFWS weapon.
-    local ours = false
-    for i = 1, #hold_entries do
-      local entry = hold_entries[i]
-      if w and w.weapon == entry.weapon then ours = true end
-      if entry.clip then
-        local st = swing_of[entry]
-        if not st then
-          st = {}
-          swing_of[entry] = st
-        end
-        local holds = w and w.weapon == entry.weapon
-        local sw = st.worm
-        -- Once the swing owns its worm, only that worm dying ends it early: WA
-        -- has no say in the clip, and a selection that drifts mid-clip must not
-        -- cut the animation short.
-        local live = sw and (sw.hp or 0) > 0
-        if st.start and not live then
-          if st.taken and sw then pcall(sw.release, sw, 0, 0) end
-          st.taken, st.worm, st.worm_id, st.start = nil, nil, nil, nil
-        end
-        if st.start then
-          -- The clip is its own clock: WA's worm states can't end it, so a
-          -- swing of any length plays in full.
-          local tick = now - st.start
-          if entry.melee then hold_melee_step(entry, sw, st, tick) end
-          if tick >= entry.clip.ticks then
-            st.start = nil
-            if st.taken then
-              st.taken = nil
-              -- WA flies and lands a released worm, as it does after any shot.
-              pcall(sw.release, sw, 0, 0)
-            end
-            st.worm, st.worm_id = nil, nil
-            if entry.melee and entry.melee.log then
-              wa.log(("[melee] swing done: %d ticks, %d hit(s)")
-                :format(entry.clip.ticks, st.hits or 0))
-            end
-            if entry.clip.finish == "end_turn" and wa.world.set_turn_clock then
-              wa.world.set_turn_clock(0)
-            end
-          end
-        elseif holds and space and not st.space then
-          -- One press, one swing: the edge is the turn player's synchronised
-          -- keyboard, so every peer starts on the same frame. No aiming state
-          -- test: a clip-only claim eats WA's fire, and a melee claim fires the
-          -- ghost shot WA ends the turn for, so the swing starts from the key
-          -- edge and never from what WA says about the worm.
-          -- `fire = true` is the half that lets the melee's ghost shot happen:
-          -- a taken worm's fire messages are the engine's to eat, so a hold that
-          -- took the worm silently swallowed the press and WA never fired, never
-          -- took the ammo and never ran its own retreat, which is the turn flow a
-          -- melee weapon wants (WA ends the turn when the shot is gone). A
-          -- clip-only claim still eats the shot at dispatch (`eat_fire`), so this
-          -- changes nothing for one that didn't ask for a shot.
-          local took = w.take and w:take{ turn = "freeze", fire = true } or false
-          st.worm = w
-          st.worm_id = w.id
-          st.start = now
-          st.aim = hold_clamp_aim(entry, w.aim)
-          st.facing = w.facing
-          st.taken = took or nil
-          st.hit = {}
-          st.hits = 0
-          st.struck = nil
-          started = true
-          if entry.melee and entry.melee.log then
-            -- `aim` is the sweep WA draws, `aim_target` is FireAngle in degrees
-            -- (0 level, +90 up, -90 down, relative to facing): the number the
-            -- shot itself uses, printed here so a press can be checked without
-            -- guessing at the art.
-            wa.log(("[melee] swing at tick %d: %s the worm at %.0f,%.0f (weapon %s), " ..
-              "aim %.3f (FireAngle %.1f deg) facing %d, hit frame(s) %s")
-              :format(now, took and "took" or "could not take", w.x or 0, w.y or 0,
-                tostring(w.weapon), w.aim or -1, w.aim_target or 0, w.facing or 1,
-                entry.melee.frames_text))
-            if st.aim ~= (w.aim or 0.5) then
-              wa.log(("[melee] aim clamped %.3f -> %.3f by the layer's aim_clamp")
-                :format(w.aim or 0.5, st.aim))
-            end
-          end
-          -- A strike whose frame is 0 lands on the press itself.
-          if entry.melee then hold_melee_step(entry, w, st, 0) end
-        end
-        st.space = space
-      end
-    end
-    -- A Space press on our own weapon that swung nothing is the one case a
-    -- swing can't log for itself, and it is the case that looks like "Space
-    -- does nothing" (a layer with no `swing`/`clip`, or an older installed copy
-    -- of this library that has no clip support).
-    if pressed and not started and ours then
-      wa.log(("[wfws] Space pressed at tick %d while holding %s, but no swing started: " ..
-        "that weapon's layer has no `swing`/`clip` (or an older wfws.sdk is installed)")
-        :format(now, tostring(w.weapon)))
-    end
-  end, { msgs = { wa.msg.FRAME_FINISH } })
 end
 
 -- Build a worm hold. Returns the `hold =` table the claim wants; registers the
@@ -2096,9 +1748,10 @@ function M.hold(ctx, spec)
     rust.static = spec.static_angles
   end
   -- `keep_firing` (the editor's spelling) and `keep_while_firing` (the engine's
-  -- HoldSpec key) are one idea. Only the engine's name is in HOLD_KEYS, so the
-  -- short one is normalised here: the art stays while firing in the layer and
-  -- with the layer bypassed (`draw_mode = "rust"`) alike.
+  -- HoldSpec key) are one idea. Only the engine's name is in HOLD_KEYS, so a
+  -- bundle that wrote the short one used to keep the art while firing in the
+  -- layer and lose it the moment the layer was bypassed (`draw_mode = "rust"`).
+  -- Normalise here so both paths agree.
   local keep_firing = spec.keep_firing == true or spec.keep_while_firing == true
   if keep_firing then rust.keep_while_firing = true end
   local silent = nil
@@ -2112,13 +1765,16 @@ function M.hold(ctx, spec)
     silent = #sheets
   end
 
-  -- An aim clamp moves the hand as well as the weapon (the layer draws it at
-  -- the clamped pose), so the engine's own hand, which it always draws at the
-  -- real aim, has to be parked on the worm or two hands show past the limit.
-  -- `hand_radius = 0.01` is the same fallback `draw_hand = false` needs: the
-  -- engine ignores the flag but honours a radius.
+  -- The engine has no `draw_hand` key: it always draws the hand. Parking it on
+  -- the worm (`hand_radius = 0.01`) is not enough, because at scale 1 the
+  -- full-size hand still shows in the middle of the worm. Shrink it as well.
+  -- This hides a `draw_hand = false` aim hand and the engine's copy under an
+  -- aim clamp, where the layer draws the clamped hand itself.
   local aim_range = hold_aim_range(spec)
-  if aim_range and rust.hand_radius then rust.hand_radius = 0.01 end
+  if spec.draw_hand == false or aim_range then
+    rust.hand_radius = 0.01
+    rust.hand_scale = 0.001
+  end
 
   if not M.hold_needs_lua(spec) then return rust end
   if weapon == nil then
@@ -2129,85 +1785,50 @@ function M.hold(ctx, spec)
     wa.log("wfws_sprite_builder.hold: the quad layer needs `silent_sheet` to mute the engine draw")
     return rust
   end
+  -- `hold_mute` only swaps the weapon sheet to `silent_sheet`; Rust's engine
+  -- still draws its own `config.hand`. Park and shrink it whenever Lua's aim
+  -- layer owns the hand pose so there is never an un-offset double hand.
+  rust.hand_radius = 0.01
+  rust.hand_scale = 0.001
 
   local cell = spec.cell_size or HOLD_HAND_CELL
   local off = type(spec.offset) == "table" and spec.offset or {}
   local hand_off = type(spec.hand_offset) == "table" and spec.hand_offset or {}
-  local clip = clip_prepare(spec.swing or spec.clip)
-  -- The firing role, normalised once so the draw reads plain numbers.
-  local fire_spec = type(spec.fire) == "table" and spec.fire or nil
-  local fire = nil
-  if fire_spec and type(fire_spec.sheet) == "string" then
-    fire = {
-      sheet = fire_spec.sheet,
-      cell_w = fire_spec.cell_w or cell,
-      cell_h = fire_spec.cell_h or cell,
-      scale = fire_spec.scale or 1.0,
-      frames = math.max(1, fire_spec.frames or 1),
-      anim_speed = fire_spec.anim_speed or 1.0,
-      ticks = math.max(0, fire_spec.ticks or 0),
-      hide_main = fire_spec.hide_main == true,
-      weap_radius = fire_spec.weap_radius or spec.weap_radius or 1.0,
-      weap_rotation = fire_spec.weap_rotation or 1.0,
-      weap_radial_rotation = fire_spec.weap_radial_rotation or 1.0,
-      hand = fire_spec.hand,
-      hand_radius = fire_spec.hand_radius or 1.0,
-      hand_rotation = fire_spec.hand_rotation or 1.0,
-      hand_radial_rotation = fire_spec.hand_radial_rotation or 1.0,
-      hand_scale = fire_spec.hand_scale or 1.0,
-      hand_size = fire_spec.hand_size or HOLD_HAND_CELL,
-      draw_hand = fire_spec.draw_hand,
-      -- `offset` / `hand_offset`, the held art's own nudge channels, in sheet
-      -- pixels: the firing role is a quad layer too, so it takes them as well.
-      ox = (type(fire_spec.offset) == "table" and fire_spec.offset.x) or 0,
-      oy = (type(fire_spec.offset) == "table" and fire_spec.offset.y) or 0,
-      hox = (type(fire_spec.hand_offset) == "table" and fire_spec.hand_offset.x) or 0,
-      hoy = (type(fire_spec.hand_offset) == "table" and fire_spec.hand_offset.y) or 0,
+  local clip = swing.prepare_clip(spec.swing or spec.clip)
+  -- Normalise `fire` and `buffer` roles once so the draw reads plain numbers.
+  local function normalize_role(role_spec)
+    if type(role_spec) ~= "table" or type(role_spec.sheet) ~= "string" then return nil end
+    local role_off = type(role_spec.offset) == "table" and role_spec.offset or nil
+    local role_hand_off = type(role_spec.hand_offset) == "table" and role_spec.hand_offset or nil
+    return {
+      sheet = role_spec.sheet,
+      cell_w = role_spec.cell_w or cell,
+      cell_h = role_spec.cell_h or cell,
+      scale = role_spec.scale or 1.0,
+      frames = math.max(1, role_spec.frames or 1),
+      anim_speed = role_spec.anim_speed or 1.0,
+      ticks = math.max(0, role_spec.ticks or 0),
+      hide_main = role_spec.hide_main == true,
+      weap_radius = role_spec.weap_radius or spec.weap_radius or 1.0,
+      weap_rotation = role_spec.weap_rotation or 1.0,
+      weap_radial_rotation = role_spec.weap_radial_rotation or 1.0,
+      hand = role_spec.hand,
+      hand_radius = role_spec.hand_radius or 1.0,
+      hand_rotation = role_spec.hand_rotation or 1.0,
+      hand_radial_rotation = role_spec.hand_radial_rotation or 1.0,
+      hand_scale = role_spec.hand_scale or spec.hand_scale or 1.0,
+      hand_size = role_spec.hand_size or HOLD_HAND_CELL,
+      draw_hand = role_spec.draw_hand,
+      ox = (role_off and role_off.x) or off.x or 0,
+      oy = (role_off and role_off.y) or off.y or 0,
+      hox = (role_hand_off and role_hand_off.x) or hand_off.x or 0,
+      hoy = (role_hand_off and role_hand_off.y) or hand_off.y or 0,
     }
   end
+  local fire = normalize_role(spec.fire)
+  local buffer_role = normalize_role(spec.buffer)
   -- The melee strike. It needs the clip: the hit frame is a tick of the swing.
-  local melee_spec = type(spec.melee) == "table" and spec.melee or nil
-  -- A `melee` table without a clip can't land anything: the strike's frames are
-  -- ticks of the swing, and `swing_ensure` (which owns the Space edge) only runs
-  -- when there is one. The editor writes the single key such a strike needs; a
-  -- hand-written bundle gets told instead of shipping a dead weapon silently.
-  if melee_spec and not clip then
-    wa.log("wfws_sprite_builder.hold: melee = { ... } needs swing = { ticks, keys "
-      .. "}: without a clip the strike never lands and Space does nothing")
-  end
-  local melee = nil
-  if melee_spec and clip then
-    local push = melee_spec.push
-    melee = {
-      radius = math.max(1, melee_spec.radius or 32),
-      width = math.max(0, melee_spec.width or 16),
-      follow_swing = melee_spec.follow_swing ~= false,
-      -- `push = "aim"` throws along the weapon; a `{ x, y }` table is the
-      -- literal throw, per strike when the strike names one and the weapon's
-      -- otherwise. `lift` is added to either (positive is up).
-      push_aim = push == nil or push == "aim",
-      fvx = type(push) == "table" and (push.x or 0) or 0,
-      fvy = type(push) == "table" and (push.y or 0) or 0,
-      -- The strike's sounds: where it lands, and where it doesn't. Either
-      -- half is a stock sound id (`hit_sound`) or a pack WAV played by path
-      -- (`hit_wav`), and the file wins, like the firing art's fire_draw. 0 and
-      -- no path is silent; the editor's default whiff is 96, WA's grenade throw
-      -- and bat miss. A strike row can name its own sample instead, which the
-      -- weapon's becomes the fallback for.
-      hit_audio = hold_melee_sound(melee_spec, "hit"),
-      miss_audio = hold_melee_sound(melee_spec, "miss"),
-      once = melee_spec.once ~= false,
-      spare_shooter = melee_spec.spare_shooter ~= false,
-      log = melee_spec.log and true or false,
-      hit = melee_spec.hit,
-      hits = hold_melee_hits(melee_spec, push == nil or push == "aim"),
-    }
-    melee.hit_frame = melee.hits[1].frame
-    -- One string for the press log: "8", or "8, 16, 22" for a combo.
-    local frames = {}
-    for i = 1, #melee.hits do frames[i] = tostring(melee.hits[i].frame) end
-    melee.frames_text = table.concat(frames, ", ")
-  end
+  local melee = swing.prepare_melee(spec.melee, clip)
   local entry = {
     weapon = weapon,
     sheet = spec.sheet,
@@ -2237,6 +1858,7 @@ function M.hold(ctx, spec)
     aim_range = aim_range,
     static_angles = rust.static,
     fire = fire,
+    buffer = buffer_role,
     -- `keep_while_firing` is the engine's key for the same idea; once the layer
     -- draws, honouring it here is what makes the two agree.
     keep_firing = keep_firing or nil,
@@ -2282,7 +1904,7 @@ function M.hold(ctx, spec)
   hold_entries[#hold_entries + 1] = entry
   hold_ensure_hook()
   hold_install_aim_clamp(entry)
-  if clip then swing_ensure() end
+  if clip then swing.ensure(hold_entries, hold_clamp_aim) end
   return rust
 end
 

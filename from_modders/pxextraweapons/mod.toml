@@ -1,0 +1,349 @@
+id = "wfws.pxextraweapons"
+name = "PX Extra Weapons"
+version = "0.1.0"
+author = "Project X authors"
+api_version = 5
+format_version = 2
+dependencies = ["wf.sdk", "wfws.sdk", "effects.sdk"]
+mod_icon = "sprites/pxextraweapons/icon.png"
+
+[[components]]
+id = "wfws.pxextraweapons.gravnade"
+type = "weapon"
+name = "GravNade"
+description = "GravNade from Project X."
+entry = "weapons/gravnade.lua"
+icon = "sprites/gravnade/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[[components]]
+id = "wfws.pxextraweapons.windnade"
+type = "weapon"
+name = "WindNade"
+description = "WindNade from Project X."
+entry = "weapons/windnade.lua"
+icon = "sprites/windnade/icon.png"
+default_position = { row = "F2", column = 2 }
+
+[[components]]
+id = "wfws.pxextraweapons.fiery_grenade"
+type = "weapon"
+name = "Fiery Grenade"
+authors = ["Twicken"]
+description = "Fiery Grenade from Project X."
+entry = "weapons/fiery_grenade.lua"
+icon = "sprites/fiery_grenade/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[sprites."sprites/fiery_grenade/hold.png"]
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.hand_grenade"
+type = "weapon"
+name = "Hand Grenade"
+authors = ["PyroMan"]
+description = "Hand Grenade from Project X."
+entry = "weapons/hand_grenade.lua"
+icon = "sprites/hand_grenade/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[sprites."sprites/hand_grenade/hold.png"]
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.cluster_frag"
+type = "weapon"
+name = "Cluster Frag"
+description = "Cluster Frag from Project X."
+entry = "weapons/cluster_frag.lua"
+icon = "sprites/cluster_frag/icon.png"
+default_position = { row = "F2", column = 2 }
+
+[sprites."sprites/cluster_frag/hold.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/cluster_frag/bit_flight.png"]
+frames = 32
+fps = 15
+play = "loop"
+
+[sprites."sprites/cluster_frag/trail.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.ghost_grenade"
+type = "weapon"
+name = "Ghost Grenade"
+authors = ["0rang3", "reddaz"]
+description = "Ghost Grenade from Project X."
+entry = "weapons/ghost_grenade.lua"
+icon = "sprites/ghost_grenade/icon.png"
+default_position = { row = "F9", column = 2 }
+
+[sprites."sprites/ghost_grenade/hold.png"]
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.ether_balloon"
+type = "weapon"
+name = "Ether Balloon"
+description = "Ether Balloon from Project X."
+entry = "weapons/ether_balloon.lua"
+icon = "sprites/ether_balloon/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[sprites."sprites/ether_balloon/missile.png"]
+frames = 16
+fps = 15
+play = "loop"
+
+[sprites."sprites/ether_balloon/hold.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.explosive_arrow"
+type = "weapon"
+name = "Explosive Arrow"
+description = "Explosive Arrow from Project X."
+entry = "weapons/explosive_arrow.lua"
+icon = "sprites/explosive_arrow/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/explosive_arrow/missile.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/explosive_arrow/hold.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.fire-bolt"
+type = "weapon"
+name = "Fire-Bolt"
+description = "Fire-Bolt from Project X."
+entry = "weapons/fire-bolt.lua"
+icon = "sprites/fire-bolt/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/fire-bolt/missile.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/fire-bolt/hold.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/fire-bolt/trail.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.homing_arrow"
+type = "weapon"
+name = "Homing Arrow"
+description = "Homing Arrow from Project X."
+entry = "weapons/homing_arrow.lua"
+icon = "sprites/homing_arrow/icon.png"
+default_position = { row = "F1", column = 2 }
+
+[sprites."sprites/homing_arrow/trail_main.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/homing_arrow/hold.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.windy_arrow"
+type = "weapon"
+name = "Windy Arrow"
+description = "Windy Arrow from Project X."
+entry = "weapons/windy_arrow.lua"
+icon = "sprites/windy_arrow/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/windy_arrow/missile.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/windy_arrow/hold.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.rebounder"
+type = "weapon"
+name = "Rebounder"
+description = "Rebounder from Project X."
+entry = "weapons/rebounder.lua"
+icon = "sprites/rebounder/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/rebounder/hold.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/rebounder/trail.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.pigeon_cannon"
+type = "weapon"
+name = "Pigeon Cannon"
+description = "Pigeon Cannon from Project X."
+entry = "weapons/pigeon_cannon.lua"
+icon = "sprites/pigeon_cannon/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/pigeon_cannon/missile.png"]
+frames = 4
+fps = 15
+play = "loop"
+
+[sprites."sprites/pigeon_cannon/hold.png"]
+frames = 4
+fps = 15
+play = "loop"
+
+[sprites."sprites/pigeon_cannon/trail.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.staff_of_jolting"
+type = "weapon"
+name = "Staff of Jolting"
+description = "Staff of Jolting from Project X."
+entry = "weapons/staff_of_jolting.lua"
+icon = "sprites/staff_of_jolting/icon.png"
+default_position = { row = "F1", column = 1 }
+
+[sprites."sprites/staff_of_jolting/missile.png"]
+frames = 20
+fps = 15
+play = "loop"
+
+[sprites."sprites/staff_of_jolting/bit_flight.png"]
+frames = 4
+fps = 15
+play = "loop"
+
+[sprites."sprites/staff_of_jolting/hold.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[sprites."sprites/staff_of_jolting/trail.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[sprites."sprites/staff_of_jolting/bit_trail.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.crate_collector"
+type = "weapon"
+name = "Crate Collector"
+authors = ["0rang3"]
+description = "Crate Collector from Project X."
+entry = "weapons/crate_collector.lua"
+icon = "sprites/crate_collector/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[sprites."sprites/crate_collector/missile.png"]
+frames = 24
+fps = 15
+play = "loop"
+
+[sprites."sprites/crate_collector/hold.png"]
+frames = 24
+fps = 24
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.remote_roller_strike"
+type = "weapon"
+name = "Remote Roller Strike"
+description = "Remote Roller Strike from Project X."
+entry = "weapons/remote_roller_strike.lua"
+icon = "sprites/remote_roller_strike/icon.png"
+default_position = { row = "F6", column = 1 }
+
+[sprites."sprites/remote_roller_strike/body.png"]
+frames = 12
+fps = 15
+play = "loop"
+
+[sprites."sprites/remote_roller_strike/plane.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/remote_roller_strike/trail.png"]
+frames = 9
+fps = 15
+play = "loop"
+
+[sprites."sprites/remote_roller_strike/bit.png"]
+frames = 32
+fps = 32
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.arrow_strike"
+type = "weapon"
+name = "Exp. Arrow Strike"
+description = "Exp. Arrow Strike from Project X."
+entry = "weapons/arrow_strike.lua"
+icon = "sprites/arrow_strike/icon.png"
+default_position = { row = "F6", column = 1 }
+
+[sprites."sprites/arrow_strike/body.png"]
+frames = 32
+fps = 15
+play = "loop"
+
+[[components]]
+id = "wfws.pxextraweapons.multi-bolt_strike"
+type = "weapon"
+name = "Multi-Bolt Strike"
+description = "Multi-Bolt Strike from Project X."
+entry = "weapons/multi-bolt_strike.lua"
+icon = "sprites/multi-bolt_strike/icon.png"
+default_position = { row = "F6", column = 1 }
+
+[sprites."sprites/multi-bolt_strike/body.png"]
+frames = 32
+fps = 15
+play = "loop"
+
+[sprites."sprites/multi-bolt_strike/trail.png"]
+frames = 8
+fps = 15
+play = "loop"
+

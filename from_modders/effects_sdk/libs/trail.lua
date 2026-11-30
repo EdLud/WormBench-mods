@@ -1,21 +1,43 @@
--- PX's effect-manager trail: a ribbon sampled in game frames, drawn with wa.draw.ribbon.
+-- Project X's effect-manager trail: a short ribbon sampled in game frames and
+-- drawn with `wa.draw.ribbon`. Consume with `require("wf-lib/effects/trail")`
+-- and list `trail.BEAM`/`trail.GLOW` in the component's sprites.
+-- See README.md for the sampling and width rules.
 
 local trail = {}
 
+-- PX bullet defaults; `add` copies them or takes the same names in `opts`.
 trail.MAX, trail.EVERY, trail.VANISH = 12, 2, 2
 trail.CORE_W, trail.GLOW_W = 8.0, 13.0
 -- Lateral jitter in pixels and PX's hue cycle for the additive pass.
 trail.NOISE, trail.RAINBOW = 0.0, false
+trail.MODE, trail.WAVE_FREQ, trail.WAVE_SPEED = "electric", 2.2, 0.28
 trail.R, trail.G, trail.B = 255, 255, 255
+-- nil -> `wa.depth.OBJECTS`, resolved inside a game frame.
 trail.DEPTH = nil
 trail.BEAM = "wf-lib/effects/sprites/px_effects/beam.png"
 trail.GLOW = "wf-lib/effects/sprites/px_effects/beam_glow.png"
+trail.STYLES = {
+  classic = {
+    beam = "wf-lib/effects/sprites/px_effects/beam.png",
+    glow = "wf-lib/effects/sprites/px_effects/beam_glow.png",
+  },
+  soft = {
+    beam = "wf-lib/effects/sprites/px_effects/beam_soft.png",
+    glow = "wf-lib/effects/sprites/px_effects/beam_glow_soft.png",
+  },
+  plasma = {
+    beam = "wf-lib/effects/sprites/px_effects/beam_plasma.png",
+    glow = "wf-lib/effects/sprites/px_effects/beam_glow_plasma.png",
+  },
+}
 
 local trails = {}
 local live = {} -- round id -> trail while it is in the air
 local driver, tick = nil, 0
+-- Frames a live trail may go unsampled; 3 tolerates one skipped actor frame.
 local STALE = 3
--- Fixed unit noise: the same wobble on every peer.
+-- A fixed table of unit noise keeps the wobble identical on every peer: no
+-- random numbers are drawn while drawing.
 local NOISE = {}
 for i = 1, 257 do
   local h = (i * 1103515245 + 12345) % 2147483648
@@ -28,7 +50,8 @@ local function rainbow_of(v)
   return nil
 end
 
--- PX's HueToRGBLocal on WA's sine table.
+-- PX's HueToRGBLocal, centred at 180 so the colour never goes black. `wa.math`
+-- is the WA sine table, so two peers agree on the last bit (lockstep).
 local function hue_hex(hue, f)
   hue = hue - math.floor(hue)
   local rad = hue * 6.2831853
@@ -42,6 +65,8 @@ local function hue_hex(hue, f)
   return (255 << 24) | (r << 16) | (g << 8) | b
 end
 
+-- The driver only needs *an* owner; prefer whose turn it is (the usual one)
+-- and fall back to any living worm so late blasts still draw.
 local function current_worm()
   local first
   for _, w in ipairs(wa.worms.all()) do
@@ -51,25 +76,32 @@ local function current_worm()
   return first
 end
 
+-- Event owners can be a zero handle: `ev.worm` wraps 0, which is still a
+-- truthy userdata and `or` will not replace it. `wa.actors.spawn` refuses 0.
 local function usable(owner)
   return owner ~= nil and (owner.id or 0) ~= 0
 end
 
 local function start_driver(t, owner)
   if driver then return true end
+  -- Hidden timer; `persist` keeps it alive through a blast so the shed never
+  -- freezes. It exits when `trails` empties.
   driver = wa.actors.spawn({
-    sprite = t.beam, visible = false, persist = true, owner = owner,
+    sprite = t.beam, visible = false, gravity = 0,
+    persist = true, owner = owner,
     on = function(a)
       tick = tick + 1
       for i = #trails, 1, -1 do
         local v = trails[i]
         if v.live and tick - v.seen >= STALE then
+          -- Its round stopped firing frames: hit, exploded or gone from the map.
           v.live = false
           live[v.id] = nil
         end
         if not v.live and tick % v.vanish == 0 then
           table.remove(v.pts, 1)
           if #v.pts == 0 then
+            -- Remove the hole; the loop runs backwards so the shift is safe.
             table.remove(trails, i)
             live[v.id] = nil
           end
@@ -81,6 +113,7 @@ local function start_driver(t, owner)
   return driver ~= nil
 end
 
+-- Trail the round `id`; `opts` overrides any field above for this trail.
 function trail.add(id, owner, opts)
   if not usable(owner) then owner = current_worm() end
   if not usable(owner) then return nil end
@@ -89,16 +122,26 @@ function trail.add(id, owner, opts)
     max = trail.MAX, every = trail.EVERY, vanish = trail.VANISH,
     core_w = trail.CORE_W, glow_w = trail.GLOW_W,
     noise = trail.NOISE, rainbow = trail.RAINBOW,
+    mode = trail.MODE, wave_freq = trail.WAVE_FREQ, wave_speed = trail.WAVE_SPEED,
+    style = "classic",
     r = trail.R, g = trail.G, b = trail.B,
     depth = trail.DEPTH, beam = trail.BEAM, glow = trail.GLOW,
   }
+  -- Fixed key order; `pairs` would be unordered.
   for _, k in ipairs({
     "max", "every", "vanish", "core_w", "glow_w", "noise", "rainbow",
+    "mode", "wave_freq", "wave_speed", "style",
     "r", "g", "b", "depth", "beam", "glow",
   }) do
     if opts and opts[k] ~= nil then t[k] = opts[k] end
   end
+  local st = trail.STYLES[t.style]
+  if st then
+    if not (opts and opts.beam ~= nil) then t.beam = st.beam end
+    if not (opts and opts.glow ~= nil) then t.glow = st.glow end
+  end
   t.rainbow = rainbow_of(t.rainbow)
+  -- Resolve the depth default in a game frame, where `wa` exists.
   if t.depth == nil then t.depth = wa.depth.OBJECTS end
   if not start_driver(t, owner) then return nil end
   trails[#trails + 1] = t
@@ -106,10 +149,12 @@ function trail.add(id, owner, opts)
   return t
 end
 
+-- Is this round trailed? For attaching to rounds you did not launch yourself.
 function trail.has(id)
   return live[id] ~= nil
 end
 
+-- The round is gone; start its fade now instead of waiting for STALE.
 function trail.drop(id)
   local t = live[id]
   if t then
@@ -118,6 +163,7 @@ function trail.drop(id)
   end
 end
 
+-- PX's FillTrail for one round's frame; both missiles and actors call this.
 function trail.sample(id, x, y, vx, vy)
   local t = live[id]
   if not t then return end
@@ -136,10 +182,13 @@ end
 
 local installed = false
 
+-- Register callbacks from install(ctx); `wa` does not exist at require time.
 function trail.install()
   if installed then return end
   installed = true
 
+  -- Fill on the missile's frame; refresh `seen` on both phases so a live round
+  -- is never mistaken for gone.
   wa.on.missile_frame(function(m)
     if m.phase ~= "post" then
       local t = live[m.id]
@@ -149,33 +198,47 @@ function trail.install()
     trail.sample(m.id, m.x, m.y, m.vx, m.vy)
   end)
 
+  -- PX's DrawTrail. Reuse one ribbon spec: a table per draw made garbage.
   if wa.on.draw and wa.draw.ribbon then
     local RIBBON = { blend = "add", points = {} }
-    local function pass(t, sprite, width)
+    local function pass(t, sprite, width, phase_sign)
       local pts, n = t.pts, #t.pts
-      if n < 2 then return end -- `if (trailAmount < 2) return;`
+      if n < 2 then return end -- `if (trailAmount < 2) return;` (:1300)
       RIBBON.sprite, RIBBON.depth = sprite, t.depth
       local rp = RIBBON.points
+      local mode = t.mode or "electric"
+      local sign = phase_sign or 1
       for i = 1, n do
+        -- PX's t: strength, texcoord and width in one number.
         local f = i / (n + 1)
         if f < 0.1 then f = 0.1 end
         local p = rp[i]
         if not p then p = {}; rp[i] = p end
         local x, y = pts[i][1], pts[i][2]
-        if t.noise > 0 then
+        local disp = 0
+        if mode == "wavy" or mode == "helix" then
+          local amp = (t.noise and t.noise > 0) and t.noise or 6.0
+          local freq = t.wave_freq or 2.2
+          local spd = t.wave_speed or 0.28
+          disp = wa.math.sin(f * freq * 6.2831853 - tick * spd) * amp * sign * f
+        elseif mode ~= "straight" and t.noise > 0 then
+          local idx = ((i - 1 + math.floor(tick / 2) * 7) % 256) + 1
+          disp = NOISE[idx] * t.noise
+        end
+        if disp ~= 0 then
           -- Perpendicular to the local tangent, as PX jitters a reach arc.
           local a = pts[i - 1] or pts[i]
           local b = pts[i + 1] or pts[i]
           local dx, dy = b[1] - a[1], b[2] - a[2]
           local len = math.sqrt(dx * dx + dy * dy)
           if len > 0.0001 then
-            local j = NOISE[((i - 1) % 256) + 1] * t.noise
-            x, y = x - dy / len * j, y + dx / len * j
+            x, y = x - dy / len * disp, y + dx / len * disp
           end
         end
         p.x, p.y, p.u, p.width = x, y, f, f * width
         if t.rainbow then
-          -- Hue runs along the ribbon and with the clock.
+          -- Hue runs along the ribbon as well as with the clock, so a trail
+          -- bends through the spectrum instead of being one flat colour.
           p.color = hue_hex(tick * t.rainbow.speed + f * 0.35
             + (t.rainbow.offset or 0), f)
         else
@@ -188,8 +251,12 @@ function trail.install()
     end
     wa.on.draw(function()
       for _, t in ipairs(trails) do
-        pass(t, t.beam, t.core_w)
-        if t.glow_w > 0 then pass(t, t.glow, t.glow_w) end
+        pass(t, t.beam, t.core_w, 1)
+        if t.glow_w > 0 then pass(t, t.glow, t.glow_w, 1) end
+        if t.mode == "helix" then
+          pass(t, t.beam, t.core_w * 0.85, -1)
+          if t.glow_w > 0 then pass(t, t.glow, t.glow_w * 0.85, -1) end
+        end
       end
     end)
   end

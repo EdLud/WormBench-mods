@@ -5,7 +5,7 @@
 # the public modules with `require("wf-lib/effects/...")`.
 id = "effects.sdk"
 name = "Project X Effects SDK"
-version = "0.4.4"
+version = "1.0.1"
 author = "reddaz"
 api_version = 5
 format_version = 2
@@ -18,9 +18,19 @@ asset_namespace = "wf-lib/effects"
 
 [sprites."sprites/px_effects/beam_glow.png"]
 
+[sprites."sprites/px_effects/beam_soft.png"]
+
+[sprites."sprites/px_effects/beam_glow_soft.png"]
+
+[sprites."sprites/px_effects/beam_plasma.png"]
+
+[sprites."sprites/px_effects/beam_glow_plasma.png"]
+
 [sprites."sprites/px_effects/spark"]
 
 [sprites."sprites/px_effects/glow.png"]
+
+[sprites."sprites/px_effects/star.png"]
 
 [sprites."sprites/px_effects/cloud.png"]
 [exports]

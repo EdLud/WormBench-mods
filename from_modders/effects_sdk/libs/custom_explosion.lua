@@ -1,10 +1,25 @@
--- PX's custom explosion without the taze: falloff damage, push, crater and one effect.
+-- PX's do_custom_explosion, without the electric taze: falloff damage, push,
+-- a crater and one px_effects burst. PX originals:
+-- wklua_and_px/utils/custom_explosion.c:17-295. The caller silences the stock
+-- blast (explosion.power = 0) and calls this from on_explode.
+--
+-- PX walks Env->Objs and sends M_GUNEXP to every object in range (:46-125).
+-- wa.world.blast is that walk: worms, mines, crates, oil drums, missiles,
+-- arrows, and Lua actors whose `body.hit_by` takes blasts. Objects receive an
+-- ordinary hit, so a mine can be set off by the blast, as in PX.
+-- `o.kind` names the hit the engine delivers ("taze", a bundle's own kind);
+-- left out, it is a plain blast. `o.poison` is a dose (`worm:poison(n)`), not a
+-- hit kind: it is a second call on every live worm in the blast's area, after
+-- the blast. A damage-0 cloud has no blast area to speak of, so the dose covers
+-- the burst's visual radius when that is larger, which is what lets a poison
+-- preset with `damage = 0` reach the worms standing in its cloud.
 
 local M = {}
 
 local EFFECT_KEYS = { "radius", "r", "g", "b", "noise", "duration", "fade",
   "grow", "live", "segments", "thickness", "core", "ellipse", "rebuffer",
-  "smoke", "depth", "preset", "owner", "seed", "random", "rainbow" }
+  "smoke", "depth", "preset", "owner", "seed", "random", "rainbow",
+  "style", "shape", "points", "spin", "glow", "ring" }
 
 local function numbers(o)
   local damage = math.floor(o.damage or o.power or 0)
@@ -13,6 +28,19 @@ local function numbers(o)
   local hole = o.hole or o.destroy_radius or damage
   local effect = o.effect_radius or math.floor((damage + 2) / 2)
   return damage, push, radius, hole, effect
+end
+
+-- The dose has to reach every worm the blast could have hurt, and a damage-0
+-- cloud has to reach what it draws. Those are two different radii: `radius`
+-- is the blast's (PX derives it from damage when the caller omits it) and the
+-- burst's own `radius` is the cloud's. Cover the larger of the two.
+local function poison_area(o, radius, effect_radius)
+  if o.effect == false then return radius end
+  local burst = effect_radius
+  if type(o.effect) == "table" then
+    burst = tonumber(o.effect.radius) or burst
+  end
+  return burst > radius and burst or radius
 end
 
 local function dead(w)
@@ -26,6 +54,8 @@ local function play_sound(o)
   if s and s ~= false and o.owner then wa.sound.play(o.owner, s) end
 end
 
+-- o = { x, y, damage, push, radius, hole, destroy, owner, sound,
+--       effect = false | px_effects burst fields, fx = module }
 function M.explode(o)
   o = o or {}
   local x, y = o.x, o.y
@@ -37,6 +67,19 @@ function M.explode(o)
   play_sound(o)
 
   if damage > 0 and radius > 0 then
+    if type(o.on_taze_mine) == "function" and wa.mines and wa.mines.all then
+      local r2_mine = radius * radius
+      for _, m in ipairs(wa.mines.all()) do
+        local dx, dy = (m.x or 0) - x, (m.y or 0) - y
+        if dx * dx + dy * dy <= r2_mine then
+          pcall(o.on_taze_mine, m, o.owner)
+        end
+      end
+    end
+    -- The engine's blast leaves out a worm already at 0 HP that WA has not
+    -- started killing; PX's object loop does not, and such a worm still
+    -- launches. Remember those before the blast, or a worm the blast kills
+    -- would be hit a second time here.
     local zero = {}
     for _, w in ipairs(wa.worms.all()) do
       if w.hp <= 0 and not dead(w) then zero[w.id] = true end
@@ -60,6 +103,21 @@ function M.explode(o)
             w:hit{ amount = dmg, vx = px, vy = py }
             hits = hits + 1
           end
+        end
+      end
+    end
+  end
+
+  local poison = math.floor(tonumber(o.poison) or 0)
+  if poison > 0 then
+    poison = math.max(1, math.min(1000, poison))
+    local dose_radius = poison_area(o, radius, effect_radius)
+    local r2 = dose_radius * dose_radius
+    for _, w in ipairs(wa.worms.all()) do
+      if w.hp > 0 and not dead(w) then
+        local dx, dy = (w.x or 0) - x, (w.y or 0) - y
+        if dx * dx + dy * dy <= r2 then
+          pcall(w.poison, w, poison)
         end
       end
     end
