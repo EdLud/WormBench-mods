@@ -17,17 +17,17 @@
 # weapon-less worm posture (`sprites/px_hold/aim*`, `draw*`, the three hands),
 # and a weapon's `worm_sprites` sheets resolve only inside the bundle that
 # claims them (`require` is bundle-local). The trail is the exception:
-# it is the shared `effects.sdk` module (`wf-lib/effects/trail`).
+# it is wf.sdk's shared module (`wf-lib/effects/trail`).
 #
 # A component bundle (format_version 2): nothing runs until a profile selects
 # it; profiles/ holds one per weapon to load in the mod loader.
 id = "px.fire_seq"
 name = "[Guns] Sequential Fire"
-version = "1.3.8"
+version = "1.3.9"
 author = "reddaz"
 api_version = 5
 format_version = 2
-dependencies = ["effects.sdk", "wf.sdk"] # wf.sdk: wf-lib/px_hold_art
+dependencies = ["wf.sdk"] # wf.sdk: wf-lib/px_hold_art
 mod_icon = "profiles/mod_icon.png"
 
 # The burst base on its own, for a pack that declares

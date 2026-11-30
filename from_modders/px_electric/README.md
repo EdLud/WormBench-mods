@@ -1,7 +1,7 @@
 # Project X Electric Mine
 
 Project X's Electric Mine as a mod of its own; the effect manager and trail
-come from the shared `effects.sdk`:
+come from `wf.sdk`'s shared effect helpers:
 
 - `weapons/electric_mine.lua` -- the stock mine, its blast silenced and PX's
   electric explosion run in its place.
@@ -25,7 +25,7 @@ come from the shared `effects.sdk`:
   PX's electric field the artificial taze (15 release damage, push scaled to
   116/100). The mine carries its trail. Exported as
   `wf-lib/electric/taze_mine`.
-- `effects.sdk` (`wf-lib/effects/px_effects`, `wf-lib/effects/trail`) -- PX's
+- `wf.sdk` (`wf-lib/effects/px_effects`, `wf-lib/effects/trail`) -- PX's
   effect manager (spark, glow, reach bolts), the shared trail, and the spark,
   glow, smoke and beam sheets, ported from `wklua_and_px/utils/px_effects.c`.
 - `profiles/Electric Mine.toml` -- just the mine, on the mine slot, infinite

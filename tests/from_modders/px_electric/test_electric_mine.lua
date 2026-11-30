@@ -3,16 +3,16 @@
 local PACK_ROOT = (arg[0]:match("^(.*[/\\])") or "") .. "../../../from_modders/px_electric/"
 local installed, mine_call, blast_call = nil, nil, nil
 local fx = {
-  SPARK = "wf-lib/effects/sprites/px_effects/spark",
-  BLOB = "wf-lib/effects/sprites/px_effects/glow.png",
-  SMOKE = "wf-lib/effects/sprites/px_effects/cloud.png",
+  SPARK = "wf-lib/px/sprites/px_effects/spark",
+  BLOB = "wf-lib/px/sprites/px_effects/glow.png",
+  SMOKE = "wf-lib/px/sprites/px_effects/cloud.png",
   install = function(o) installed = o end,
   mine = function(o) mine_call = o; return {} end,
 }
 local zap = {}
 local trail = {
-  BEAM = "wf-lib/effects/sprites/px_effects/beam.png",
-  GLOW = "wf-lib/effects/sprites/px_effects/beam_glow.png",
+  BEAM = "wf-lib/px/sprites/px_effects/beam.png",
+  GLOW = "wf-lib/px/sprites/px_effects/beam_glow.png",
 }
 local explosion = {
   electric = function(o) blast_call = o; return 1 end,

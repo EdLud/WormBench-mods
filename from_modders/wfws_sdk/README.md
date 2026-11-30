@@ -18,8 +18,8 @@ working and `sb.PX_POSTURE` / `sb.PX_HANDS` are still available.
 ## Install
 
 Copy the `wfws_sdk` folder into `WormBench/Mods/wf-lib/` (any folder name works;
-the dependency id is what matters), next to `wf-lib/sdk` (`wf.sdk`) and
-`wf-lib/effects_sdk` (`effects.sdk`). The editor's exported bundles declare
+the dependency id is what matters), next to `wf-lib/sdk` (`wf.sdk`), which
+holds the effect helpers (`wf-lib/effects/*`). The editor's exported bundles declare
 `wfws.sdk` and ship this folder at `wf-lib/wfws_sdk/`, so unpacking a ZIP into
 `Mods/` puts it in the right place; it only needs to be installed once.
 

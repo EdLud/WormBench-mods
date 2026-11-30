@@ -1,10 +1,13 @@
 id = "wf.sdk"
 name = "WormBench shared helpers"
-version = "0.3.4"
+version = "0.4.0"
 author = "WormBench / Project X authors"
 api_version = 5
 format_version = 2
 asset_namespace = "wf-lib/px"
+# reddaz's effect helpers (wf-lib/effects/*) moved in from effects.sdk with 0.4.0:
+# installing this one retires it.
+replaces = ["effects.sdk"]
 
 [exports]
 "wf-lib/shared" = "shared.lua"
@@ -15,6 +18,9 @@ asset_namespace = "wf-lib/px"
 "wf-lib/own_time" = "own_time.lua"
 "wf-lib/lightning" = "lightning.lua"
 "wf-lib/px_hold_art" = "px_hold_art.lua"
+"wf-lib/effects/trail" = "effects/trail.lua"
+"wf-lib/effects/px_effects" = "effects/px_effects.lua"
+"wf-lib/effects/custom_explosion" = "effects/custom_explosion.lua"
 
 [sprites."sprites/px_hold/aim.png"]
 fps = 15
@@ -63,3 +69,24 @@ play = "loop"
 [sprites."sprites/px_hold/hand_rad_upper.png"]
 fps = 15
 play = "loop"
+
+# reddaz's effect sheets (wf-lib/px/sprites/px_effects/...).
+[sprites."sprites/px_effects/beam.png"]
+
+[sprites."sprites/px_effects/beam_glow.png"]
+
+[sprites."sprites/px_effects/beam_soft.png"]
+
+[sprites."sprites/px_effects/beam_glow_soft.png"]
+
+[sprites."sprites/px_effects/beam_plasma.png"]
+
+[sprites."sprites/px_effects/beam_glow_plasma.png"]
+
+[sprites."sprites/px_effects/spark"]
+
+[sprites."sprites/px_effects/glow.png"]
+
+[sprites."sprites/px_effects/star.png"]
+
+[sprites."sprites/px_effects/cloud.png"]
