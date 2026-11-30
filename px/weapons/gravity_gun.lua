@@ -325,6 +325,11 @@ end
 
 weapon.defaults = { ends_invisibility = false }
 
+-- No projectile, like the stock Girder Pack. After a projectile shot with
+-- shots left, WA pauses the turn until everything comes to rest. A held
+-- object never rests, so the clock would stop and no key would reach the worm.
+weapon.record = { fires = { creates_projectile = false } }
+
 weapon.definition = {
   wep = "weps/gravity_gun.wep",
   name = "Gravity Gun",
