@@ -68,6 +68,7 @@ function weapon.setup()
     if (body.kind or "worm") == "worm" then sound("portal_teleport", body) end
   end })
   shared.portals = network
+  require("lib/emp").register("portal", function(off) network:emp(off) end)
 
   local function tick()
     network:tick()

@@ -108,4 +108,10 @@ return {
   ["px.underwater_bomb"] = "weapons/underwater_bomb",
   ["px.magnetic_missile"] = "weapons/magnetic_missile",
   ["px.mine_reveal"] = "weapons/mine_reveal",
+  ["px.smoke_grenade"] = "weapons/smoke_grenade",
+  ["px.automatic_shotgun"] = "weapons/automatic_shotgun",
+  ["px.friendly_mine"] = "weapons/friendly_mine",
+  ["px.emp_limited"] = "weapons/emp_limited",
+  ["px.shield_gun"] = "weapons/shield_gun",
+  ["px.mind_control"] = "weapons/mind_control",
 }

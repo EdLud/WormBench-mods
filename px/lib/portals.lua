@@ -82,6 +82,13 @@ function Network:active(group, on)
   local pair = self.pairs[group]
   if pair then pair.active = on ~= false end
 end
+-- The EMP: the pairs there are now stop carrying anything (true) until electronics come back (false).
+function Network:emp(off)
+  for _, group in ipairs(wa.sorted(self.pairs)) do
+    local pair = self.pairs[group]
+    if off then pair.emp = true else pair.emp = nil end
+  end
+end
 function Network:turn_start()
   for _, group in ipairs(wa.sorted(self.pairs)) do
     local pair = self.pairs[group]
@@ -115,7 +122,7 @@ function Network:move(body)
   local entry, exit, best
   for _, group in ipairs(wa.sorted(self.pairs)) do
     local pair = self.pairs[group]
-    if pair.active and pair[1] and pair[2] then
+    if pair.active and not pair.emp and pair[1] and pair[2] then
       for colour = 1, 2 do
         local p = pair[colour]
         local t = crossing(p, x, y, vx, vy)

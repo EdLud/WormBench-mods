@@ -109,6 +109,22 @@ local stun_hook
 local function register_electrical()
   if not stun_hook then
     stun_hook = true
+    -- The EMP: every turret there is goes quiet until electronics come back.
+    require("lib/emp").register("turret", function(off)
+      for _, t in ipairs(turrets) do
+        for _, id in ipairs(wa.sorted(t.state)) do
+          local s = t.state[id]
+          if s.body.id == id then
+            if off then
+              s.emp, s.active = true, false
+              t.stop_firing(s.body, s)
+            else
+              s.emp = nil
+            end
+          end
+        end
+      end
+    end)
     local turn_open = false
     wa.on.turn_end(function() turn_open = false end)
     wa.on.turn_start(function(event)
@@ -632,7 +648,7 @@ function turret.new(cfg)
         s.planter, s.planter_id = nil, nil
       end
     end
-    s.active = not s.disabled and s.ammo > 0
+    s.active = not s.disabled and not s.emp and s.ammo > 0
     if s.planted then
       brain_think(a, s, frame, steps)
       if state[a.id] == s then sleep_if_idle(a, s, frame) end

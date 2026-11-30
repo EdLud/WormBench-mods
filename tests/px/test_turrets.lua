@@ -91,7 +91,7 @@ local function mock()
     },
   }
   dofile(root .. "../tests/brush_mock.lua")(wa)
-  for _, name in ipairs({ "lib/turret", "lib/pyro_turret", "lib/sentry_health", "lib/shared",
+  for _, name in ipairs({ "lib/turret", "lib/pyro_turret", "lib/sentry_health", "lib/shared", "lib/emp",
     "weapons/petrol_turret", "weapons/flame_turret", "weapons/mine_turret", "weapons/auto_ballista" }) do
     package.loaded[name] = nil
   end
@@ -230,6 +230,18 @@ do
   check("the setup sound as it plants", a.sounds[1] == "sounds/pyro_turrets/turret_setup.wav")
   start_turn(M.worms[2])
   check("the next turn reloads it", s.ammo == 6 and s.reload_time == 400)
+end
+
+print("PyroMan's turrets: the EMP silences them until electronics come back")
+do
+  local _, a = planted("mine_turret")
+  enemy(150)
+  start_turn(M.worms[2])
+  require("lib/emp").set(true)
+  frames(a, 300)
+  check("no shot while electronics are down", #M.mines == 0, #M.mines)
+  require("lib/emp").set(false)
+  check("it fires again once they are back", until_shot(a, M.mines) ~= nil)
 end
 
 print("PyroMan's turrets: Health, Ammo per turn, Fire rate and Fire increase are options")
