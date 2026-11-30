@@ -47,7 +47,7 @@ local function step()
   end
 end
 
-local function emit(sheet, x, y, aim, glow)
+local function emit(sheet, x, y, aim, glow, frames)
   if y >= wa.world.water() or #particles >= LIMIT then return end
   local speed, heading = -3 - random() * 4, random() * 2 * math.pi
   local damaging_aim = aim and sheet == M.AIM_DAMAGE
@@ -63,7 +63,7 @@ local function emit(sheet, x, y, aim, glow)
     end_alpha = aim and 30 or 50, brightness = aim and 160 or 120,
     size = glow and 0.3 or (aim and (damaging_aim and 0.75 or 0.5) or 1),
     end_size = glow and 0.15 or (aim and (damaging_aim and 0.3 or 0.2) or 0.3),
-    frames = glow and 1 or (sheet == M.HEAL and 61 or (damaging_aim and 10 or 32)),
+    frames = frames or (glow and 1 or (sheet == M.HEAL and 61 or (damaging_aim and 10 or 32))),
     pixels = glow and 128 or 60, anim = aim and 0.02 or 0.05,
   }
 end
@@ -99,6 +99,13 @@ function M.clear_aim()
   for i = #particles, 1, -1 do
     if particles[i].aim then table.remove(particles, i) end
   end
+end
+
+-- Project X's DoAnimParticleEffects for another weapon: its own sheet and frames, at
+-- (dx, dy) along the aim as PX's -Rad + RelX and -(-Rad + RelY) (the Shield Gun's -8, 2).
+function M.aim_sheet(worm, sheet, frames, dx, dy)
+  local angle = worm.aim * math.pi * -worm.facing
+  emit(sheet, worm.x + wa.math.sin(angle) * dx, worm.y - wa.math.cos(angle) * dy, true, false, frames)
 end
 
 function M.aim(worm, healing)

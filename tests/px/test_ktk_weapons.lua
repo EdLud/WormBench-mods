@@ -11,6 +11,9 @@ local function check(name, ok, detail)
 end
 
 package.loaded["wf-lib/holds"] = { PX_POSTURE = {} }
+local bursts = {}
+package.loaded["wf-lib/effects/px_effects"] = { install = function() end, burst = function(o) bursts[#bursts + 1] = o end }
+package.loaded["wf-lib/effects/trail"] = { BEAM = "wf-lib/px/sprites/px_effects/beam.png", GLOW = "wf-lib/px/sprites/px_effects/beam_glow.png" }
 package.preload["wf-lib/px_hold_art"] = function() return dofile(root .. "../sdk/px_hold_art.lua") end
 
 local on = { frame = {}, turn_start = {}, turn_end = {}, draw = {}, worm_message = {}, hurt = {}, hud = {} }
@@ -38,7 +41,7 @@ local function lister(t) return function(spec) return within(t, spec) end end
 wa = {
   msg = { TURN_STARTED = 2, JUMP = 0x24, JUMP_UP = 0x25, FRAME_FINISH = 1 },
   assets = { load = function() end },
-  depth = { OBJECTS = 1, EFFECTS = 2 },
+  depth = { OBJECTS = 1, EFFECTS = 2, TERRAIN = 3 },
   log = function() end,
   random = function(a, b) return (a + b) // 2 end,
   sorted = function(t)
@@ -81,7 +84,15 @@ wa = {
   },
   draw = {
     quad = function(q) quads[#quads + 1] = q end,
-    brush = function() return { boxes = function(_, list, n) drawn = { list = list, n = n } end } end,
+    brush = function(spec) return {
+      boxes = function(_, list, n)
+        drawn = { list = list, n = n }
+        quads[#quads + 1] = { sprite = spec.sprite, depth = spec.depth, list = list, n = n }
+      end,
+      box = function(_, x, y, w, h, angle, f)
+        quads[#quads + 1] = { sprite = spec.sprite, depth = spec.depth, box = { x, y, w, h, angle, f } }
+      end,
+    } end,
     random = function() return 0.5 end,
   },
   on = {},
@@ -232,10 +243,12 @@ do
   local land = {}
   local function key(x, y) return x * 10000 + y end
   solid_hook = function(x, y) return land[key(x, y)] == true end
-  stamp_hook = function(spec) -- the 100-pixel disc, centred
-    for x = spec.x - 50, spec.x + 49 do
-      for y = spec.y - 50, spec.y + 49 do
-        if (x - spec.x) ^ 2 + (y - spec.y) ^ 2 <= 50 * 50 then land[key(x, y)] = true end
+  local function ring_radius(dx, dy) return math.sqrt((dx + 0.5) ^ 2 + (dy + 0.5) ^ 2) end
+  stamp_hook = function(spec) -- shield.png, centred: pixel centres between radius 35 and 50
+    for dx = -50, 49 do
+      for dy = -50, 49 do
+        local r = ring_radius(dx, dy)
+        if r > 35 and r <= 50 then land[key(spec.x + dx, spec.y + dy)] = true end
       end
     end
   end
@@ -258,8 +271,98 @@ do
   end
   check("shield: no shield in the covered worm's box or the 4 pixels above it", trapped == 0, trapped)
   check("shield: land that was already there stays", kept == 1)
-  check("shield: the rest of the disc stands", land[key(530, 520 + 8)] and land[key(530 - 6, 520)] and land[key(500, 500)])
+  check("shield: the rest of the ring stands", land[key(530, 520 + 8)] and land[key(542, 500)] and land[key(500, 458)])
   check("shield: no blast of its own", shield.definition.missile.explosion.power == 0)
+  local ring = bursts[#bursts]
+  check("shield: PX's purple ring bursts from it (CEffectManager type 4)", ring and ring.x == 500 and ring.r == 70
+    and ring.g == 10 and ring.b == 180 and ring.radius == 13 and ring.segments == 30 and ring.core == 30
+    and ring.thickness == 13 and ring.fade == 0.5 and ring.rebuffer == false)
+  -- Aiming, the gun sheds sparks of its bullet, as PX's DoAnimParticleEffects.
+  wa.math = wa.math or { sin = math.sin, cos = math.cos }
+  wa.world.wind = function() return 0 end
+  wa.world.gravity = function() return 0.02 end
+  wa.world.water = function() return 2000 end
+  wa.depth.EFFECTS = wa.depth.EFFECTS or 2
+  shield.setup()
+  local aimer = worm(81, 0, 300, 300)
+  aimer.turn, aimer.weapon, aimer.aiming, aimer.aim, aimer.facing = true, "px.shield_gun", true, 0.5, 1
+  for _, f in ipairs(on.worm_message) do f(aimer, wa.msg.FRAME_FINISH) end
+  step(1)
+  quads = {}
+  run("draw")
+  local spark
+  for _, q in ipairs(quads) do if q.sprite and q.sprite:find("shield_gun_bullet") then spark = q end end
+  check("shield: aiming sheds an added spark of the bullet", spark and spark.blend == "add")
+  local cx = spark and (spark.points[1][1] + spark.points[3][1]) / 2
+  check("shield: in front of the worm", cx and cx > 300, cx)
+  -- The glow, which land can't hold, is drawn on the land: a frame for each edge pixel of
+  -- the ring, the glow along its ray, while that pixel is land.
+  local glow = require("lib/shield_glow")
+  local frames = #glow.places // 4
+  local function edge(k) return glow.places[k * 4 - 3], glow.places[k * 4 - 2] end
+  local function lit()
+    local out, n = {}, 0
+    for _, q in ipairs(quads) do
+      if q.sprite and q.sprite:find("shield_glow") and q.depth == wa.depth.TERRAIN - 1 then
+        for i = 0, q.n - 1 do
+          local f = q.list[i * 7 + 6] + 1
+          if q.list[i * 7 + 1] - glow.places[f * 4 - 1] == 500 and q.list[i * 7 + 2] - glow.places[f * 4] == 500
+              and q.list[i * 7 + 3] == glow.size then
+            out[f], n = true, n + 1
+          end
+        end
+      end
+    end
+    return out, n
+  end
+  local function expected()
+    local want, n = {}, 0
+    for k = 1, frames do
+      local ex, ey = edge(k)
+      if land[key(500 + ex, 500 + ey)] then want[k], n = true, n + 1 end
+    end
+    return want, n
+  end
+  local function same(a, b)
+    for k = 1, frames do if (a[k] or false) ~= (b[k] or false) then return false end end
+    return true
+  end
+  local shown, n = lit()
+  local want, wanted = expected()
+  check("shield: the glow beyond every edge pixel of the ring", n > 400 and same(shown, want), n)
+  check("shield: none beyond the edge the covered worm's hole took", wanted < frames, frames - wanted)
+  -- A blast nibbles the ring's outer edge, up and to the right: the outer glow goes
+  -- there, the inner glow stays.
+  for dx = -50, 49 do
+    for dy = -50, 49 do
+      local r, a = ring_radius(dx, dy), math.deg(math.atan(dy + 0.5, dx + 0.5))
+      if r > 47 and a > -60 and a < -20 then land[key(500 + dx, 500 + dy)] = nil end
+    end
+  end
+  step(5)
+  quads = {}
+  run("draw")
+  shown = lit()
+  local outer_gone, inner_kept = 0, 0
+  for k = 1, frames do
+    local ex, ey = edge(k)
+    local a = math.deg(math.atan(ey + 0.5, ex + 0.5))
+    if a > -55 and a < -25 then
+      if ring_radius(ex, ey) > 42 then
+        if not shown[k] then outer_gone = outer_gone + 1 end
+      elseif shown[k] then
+        inner_kept = inner_kept + 1
+      end
+    end
+  end
+  want = expected()
+  check("shield: a blast on the outer edge takes the outer glow there", outer_gone > 10 and same(shown, want), outer_gone)
+  check("shield: and leaves the inner glow behind it", inner_kept > 5, inner_kept)
+  for k, v in pairs(land) do if v then land[k] = nil end end
+  step(5)
+  quads = {}
+  run("draw")
+  check("shield: gone with its ring", select(2, lit()) == 0)
   stamp_hook, cut_hook, solid_hook = nil, nil, nil
 end
 

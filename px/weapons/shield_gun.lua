@@ -1,9 +1,19 @@
 -- Shield Gun: fires a shot that raises a 100-pixel disc of land where it bursts, leaving the worms it covers free.
 
 local holds = require("wf-lib/holds")
+local fx = require("wf-lib/effects/px_effects")
+local trail = require("wf-lib/effects/trail")
+local glow = require("lib/shield_glow")
 local weapon = {}
 local ART = "sprites/shield_gun/"
-local SHIELD = ART .. "shield.png"
+local SHIELD = ART .. "shield.png" -- the land: Project X's ring, 15 pixels thick, blue to pink
+-- Its glow, which land can't hold: Project X's fade inside the ring in pink, and the
+-- same fade outward from the rim in blue, drawn on the land. Each edge pixel of the
+-- ring has a frame, the glow along its ray, shown while that pixel is land.
+local GLOW = ART .. "shield_glow.png"
+local CHECK_EVERY = 5 -- frames between looks at the rings
+local WHITE = 0xFFFFFFFF
+local SHIELDS_MAX = 32
 local WOOSH = "sounds/shield_gun/shield_woosh.wav"
 
 local BOX = 55 -- Project X frees what is within 55 px each way of the burst
@@ -13,6 +23,40 @@ local PIXEL = ART .. "pixel.png" -- a one-pixel cut
 -- WA's worm shape is 9x16 with its hotspot at (4, 9); one more column for its
 -- sub-pixel shift, and 4 pixels of headroom above it.
 local WORM_LEFT, WORM_RIGHT, WORM_TOP, WORM_BOTTOM = -4, 5, -13, 6
+
+-- Raised shields: x, y, whether each glow frame's edge pixel is still land, and the
+-- boxes that draw the lit ones (wa.draw.brush's seven numbers a box), with their count.
+local shields = {}
+
+local function edge_is_land(s, k)
+  local p = glow.places
+  return wa.land.solid(s.x + p[k * 4 - 3], s.y + p[k * 4 - 2])
+end
+
+local function draw_list(s)
+  local list, n, p, size = {}, 0, glow.places, glow.size
+  for k = 1, #s.lit do
+    if s.lit[k] then
+      local at = n * 7
+      list[at + 1], list[at + 2] = s.x + p[k * 4 - 1], s.y + p[k * 4]
+      list[at + 3], list[at + 4], list[at + 5], list[at + 6], list[at + 7] = size, size, 0, k - 1, WHITE
+      n = n + 1
+    end
+  end
+  s.list, s.count = list, n
+end
+
+-- An edge pixel blasted away takes the glow beyond it; a shield with none left is forgotten.
+local function check_rings()
+  for i = #shields, 1, -1 do
+    local s, changed = shields[i], false
+    for k = 1, #s.lit do
+      if s.lit[k] and not edge_is_land(s, k) then s.lit[k], changed = false, true end
+    end
+    if changed then draw_list(s) end
+    if s.count == 0 then table.remove(shields, i) end
+  end
+end
 
 -- Project X cuts four small holes at each corner of a covered object, so the shield buries nothing.
 local function free(x, y)
@@ -52,7 +96,18 @@ local function raise(ev)
       if covered(obj) then free(obj.x // 1, obj.y // 1) end
     end
   end
+  -- Lit where the ring stands once it's up: none by the holes round worms and objects.
+  local shield = { x = x, y = y, lit = {} }
+  for k = 1, #glow.places // 4 do shield.lit[k] = edge_is_land(shield, k) end
+  draw_list(shield)
+  if #shields >= SHIELDS_MAX then table.remove(shields, 1) end
+  shields[#shields + 1] = shield
   if ev.worm then wa.sound.play(ev.worm, WOOSH) end
+  -- Project X's CEffectManager(this, x, y, 4, 30, 13, 0.001, 70, 10, 180), exploding,
+  -- beam 30, glow 13, vanishing at 0.5: a purple ring that bursts out to the shield's rim.
+  fx.burst{ x = x, y = y, radius = 13, segments = 30, noise = 0.001, r = 70, g = 10, b = 180,
+    core = 30, thickness = 13, fade = 0.5, ellipse = { 1, 1 }, rebuffer = false, smoke = false,
+    owner = ev.worm }
 end
 
 weapon.definition = {
@@ -62,7 +117,7 @@ weapon.definition = {
   sprite = "grenade",
   on_explode = raise,
   worm_sprites = holds.PX_POSTURE,
-  sprites = { SHIELD, PIXEL, ART .. "shield_gun_aiming.png", ART .. "shield_gun_bullet.png" },
+  sprites = { SHIELD, GLOW, PIXEL, ART .. "shield_gun_aiming.png", ART .. "shield_gun_bullet.png", trail.BEAM, trail.GLOW },
   sounds = { WOOSH },
   params = { gpu_prefix = ART },
   hold = { sheet = ART .. "shield_gun_aiming.png", frames = 1, hand_rotation = 0.5, hand_radius = 4,
@@ -102,5 +157,32 @@ weapon.definition = {
   },
 }
 weapon.missile_sprite = { sheet = ART .. "shield_gun_bullet.png", frames = 1, hide = true }
+
+weapon.requires = { "lib/px_zone_fx" }
+
+-- Aiming, the gun sheds sparks of its bullet: Project X's DoAnimParticleEffects
+-- (Rad 7, RelX 15, RelY 5, 20 frames, alpha 150 to 30, size 0.5 to 0.2, rising).
+function weapon.setup()
+  fx.install{ trail = false }
+  local sparks = require("lib/px_zone_fx")
+  sparks.install()
+  wa.on.worm_message(function(worm)
+    if worm.turn and worm.weapon == "px.shield_gun" and worm.aiming then
+      sparks.aim_sheet(worm, ART .. "shield_gun_bullet.png", 1, -8, 2)
+    end
+  end, { msgs = { wa.msg.FRAME_FINISH } })
+
+  local frames = 0
+  wa.on.frame(function()
+    frames = frames + 1
+    if #shields > 0 and frames % CHECK_EVERY == 0 then check_rings() end
+  end)
+  local brush = wa.draw.brush{ sprite = GLOW, depth = wa.depth.TERRAIN - 1 } -- on the land, under worms
+  wa.on.draw(function()
+    for _, s in ipairs(shields) do
+      if s.count > 0 then brush:boxes(s.list, s.count) end
+    end
+  end)
+end
 
 return weapon
