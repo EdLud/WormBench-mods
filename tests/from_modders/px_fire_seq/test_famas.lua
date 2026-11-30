@@ -39,7 +39,7 @@ local fakes = {
   ["lib/fire_seq"] = seq,
   ["lib/px_sprite_builder"] = sb,
   ["wf-lib/effects/trail"] = trail,
-  ["lib/px_hold_art"] = hold_art,
+  ["wf-lib/px_hold_art"] = hold_art,
 }
 local env = setmetatable({ wa = wa, require = function(name) return fakes[name] end },
   { __index = _G })

@@ -1,4 +1,4 @@
--- Draw a held weapon during WA's repeated-fire frames (firing, fired).
+-- Draw a held weapon during WA's repeated-fire frames (firing, fired). By reddaz, from px.fire_seq.
 
 local M = {}
 
@@ -67,7 +67,7 @@ local function gun_frame(art)
   return math.floor((phase % 1) * frames) % frames
 end
 
-local function enqueue(art, w)
+local function enqueue(art, w, sheet)
   local pi = math.pi
   local facing = w.facing < 0 and -1 or 1
   local aim = w.aim
@@ -77,7 +77,7 @@ local function enqueue(art, w)
   local cx = w.x + facing * wa.math.sin(rot_w) * art.weap_radius
   local cy = w.y - wa.math.cos(rot_w) * art.weap_radius
   local angle = (pi - pi * aim - pi * (1.0 - art.weap_rotation)) * facing
-  quad(art.sheet, cx, cy, angle, art.size * 0.5, facing, gun_frame(art))
+  quad(sheet or art.sheet, cx, cy, angle, art.size * 0.5, facing, gun_frame(art))
 
   -- The hand goes on after the gun so it covers the grip.
   if art.hand and art.draw_hand ~= false then
@@ -108,7 +108,8 @@ local function hook()
           for i = 1, #draws do
             local art = draws[i]
             if art.weapon == weapon and (not art.flash or firing_now(art, w, now)) then
-              enqueue(art, w)
+              -- `firing_sheet`: shown in WA's firing pose, for a burst nobody marks shot by shot.
+              enqueue(art, w, st == "firing" and art.firing_sheet or nil)
             end
           end
           drawn_at[w.id] = now

@@ -105,3 +105,12 @@ Each mod that imports it has its own strikes and hooks.
 the storm cloud lit by a light at (x, y) (draw callbacks). Each puff has `x`,
 `y`, `size` and `alpha`; `style` sets `depth`, `dark = { r, g, b }` and
 `alpha`. `lightning.flash(s)` is a strike's brightness, 0 to 1.
+
+`require("wf-lib/px_hold_art")` is reddaz's held art for WA's firing poses
+(0x6A/0x6B), moved here from px.fire_seq. The engine's `hold` draws a gun while
+the worm aims, and through the firing poses only for a burst's first shot
+(`keep_while_firing`). For a burst, `hold_art.add{ weapon, sheet, size, ... }`
+draws the same gun in the firing poses with the hold's placement keys. Add the
+sheet to the weapon's `sprites` too. `firing_sheet` is drawn in place of
+`sheet` in WA's firing state; px.fire_seq's README lists the other keys (the
+hand, animated frames, a flash sheet around marked shots).

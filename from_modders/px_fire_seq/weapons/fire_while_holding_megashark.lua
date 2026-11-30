@@ -4,7 +4,7 @@ local seq = require("lib/fire_seq")
 local sb = require("lib/px_sprite_builder")
 local trail = require("wf-lib/effects/trail")
 local targetting = require("lib/targetting_missiles")
-local hold_art = require("lib/px_hold_art")
+local hold_art = require("wf-lib/px_hold_art")
 
 local M = {}
 

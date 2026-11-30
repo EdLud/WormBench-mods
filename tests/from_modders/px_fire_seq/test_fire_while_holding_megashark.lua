@@ -13,7 +13,7 @@ package.loaded["wf-lib/effects/trail"] = {
   sample = function() end,
   drop = function() end,
 }
-package.loaded["lib/px_hold_art"] = { add = function() end }
+package.loaded["wf-lib/px_hold_art"] = { add = function() end }
 package.loaded["lib/fire_seq"] = {
   fire_sequential_actor = function(opts)
     frames[#frames + 1] = opts

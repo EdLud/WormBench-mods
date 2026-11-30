@@ -49,7 +49,9 @@ running for that worm or the worm is dead.
 
 `wf-lib/px_hold_art` redraws a held weapon over WA's 0x6A/0x6B states, which the
 engine only fills while its own `h.firing` is set - a burst's later shots never
-set it again. `hold_art.add(spec)` takes the claim's hold table plus:
+set it again. It lives in `wf.sdk` since 1.3.8 (this pack depends on it), so any
+pack with `dependencies = ["wf.sdk"]` can use it. `hold_art.add(spec)` takes the
+claim's hold table plus:
 
 | key | meaning |
 |---|---|
@@ -58,6 +60,7 @@ set it again. `hold_art.add(spec)` takes the claim's hold table plus:
 | `frames`, `anim_speed` | animate the strip at the engine's own rate |
 | `flash` | this entry is a *firing* sheet: drawn only around a shot |
 | `shots` | the sequencer's `seq.shot_at` table, used with `flash` |
+| `firing_sheet` | a sheet drawn in place of `sheet` while WA's state is *firing*, for a burst nobody marks shot by shot (WA's Handgun) |
 
 Add the plain hold for a burst (with `keep_while_firing` the engine draws it
 itself for a single shot); always add the `flash` entry. `hold_art.shot(worm)`
