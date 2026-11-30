@@ -20,12 +20,13 @@ local match_gravity -- the world's gravity at the match's first frame
 
 wa.on.worm_message(function(worm)
   match_gravity = match_gravity or wa.world.gravity()
-  if not worm.turn then return end
+  -- The turn's worm, or one the player steers through a pack's worm:input (Mind
+  -- Control's): its own arrows, latched until WA's frame spends them after this hook.
+  local k = worm.keys
+  if not worm.turn and not (k.up or k.down or k.left or k.right) then return end
 
   local state = worm.state
   if not state or not ALLOWED[state] then return end
-
-  local k = worm.keys
   local up_step = wa.world.gravity() == match_gravity and STEP or STEP_LOWG
 
   for _ = 1, own_time.frames(worm) do
