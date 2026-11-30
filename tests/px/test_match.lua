@@ -5193,6 +5193,10 @@ do
     tries = tries + 1
   end
   check("swum clear of it, out", not w.taken and w.y < M.water and w:fits(w.x, w.y), w.x .. " " .. w.y)
+  -- The water counts as land: WA's rope chain is cleared, so a rope caught
+  -- before the dip doesn't keep the next one from firing in the air.
+  check("out as from land: the rope fires in the air again",
+    w.release_options ~= nil and w.release_options.landed == true)
   M.solid, M.trace_hit = nil, nil
 end
 
