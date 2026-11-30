@@ -78,7 +78,7 @@ end
 check(gun.definition.wep=="weps/gravity_gun.wep","Gravity Gun: PX's scheme record")
 -- WA pauses the turn after a projectile shot with shots left until the world
 -- rests; a held object never rests, so that pause would hold the turn for ever.
-check(gun.record.fires.creates_projectile==false,"Gravity Gun: no projectile, so a grab never pauses the turn")
+check(gun.definition.fires.creates_projectile==false,"Gravity Gun: no projectile, so a grab never pauses the turn")
 -- Aim flat right: the aim line runs along +x.
 local function at(x)traced=function()return {hit=true,x=x-9,y=100,obj=mine} end;mine.x,mine.y=x,100 end
 
