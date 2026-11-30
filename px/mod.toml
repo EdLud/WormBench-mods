@@ -2025,6 +2025,7 @@ pool = "movement"
 id = "px.wings"
 type = "weapon"
 name = "Wings"
+authors = ["StepS"]
 credits = "with help from Zed"
 description = "Fly the worm in any direction with the arrow keys, free of gravity and wind."
 entry = "components/weapon.lua"
