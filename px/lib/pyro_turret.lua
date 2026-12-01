@@ -171,7 +171,7 @@ local function think(t, a, s, frame, steps)
   local clock = wa.world.turn_clock()
   local running = s.clock ~= nil and clock < s.clock
   s.clock = clock
-  if not running or s.ammo <= 0 or s.disabled or s.emp then return end
+  if not running or s.ammo <= 0 or s.disabled then return end
   if s.aim_sound > 0 then s.aim_sound = math.max(0, s.aim_sound - steps) end
   if not target then
     find_target(t, a, s, watch, seen)

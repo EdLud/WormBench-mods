@@ -144,22 +144,6 @@ function magnet.setup()
     strike = function(obj) recharge(obj.m) end,
   })
 
-  -- The EMP: a working magnet's field goes off, its turns put aside until electronics come back.
-  require("lib/emp").register("magnet", function(off)
-    for _, m in ipairs(magnets) do
-      if off and m.alive and m.turns > 0 then
-        m.emp_turns, m.turns = m.turns, 0
-        m.field.enabled = false
-      elseif not off and m.emp_turns then
-        if m.alive and not m.sinking then
-          m.turns = m.emp_turns
-          m.field.enabled = true
-        end
-        m.emp_turns = nil
-      end
-    end
-  end)
-
   local turn_open = false
   wa.on.turn_start(function(event)
     if turn_open then return end

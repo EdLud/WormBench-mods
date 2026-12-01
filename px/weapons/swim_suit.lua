@@ -354,13 +354,11 @@ function weapon.setup()
         end
         if ox then
           -- Out in WA's fall state, as it swam: a fall back in dives again.
-          -- The water counts as land, so the rope fires from the air again
-          -- (`landed`; the 1.0.0 DLL ignores it, and WA's rope chain stays).
           s.floating, s.dived = false, false
           s.plopready, s.plopped = true, false
           s.px, s.py, s.knocked = 0, 0, false
           worm.x, worm.y = ox, oy
-          worm:release(vx + px, vy + py, { landed = true })
+          worm:release(vx + px, vy + py)
           wa.sound.play(worm, SWIM_PLOP)
           if shared.left_water then shared.left_water(worm) end
           out = true

@@ -1,6 +1,5 @@
--- A lingering cloud: puffs that drift, bounce off the land and poison the
--- worms they touch. The Toxic Grenade's cloud, the Poison Grenade's, and the
--- Smoke Grenade's, which poisons nobody.
+-- A lingering poison cloud: puffs that drift, bounce off the land and poison
+-- the worms they touch. The Toxic Grenade's cloud and the Poison Grenade's.
 
 local cloud = {}
 local clouds = {}
@@ -26,9 +25,9 @@ local function random_signed()
   return wa.random(-10000, 10000) / 10000
 end
 
-local function puff(x, y, speed)
+local function puff(x, y)
   return { x = x, y = y, age = 0, life = 240 + 40 * random_signed(),
-    vx = speed * random_signed(), vy = speed * random_signed() }
+    vx = 3 * random_signed(), vy = 3 * random_signed() }
 end
 
 local wx, wy, ww, wn = {}, {}, {}, nil
@@ -52,7 +51,7 @@ local function move(p, poison, worms, random, solid)
     end
     if abs(vx) < 0.1 and abs(vy) < 0.1 then break end
   end
-  if poison > 0 and age % 8 == 0 then
+  if age % 8 == 0 then
     if not wn then gather(worms) end
     for k = 1, wn do
       if abs(wx[k] - x) < 20 and abs(wy[k] - y) < 20 then ww[k]:poison(poison) end
@@ -64,11 +63,9 @@ local function move(p, poison, worms, random, solid)
 end
 
 -- A cloud at (x, y), its actor owned by `worm` (else the first worm).
--- `turns`: how many turn ends it keeps puffing, `count` puffs every `every`
--- frames (6 and 8); nil puffs nothing more. `puffs`: how many it starts with.
--- `speed`: a new puff's top speed each way (3). `poison`: what a touch
--- poisons by (0: nobody). `color`: 0xRRGGBB of the puffs. `size`: { from, to },
--- a puff's size at birth and at the end of its life (0.75, 1.75).
+-- `turns`: how many turn ends it keeps puffing, 6 puffs every 8 frames;
+-- nil puffs nothing more. `puffs`: how many it starts with. `poison`: what
+-- a touch poisons by. `color`: 0xRRGGBB of the puffs.
 function cloud.release(spec)
   local owner
   for _, w in ipairs(wa.worms.all()) do
@@ -76,12 +73,9 @@ function cloud.release(spec)
     if spec.worm and w.id == spec.worm.id then owner = w; break end
   end
   if not owner then return end
-  local size = spec.size or { 0.75, 1.75 }
   local s = { x = spec.x, y = spec.y, age = 0, turns = spec.turns or -1, puffs = {},
-    poison = spec.poison or 2, color = spec.color or 0x80DC80,
-    every = spec.every or 8, count = spec.count or 6, speed = spec.speed or 3,
-    size_from = size[1], size_to = size[2] }
-  for _ = 1, spec.puffs or 0 do s.puffs[#s.puffs + 1] = puff(s.x, s.y, s.speed) end
+    poison = spec.poison or 2, color = spec.color or 0x80DC80 }
+  for _ = 1, spec.puffs or 0 do s.puffs[#s.puffs + 1] = puff(s.x, s.y) end
   local function step(a)
     local worms = wa.worms.all()
     finish_candidate(worms, false)
@@ -95,8 +89,8 @@ function cloud.release(spec)
     end
     for i = kept + 1, n do puffs[i] = nil end
     if s.turns >= 0 then
-      if s.age % s.every == 0 then
-        for _ = 1, s.count do puffs[#puffs + 1] = puff(s.x, s.y, s.speed) end
+      if s.age % 8 == 0 then
+        for _ = 1, 6 do puffs[#puffs + 1] = puff(s.x, s.y) end
       end
       s.age = s.age + 1
     elseif #puffs == 0 then
@@ -127,18 +121,18 @@ function cloud.setup()
     local n = 0
     for _, s in ipairs(clouds) do
       if s.actor.id ~= 0 then
-        local puffs, color, from, to = s.puffs, s.color, s.size_from, s.size_to
+        local puffs, color = s.puffs, s.color
         for i = 1, #puffs do
           local p = puffs[i]
           local v = looks[p]
           if not v then
-            v = { rotation = wa.draw.random() * 6, size = from + 0.1 * (wa.draw.random() * 2 - 1) }
+            v = { rotation = wa.draw.random() * 6, size = 0.75 + 0.1 * (wa.draw.random() * 2 - 1) }
             looks[p] = v
           end
           local age, size = p.age, v.size
           local t = age / p.life
           if t > 1 then t = 1 end
-          local side = 32 * (size + (to - size) * t)
+          local side = 32 * (size + (1.75 - size) * t)
           list[n + 1], list[n + 2], list[n + 3], list[n + 4] = p.x, p.y, side, side
           list[n + 5], list[n + 6], list[n + 7] = v.rotation + age * 0.05, 0, floor(255 - 220 * t) * 0x1000000 + color
           n = n + 7

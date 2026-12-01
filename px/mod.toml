@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.120"
+version = "0.20.119"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -1004,24 +1004,6 @@ choices = ["red", "blue", "green", "yellow", "purple", "cyan"]
 default = "blue"
 label = "Defenders' team"
 description = "WA team colour that owns both kings."
-
-[[components.options]]
-key = "king_width"
-type = "int"
-min = 1
-max = 200
-default = 30
-label = "King width (px)"
-description = "Width of the box whose land is the king. Project X's small king art is 20 wide, the big one 40."
-
-[[components.options]]
-key = "king_height"
-type = "int"
-min = 1
-max = 200
-default = 40
-label = "King height (px)"
-description = "Height of the box whose land is the king. Project X's small king art is 40 high, the big one 80."
 
 [[components.options]]
 key = "king1_x"
@@ -3165,79 +3147,6 @@ play = "loop"
 [sprites."sprites/hotchkiss/fired.png"]
 fps = 15
 play = "loop"
-
-[[components]]
-id = "px.smoke_grenade"
-type = "weapon"
-name = "Smoke Grenade"
-description = "Throw a grenade that releases a lingering cloud of grey smoke for four turns."
-entry = "components/weapon.lua"
-icon = "sprites/smoke_grenade/img_smokegren.png"
-default_position = { row = "F2", column = 9 }
-
-[[components]]
-id = "px.automatic_shotgun"
-type = "weapon"
-name = "Automatic Shotgun"
-description = "One pull fires seven rounds, 300 ms apart, in a wide spread."
-entry = "components/weapon.lua"
-icon = "sprites/automatic_shotgun/asico.png"
-default_position = { row = "F3", column = 9 }
-
-[[components]]
-id = "px.friendly_mine"
-type = "weapon"
-name = "Friendly Mine"
-authors = ["StepS"]
-credits = "improved by 0rang3"
-description = "A mine in its team's colour that only enemy worms set off, 40 pixels away and 2 seconds after it lands."
-entry = "components/weapon.lua"
-icon = "sprites/friendly_mine/frmine.png"
-default_position = { row = "F5", column = 7 }
-
-[[components]]
-id = "px.emp_limited"
-type = "weapon"
-name = "EMP Limited"
-authors = ["rafa``2"]
-description = "Electronics go down for 10 seconds or until the next turn: sentries, turrets, magnets and portals stop, and the user's own jet pack loses its lift."
-entry = "components/weapon.lua"
-icon = "sprites/emp/EMPicon1.png"
-default_position = { row = "F7", column = 7 }
-
-[[components]]
-id = "px.shield_gun"
-type = "weapon"
-name = "Shield Gun"
-description = "Fires a shot that raises a disc of land 100 pixels wide where it bursts, freeing the worms and objects it covers."
-entry = "components/weapon.lua"
-icon = "sprites/shield_gun/shield_gun_ico.png"
-default_position = { row = "F12", column = 6 }
-
-[[components]]
-id = "px.mind_control"
-type = "weapon"
-name = "Mind Control"
-authors = ["rafa``2"]
-description = "Walk a worm touching yours in front, friend or foe, with the arrows, Enter and Backspace, while yours stands in a trance. Control lasts a set number of seconds; Alt lets go sooner, and so does a hit on either worm or the end of the turn. A worm still reeling from a hit can't be taken. Project X called it the Skin Changer."
-entry = "components/weapon.lua"
-icon = "sprites/mind_control/icon.png"
-default_position = { row = "F9", column = 10 }
-
-[[components.options]]
-key = "seconds"
-type = "int"
-min = 1
-max = 120
-default = 15
-label = "Control time (seconds)"
-description = "How long the worm in front stays under control. The bar over the wind bar counts it down."
-
-[sprites."sprites/mind_control/look.png"]
-frames = 16
-
-[sprites."sprites/mind_control/idle.png"]
-frames = 20
 
 [[components]]
 id = "px.bible_launcher"
