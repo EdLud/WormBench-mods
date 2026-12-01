@@ -42,7 +42,7 @@ weapon.record = {
     trail = {
       power = 35,
       speed = 150,
-      sprite = 251,
+      sprite = "sprites/thumper_nade/trail.png",
     },
   },
   clusters = {
@@ -68,7 +68,7 @@ weapon.record = {
       trail = {
         power = 40,
         speed = 120,
-        sprite = 252,
+        sprite = "sprites/thumper_nade/cluster_trail.png",
       },
     },
     count = 6,

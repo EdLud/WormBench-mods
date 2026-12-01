@@ -56,7 +56,7 @@ weapon.record = {
       trail = {
         power = 28,
         speed = 125,
-        sprite = 249,
+        sprite = "sprites/blaster_worm/cluster_trail.png",
       },
     },
     count = 1,
@@ -73,7 +73,6 @@ function weapon.definition()
     panel_icon = "sprites/blaster_worm/bworm_ico.png",
     sprite = "sprites/blaster_worm/flight.png",
     cluster_sprite = "sprites/blaster_worm/cluster.png",
-    sprite_overrides = { wsvbu = "sprites/blaster_worm/cluster_trail.png" },
         worm_sprites = {
           weaponlnk = "sprites/blaster_worm/aim.png",
           weaponlnku = "sprites/blaster_worm/aimu.png",

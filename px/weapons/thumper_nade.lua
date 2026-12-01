@@ -50,7 +50,7 @@ weapon.record = {
       bubbles_per_second = 12.5,
       power = 40,
       speed = 150,
-      sprite = 251,
+      sprite = "sprites/thumper_nade/trail.png",
     },
   },
   clusters = {
@@ -87,7 +87,7 @@ weapon.record = {
       trail = {
         power = 40,
         speed = 120,
-        sprite = 252,
+        sprite = "sprites/thumper_nade/cluster_trail.png",
       },
     },
     count = 6,
@@ -104,10 +104,6 @@ function weapon.definition()
     panel_icon = "sprites/thumper_nade/thumpern_ico.png",
     sprite = "sprites/thumper_nade/flight.png",
     cluster_sprite = "sprites/thumper_nade/cluster.png",
-    sprite_overrides = {
-          wsvg = "sprites/thumper_nade/trail.png", -- 251
-          wsvgu = "sprites/thumper_nade/cluster_trail.png", -- 252
-        },
     worm_sprites = {
           weaponlnk = "sprites/thumper_nade/aim.png",
           weaponlnku = "sprites/thumper_nade/aimu.png",

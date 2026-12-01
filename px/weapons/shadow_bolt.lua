@@ -43,7 +43,7 @@ weapon.record = {
       bubbles_per_second = 12.5,
       power = 40,
       speed = 180,
-      sprite = 453,
+      sprite = "sprites/shadow_bolt/trail.png",
     },
   },
 }
@@ -62,7 +62,6 @@ function weapon.definition()
     name = "Shadow-Bolt",
     panel_icon = "sprites/shadow_bolt/ico_shadowb.png",
     worm_sprites = PX_POSTURE,
-    sprite_overrides = { [453] = "sprites/shadow_bolt/trail.png" },
     sprites = { "sprites/px_hold/shadow_bolt.png", "sprites/shadow_bolt/bolt.png" },
     params = { gpu_prefix = "sprites/" },
     hold = {

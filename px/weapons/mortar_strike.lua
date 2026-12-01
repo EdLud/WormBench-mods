@@ -25,7 +25,7 @@ weapon.record = {
     trail = {
       power = 20,
       speed = 260,
-      sprite = 466,
+      sprite = "sprites/mortar_strike/trail.png",
     },
   },
   clusters = {
@@ -64,7 +64,7 @@ weapon.record = {
         bubbles_per_second = 12.5,
         power = 15,
         speed = 160,
-        sprite = 260,
+        sprite = "sprites/mortar_strike/cluster_trail.png",
       },
     },
     count = 5,
@@ -85,10 +85,6 @@ function weapon.definition()
     name = "Mortar Strike",
     panel_icon = "sprites/mortar_strike/ico_mortarst.png",
     cluster_sprite = "sprites/mortar_strike/cluster.png",
-    sprite_overrides = {
-          wsvclnk = "sprites/mortar_strike/trail.png", -- 466
-          wsvc = "sprites/mortar_strike/cluster_trail.png", -- 260
-        },
   })
 end
 

@@ -54,7 +54,7 @@ weapon.record = {
         bubbles_per_second = 12.5,
         power = 1,
         speed = 20,
-        sprite = 249,
+        sprite = "sprites/blaster_worm/cluster_trail.png",
       },
     },
     count = 48,
