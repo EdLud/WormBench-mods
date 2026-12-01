@@ -761,12 +761,14 @@ function M.sequence(ev, spec)
           elseif spread_deg > 0 then
             angle_deg = rand_signed(spread_deg * 0.5)
           end
-          local rdx, rdy = rotate_vec(base_dx, base_dy, angle_deg * DEG2RAD)
+          local spread_rad = angle_deg * DEG2RAD
+          local rdx, rdy = rotate_vec(base_dx, base_dy, spread_rad)
           local pev = {
             x = shot_ev.x,
             y = shot_ev.y,
             vx = rdx,
             vy = rdy,
+            spread_rad = spread_rad,
             weapon = shot_ev.weapon,
             worm = shot_ev.worm,
             power = shot_ev.power,
@@ -1103,6 +1105,11 @@ local function beam_tint(f, r, g, b)
   if gg < 0 then gg = 0 elseif gg > 255 then gg = 255 end
   if bb < 0 then bb = 0 elseif bb > 255 then bb = 255 end
   return (255 << 24) | (rr << 16) | (gg << 8) | bb
+end
+
+local function beam_highlight(c, amount)
+  local a = amount or 0.45
+  return math.min(255, math.max(0, math.floor(c + (255 - c) * a + 0.5)))
 end
 
 local function beam_rainbow_rgb(hue)
@@ -1548,6 +1555,9 @@ local function beam_update_live_aim(b, owner)
     b.facing = owner.facing
   end
   local ndx, ndy = aim_dir(owner, b.aim_clamp)
+  if b.spread_rad and b.spread_rad ~= 0 then
+    ndx, ndy = rotate_vec(ndx, ndy, b.spread_rad)
+  end
   b.dx, b.dy = ndx, ndy
   local so = b.base_standoff ~= nil and b.base_standoff or (b.standoff > 0 and b.standoff or 4)
   b.x0 = (owner.x or b.x0) + b.off_x + so * b.dx
@@ -2018,9 +2028,10 @@ local function ensure_beam_renderer()
     local d = depth_override or b.depth
     local pulse = 0.85 + 0.15 * wa.math.sin((b.age or 0) * 0.65)
     local base_r = (4 + p_charge * math.min(20, math.max(4, b.core0) * 0.35 + 6)) * pulse * sc
+    local hr, hg, hb = beam_highlight(r_c, 0.45), beam_highlight(g_c, 0.45), beam_highlight(b_c, 0.45)
     local halo_col = beam_tint(0.55 + 0.35 * p_charge, r_c, g_c, b_c)
-    local core_col = beam_tint(0.75 + 0.25 * p_charge, 255, 255, 255)
-    local mini_col = beam_tint(0.85, 255, 255, 255)
+    local core_col = beam_tint(0.75 + 0.25 * p_charge, hr, hg, hb)
+    local mini_col = beam_tint(0.85, r_c, g_c, b_c)
     local cands = (orb_spr_override ~= nil or depth_override ~= nil) and b.pb_orb_brushes or b.orb_brushes
     if wa.draw and wa.draw.brush and cands and #cands > 0 then
       local halo_sz = base_r * 3.6
@@ -2136,9 +2147,11 @@ local function ensure_beam_renderer()
       local dist = 6 + ((t * 3 + s * 7) % 24)
       local sx = tip_x + rx * dist
       local sy = tip_y + ry * dist
-      local is_white = (s % 2 == 1)
+      local is_bright = (s % 2 == 1)
       local sr, sg, sb = r_c, g_c, b_c
-      if is_white then sr, sg, sb = 255, 255, 255 end
+      if is_bright then
+        sr, sg, sb = beam_highlight(r_c, 0.45), beam_highlight(g_c, 0.45), beam_highlight(b_c, 0.45)
+      end
       local p1, p2 = RIBS.branch[1], RIBS.branch[2]
       p1.x, p1.y, p1.width, p1.u, p1.color = sx, sy, 10, 0, beam_tint(alpha, sr, sg, sb)
       p2.x, p2.y, p2.width, p2.u, p2.color = sx - rx * 12, sy - ry * 12, 4, 1, beam_tint(alpha * 0.3, sr, sg, sb)
@@ -2598,6 +2611,14 @@ function M.beam(ev, spec)
   local standoff = tonumber(spec.standoff) or 0
 
   local dx, dy = unit_dir_from_ev(ev, spec.aim_clamp)
+  local spread_rad = tonumber(ev and ev.spread_rad) or 0
+  if spread_rad == 0 and ev and (ev.vx ~= nil or ev.vy ~= nil) and worm_alive(owner) then
+    local adx, ady = aim_dir(owner, spec.aim_clamp)
+    local delta = wa.math.atan(adx * dy - ady * dx, adx * dx + ady * dy)
+    if math.abs(delta) > 1e-4 then
+      spread_rad = delta
+    end
+  end
   local x0, y0 = ev.x, ev.y
   local base_standoff = (x0 == nil or y0 == nil) and (standoff > 0 and standoff or 4) or standoff
   if x0 == nil or y0 == nil then
@@ -2626,6 +2647,7 @@ function M.beam(ev, spec)
     y0 = y0,
     dx = dx,
     dy = dy,
+    spread_rad = spread_rad,
     ex = x0,
     ey = y0,
     len = 0,
