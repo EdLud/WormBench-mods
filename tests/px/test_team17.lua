@@ -238,6 +238,7 @@ stock_panel = { x = 100, y = 200, w = 177, h = 159, open = true, opened = 1, cel
 step(b)
 check("the note above the open panel", texts[1] and texts[1].text == "Shift + T = scheme info"
   and texts[1].align == "right" and texts[1].x == 277 and texts[1].y < 200)
+check("a row over Panel highlight's key", texts[1] and texts[1].y <= 200 - 18 - 14, texts[1] and texts[1].y)
 press()
 check("Shift + T opens the rules", #windows == before + 1 and windows[#windows].open)
 check("Shift + T shuts the open panel", closes == 1)

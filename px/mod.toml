@@ -947,6 +947,14 @@ description = "A kill gives the turn's worm 30 HP and drops a weapon and a utili
 entry = "components/team17.lua"
 
 [[components]]
+id = "holy_war.rules"
+type = "feature"
+name = "Holy War rules"
+authors = ["raffie"]
+description = "A Holy Hand Grenade each turn, no Girder Starter-Packs after 4 rounds, a Girder each turn after 6, random earthquakes after 8 and a Teleport that rests 2 turns after use."
+entry = "components/holy_war.lua"
+
+[[components]]
 id = "ktk.control"
 type = "feature"
 name = "Kill the King"

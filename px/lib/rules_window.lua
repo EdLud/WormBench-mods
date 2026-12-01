@@ -10,7 +10,9 @@ local rules_window = {}
 
 local FRAMES = 500 -- the first turn's window, in game frames
 local NOTE = "Shift + T = scheme info"
-local NOTE_ROW = 18 -- the note's top, pixels above the panel (Panel highlight's row)
+-- The note's top, pixels above the panel: a row over Panel highlight's key, which
+-- sits 18 pixels above it; the panel is too narrow for both on one row.
+local NOTE_ROW = 34
 local FADE = 0.25 -- seconds, as the panel slides out
 
 function rules_window.install(lines)
