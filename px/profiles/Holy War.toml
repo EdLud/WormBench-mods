@@ -1,0 +1,575 @@
+# WormBench profile "Holy War": made in the mod loader; safe to edit by hand.
+# Project X's Holy War scheme, by raffie.
+description = "A Holy Hand Grenade each turn, a Girder each turn after 6 rounds and random earthquakes after 8. Shift + T shows the rules."
+features = ["core.utilities", "core.weather", "holy_war.rules"]
+
+[options."core.utilities"]
+changing_wind = true
+collect_viewer = true
+damage_numbers = true
+fast_aim = true
+live_hp = true
+panel_highlight = true
+
+[options."px.mine_turret"]
+ammo = 8
+
+[scheme]
+aqua_sheep = true
+blood = true
+dud_mines = false
+editor_marker = 137
+hazards = 40
+health_crate_energy = 100
+health_crate_weight = 0
+round_time = 30
+sudden_death = "nothing"
+super_weapons = false
+team_weapons = false
+upgraded_longbow = true
+upgraded_shotgun = true
+utility_crate_weight = 100
+water_rise_rate = 0
+weapon_crate_weight = 0
+wins = 1
+worm_energy = 200
+
+[weapon_settings."px.jump"]
+ammo = 0
+crate_pct = 6.0
+crate_type = "utility"
+
+[weapon_settings."px.magnetic_missile"]
+after_use = "retreat"
+ammo = 0
+crate_pct = 5.0
+crate_type = "utility"
+donor_card = true
+
+[weapon_settings."px.mine_turret"]
+ammo = 1
+crate_pct = 6.0
+crate_type = "utility"
+donor_card = true
+
+[weapon_settings."px.personal_invisibility"]
+ammo = 0
+crate_pct = 2.0
+crate_type = "utility"
+donor_card = true
+
+[weapon_settings."px.reinforcement"]
+ammo = 0
+crate_pct = 2.0
+crate_type = "utility"
+donor_card = true
+ends_invisibility = false
+remembered = false
+
+[weapon_settings."px.swim_suit"]
+ammo = 0
+crate_pct = 5.0
+
+[weapon_settings."px.umbrella"]
+ammo = -1
+crate_pct = 0.0
+remembered = true
+
+[weapon_settings."px.trampoline"]
+ammo = 1
+crate_pct = 5.0
+crate_type = "utility"
+
+[weapon_settings."stock.air_strike"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.armageddon"]
+crate_pct = 0.0
+
+[weapon_settings."stock.banana_bomb"]
+crate_pct = 0.0
+
+[weapon_settings."stock.battle_axe"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.bungee"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."stock.carpet_bomb"]
+crate_pct = 0.0
+
+[weapon_settings."stock.cluster_bomb"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.crate_shower"]
+after_use = "continue"
+crate_pct = 1.0
+donor_card = false
+retreat_collect = "keep"
+
+[weapon_settings."stock.crate_spy"]
+crate_pct = 1.0
+donor_card = false
+
+[weapon_settings."stock.damage_x2"]
+crate_pct = 2.0
+donor_card = false
+extra_pickups = "discard"
+retreat_collect = "keep"
+
+[weapon_settings."stock.donkey"]
+crate_pct = 0.0
+
+[weapon_settings."stock.double_turn_time"]
+after_use = "continue"
+crate_pct = 1.0
+donor_card = false
+retreat_collect = "keep"
+
+[weapon_settings."stock.dragon_ball"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.dynamite"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.earthquake"]
+after_use = "continue"
+crate_pct = 0.0
+
+[weapon_settings."stock.fast_walk"]
+ammo = -1
+auto_use = true
+crate_pct = 0.0
+donor_card = false
+
+[weapon_settings."stock.fire_punch"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.flame_thrower"]
+crate_pct = 0.0
+
+[weapon_settings."stock.girder"]
+after_use = "continue"
+ammo = 1
+crate_pct = 1.0
+power = 255
+
+[weapon_settings."stock.girder_pack"]
+ammo = -1
+crate_pct = 0.0
+shots = 6
+
+[weapon_settings."stock.grenade"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.handgun"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.holy_grenade"]
+after_use = "continue"
+crate_pct = 0.0
+donor_card = true
+remembered = true
+
+[weapon_settings."stock.homing_missile"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.homing_pigeon"]
+crate_pct = 0.0
+
+[weapon_settings."stock.jet_pack"]
+crate_pct = 10.0
+power = 15
+
+[weapon_settings."stock.kamikaze"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.longbow"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.low_gravity"]
+crate_pct = 6.0
+
+[weapon_settings."stock.mad_cow"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mail_strike"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mb_bomb"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mine"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.mine_strike"]
+crate_pct = 0.0
+
+[weapon_settings."stock.ming_vase"]
+crate_pct = 0.0
+
+[weapon_settings."stock.minigun"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mole_bomb"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mole_squadron"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mortar"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.napalm_strike"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.nuclear_test"]
+crate_pct = 0.0
+
+[weapon_settings."stock.old_woman"]
+crate_pct = 0.0
+
+[weapon_settings."stock.petrol_bomb"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.pneumatic_drill"]
+ammo = 1
+crate_pct = 0.0
+remembered = false
+
+[weapon_settings."stock.prod"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.salvation_army"]
+crate_pct = 0.0
+
+[weapon_settings."stock.scales_of_justice"]
+crate_pct = 0.0
+
+[weapon_settings."stock.select_worm"]
+crate_pct = 4.0
+crate_type = "utility"
+
+[weapon_settings."stock.sheep"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.sheep_launcher"]
+crate_pct = 0.0
+
+[weapon_settings."stock.sheep_strike"]
+crate_pct = 0.0
+
+[weapon_settings."stock.shotgun"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.skunk"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.suicide_bomber"]
+crate_pct = 0.0
+
+[weapon_settings."stock.super_banana"]
+crate_pct = 0.0
+
+[weapon_settings."stock.super_sheep"]
+crate_pct = 0.0
+
+[weapon_settings."stock.teleport"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."stock.uzi"]
+ammo = 0
+crate_pct = 0.0
+
+[weapons."px.jump"]
+column = 1
+row = "F8"
+
+[weapons."px.magnetic_missile"]
+column = 1
+row = "F1"
+
+[weapons."px.mine_turret"]
+column = 4
+row = "F7"
+
+[weapons."px.personal_invisibility"]
+column = 5
+row = "utility"
+
+[weapons."px.reinforcement"]
+column = 5
+row = "F12"
+
+[weapons."px.swim_suit"]
+column = 4
+row = "utility"
+
+[weapons."px.trampoline"]
+column = 2
+row = "F7"
+
+[weapons."stock.air_strike"]
+column = 1
+row = "F6"
+
+[weapons."stock.armageddon"]
+column = 5
+row = "F11"
+
+[weapons."stock.banana_bomb"]
+column = 3
+row = "F2"
+
+[weapons."stock.battle_axe"]
+column = 4
+row = "F2"
+
+[weapons."stock.bungee"]
+column = 2
+row = "F8"
+
+[weapons."stock.carpet_bomb"]
+column = 5
+row = "F10"
+
+[weapons."stock.cluster_bomb"]
+column = 2
+row = "F2"
+
+[weapons."stock.crate_shower"]
+column = 9
+row = "utility"
+
+[weapons."stock.crate_spy"]
+column = 7
+row = "utility"
+
+[weapons."stock.damage_x2"]
+column = 6
+row = "utility"
+
+[weapons."stock.donkey"]
+column = 3
+row = "F11"
+
+[weapons."stock.double_turn_time"]
+column = 8
+row = "utility"
+
+[weapons."stock.dragon_ball"]
+column = 2
+row = "F4"
+
+[weapons."stock.dynamite"]
+column = 1
+row = "F5"
+
+[weapons."stock.earthquake"]
+column = 5
+row = "F2"
+
+[weapons."stock.fast_walk"]
+column = 3
+row = "utility"
+
+[weapons."stock.fire_punch"]
+column = 1
+row = "F4"
+
+[weapons."stock.flame_thrower"]
+column = 3
+row = "F9"
+
+[weapons."stock.girder"]
+column = 3
+row = "F7"
+
+[weapons."stock.girder_pack"]
+column = 5
+row = "F7"
+
+[weapons."stock.grenade"]
+column = 1
+row = "F2"
+
+[weapons."stock.handgun"]
+column = 2
+row = "F3"
+
+[weapons."stock.holy_grenade"]
+column = 2
+row = "F9"
+
+[weapons."stock.homing_missile"]
+column = 2
+row = "F1"
+
+[weapons."stock.homing_pigeon"]
+column = 4
+row = "F1"
+
+[weapons."stock.jet_pack"]
+column = 1
+row = "utility"
+
+[weapons."stock.kamikaze"]
+column = 3
+row = "F4"
+
+[weapons."stock.longbow"]
+column = 5
+row = "F3"
+
+[weapons."stock.low_gravity"]
+column = 2
+row = "utility"
+
+[weapons."stock.mad_cow"]
+column = 1
+row = "F11"
+
+[weapons."stock.mail_strike"]
+column = 3
+row = "F6"
+
+[weapons."stock.mb_bomb"]
+column = 5
+row = "F9"
+
+[weapons."stock.mine"]
+column = 2
+row = "F5"
+
+[weapons."stock.mine_strike"]
+column = 4
+row = "F6"
+
+[weapons."stock.ming_vase"]
+column = 3
+row = "F10"
+
+[weapons."stock.minigun"]
+column = 4
+row = "F3"
+
+[weapons."stock.mole_bomb"]
+column = 6
+row = "F5"
+
+[weapons."stock.mole_squadron"]
+column = 5
+row = "F6"
+
+[weapons."stock.mortar"]
+column = 3
+row = "F1"
+
+[weapons."stock.napalm_strike"]
+column = 2
+row = "F6"
+
+[weapons."stock.nuclear_test"]
+column = 4
+row = "F11"
+
+[weapons."stock.old_woman"]
+column = 2
+row = "F11"
+
+[weapons."px.umbrella"]
+column = 3
+row = "F8"
+
+[weapons."stock.petrol_bomb"]
+column = 1
+row = "F10"
+
+[weapons."stock.pneumatic_drill"]
+column = 1
+row = "F7"
+
+[weapons."stock.prod"]
+column = 5
+row = "F4"
+
+[weapons."stock.salvation_army"]
+column = 4
+row = "F9"
+
+[weapons."stock.scales_of_justice"]
+column = 5
+row = "F8"
+
+[weapons."stock.select_worm"]
+column = 3
+row = "F12"
+
+[weapons."stock.sheep"]
+column = 3
+row = "F5"
+
+[weapons."stock.sheep_launcher"]
+column = 5
+row = "F1"
+
+[weapons."stock.sheep_strike"]
+column = 4
+row = "F10"
+
+[weapons."stock.shotgun"]
+column = 1
+row = "F3"
+
+[weapons."px.skip_go_surrender"]
+column = 1
+row = "F12"
+
+[weapons."stock.skunk"]
+column = 2
+row = "F10"
+
+[weapons."stock.suicide_bomber"]
+column = 4
+row = "F4"
+
+[weapons."stock.super_banana"]
+column = 1
+row = "F9"
+
+[weapons."stock.super_sheep"]
+column = 4
+row = "F5"
+
+[weapons."stock.teleport"]
+column = 4
+row = "F8"
+
+[weapons."stock.uzi"]
+column = 3
+row = "F3"
