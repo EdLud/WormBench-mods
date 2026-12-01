@@ -1043,6 +1043,43 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
   with a hop; the fuse shows over it ("Dud" at 0) until the turn ends. The
   first use in a match costs nothing.
 
+## Holy War
+
+`holy_war.rules` (`scheme/holy_war.lua`) is PX's `scheme_holy_war` library
+(`holy_war_extension` and `random_eq_script`), by raffie. A round is the
+turns ended divided by the sides at the first turn, as PX counts team
+colours, so a side that is wiped out still counts.
+
+- Each turn's end gives its team one Holy Hand Grenade; unused ones
+  stockpile, so a team has its first one on its second turn.
+- After 4 rounds every team's Girder Starter-Pack gets a delay of -1. PX
+  locked each team's at the end of its own turn in the fifth round.
+- From the first turn after 6 rounds, each turn's end gives its team a
+  Girder.
+- From the first turn after 8 rounds, each turn has a 1 in 20 chance of an
+  earthquake. The turn's worm fires the stock Earthquake (`worm:equip` and
+  `worm:input{ fire }`) once the turn clock runs and it stands ready, with
+  PX's warning sound, and is then handed the Umbrella. PX fired it the same
+  way, through `FireFinal` on the turn's worm; its Earthquake record doesn't
+  end the turn, so the profile sets `after_use = "continue"` on it.
+- PX tested `loops > 6` and `loops > 8` on whole rounds, so its Girders and
+  earthquakes began a round after its own rules said. Here they begin on
+  the turn the rules name.
+- A Teleport rests 2 turns after use.
+- The rules show in the rules window (Shift + T) in place of PX's chat
+  lines. PX's logo drawn behind the map isn't ported.
+- Lines at the top left (`wa.hud.line`, in the rules window's cyan) count
+  down in turns to the Starter-Packs going, the Girders and the
+  earthquakes, and show the turn's team's Teleport cooldown, in place of
+  PX's one-off chat warnings.
+
+The scheme's other libraries map onto settings: `script_changing_wind`,
+`script_live_hp` and `script_turnstart_fastwalk` are Core utilities'
+switches, `script_safe_surrender` is Skip Go/Surrender. `sound_muahaha3`, a
+taunt soundboard on the Magic Bullet slot, isn't ported. Neither are the
+cosmetic `script_fire_realistic`, `sprite_worms_teleport_1` and PyroMan's
+explosion sprites, nor `script_antiglitch` and `script_weapon_panel`.
+
 ## Anti Fall Damage
 
 `px.anti_fall_damage` is PyroMan's `utility_no_fall_damage`. PX's script
