@@ -86,13 +86,14 @@ local function new_match(options, extra)
             M.quad_boxes[#M.quad_boxes + 1] = { sprite = spec.sprite, depth = spec.depth, top = y - h / 2, bottom = y + h / 2, left = x - w / 2 }
           end
         end
-        -- And its quads: each call one batch, each quad its top, bottom and left.
+        -- And its quads: each call one batch, each quad its top, bottom, left and the left of its foot.
         function brush:quads(l, count)
           count = count or #l // 10
           M.quads[#M.quads + 1] = { sprite = spec.sprite, frame = l[9], depth = spec.depth, count = count, colour = l[10] }
           for i = 0, count - 1 do
             local k = i * 10
-            M.quad_boxes[#M.quad_boxes + 1] = { sprite = spec.sprite, depth = spec.depth, top = l[k + 2], bottom = l[k + 6], left = l[k + 1] }
+            M.quad_boxes[#M.quad_boxes + 1] = { sprite = spec.sprite, depth = spec.depth, top = l[k + 2], bottom = l[k + 6], left = l[k + 1],
+              foot = l[k + 7] }
           end
         end
         return brush
@@ -368,6 +369,29 @@ do
     if q.sprite == "sprites/rain.png" and q.depth == wa.depth.FRONT then front = front + q.count end
   end
   check("light rain stays behind the land", front == 0)
+
+  -- Late in a match the wind turns: the far rain in the middle of the view moves on as it falls, not leaping
+  -- sideways (its sheets slant about a corner that has fallen far away by then).
+  new_match()
+  M.frame = 6000
+  frames(1)
+  local function across()
+    for _, q in ipairs(M.quad_boxes) do
+      if q.sprite == "sprites/rain.png" and q.bottom - q.top == 128 and q.top <= 300 and q.bottom > 300 then
+        return (q.left + (q.foot - q.left) * (300 - q.top) / 128) % 128
+      end
+    end
+  end
+  wa.world.wind = function() return -0.4 end
+  local leap, was = 0, across()
+  for _ = 1, 60 do
+    frames(1)
+    local now = across()
+    leap = math.max(leap, math.abs((now - was + 64) % 128 - 64))
+    was = now
+  end
+  wa.world.wind = function() return 0.1 end
+  check("rain turning with the wind doesn't leap sideways", leap < 10, leap)
 
   -- A cavern smaller than the screen: the rain of a view of just the level, none in the black bars round it.
   local function rain_span(cavern, w, h)

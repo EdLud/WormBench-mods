@@ -125,7 +125,11 @@ function rain.install(W)
     local shown = st.rain or 1
     if shown <= 0 then last = nil; return end
     local target = math.max(-MAX_SLANT, math.min(MAX_SLANT, st.wind * SLANT * cfg.wind))
+    local before = slant or target
     slant = slant and slant + (target - slant) * 0.03 or target
+    -- The sheets slant about their own corner, which falls further from the view every frame; as the slant turns
+    -- they're moved back so it turns about the middle of the view instead, else the rain races sideways.
+    local turn, middle = slant - before, (st.top + st.bottom) / 2
     local step = last and st.now - last or 0
     if step < 0 or step > 50 then step = 0 end
     last = st.now
@@ -143,10 +147,9 @@ function rain.install(W)
     for _, layer in ipairs(layers) do
       local alpha = layer.front and front_alpha(amount) or layer.alpha
       local a = 255 * alpha * light * shown
-      local fall = st.now * layer.speed
-      layer.drift = layer.drift + step * layer.speed * slant
+      local oy = st.cy * (1 - layer.parallax) + st.now * layer.speed
+      layer.drift = layer.drift + step * layer.speed * slant + (oy - middle) * turn
       local ox = st.cx * (1 - layer.parallax) + layer.drift
-      local oy = st.cy * (1 - layer.parallax) + fall
       pass(st, layer, dense, math.floor(a * (1 - fade)), ox, oy, slant)
       if fade > 0 then pass(st, layer, dense + 1, math.floor(a * fade), ox, oy, slant) end
     end
