@@ -1473,6 +1473,8 @@ end
 
 function M.install_weapon(ctx)
   local hp = ctx.option("bee_health")
+  local chase_scale = ctx.option("bee_speed") / 100
+  local attack = ctx.option("bee_attack")
   wa.assets.load({ sprites = { M.HAT, M.ANGRY_GLOW }, gpu_prefix = NS .. "sprites/" })
   loadHealthLabel()
   installHat()
@@ -1500,6 +1502,8 @@ function M.install_weapon(ctx)
         owner = worm,
         rogue = false,
         hp    = hp,
+        chase_scale = chase_scale,
+        attack = attack,
       })
     end,
   })

@@ -39,6 +39,23 @@ max = 1000
 label = "Bee health"
 description = "How much damage a fired bee takes before it bursts."
 
+[[components.options]]
+key = "bee_speed"
+type = "int"
+default = 100
+min = 1
+max = 1000
+label = "Bee speed"
+description = "How fast a fired bee flies at the worm it chases, in % of its normal speed."
+
+[[components.options]]
+key = "bee_attack"
+type = "choice"
+choices = ["carry", "sting"]
+default = "carry"
+label = "Bee attack"
+description = "carry: the bee lifts the worm it reaches, then bursts. sting: it bursts as it reaches the worm."
+
 [[components]]
 id = "spawn.bees.swarm"
 type = "feature"
