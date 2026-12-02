@@ -1560,8 +1560,10 @@ local function beam_update_live_aim(b, owner)
   end
   b.dx, b.dy = ndx, ndy
   local so = b.base_standoff ~= nil and b.base_standoff or (b.standoff > 0 and b.standoff or 4)
-  b.x0 = (owner.x or b.x0) + b.off_x + so * b.dx
-  b.y0 = (owner.y or b.y0) + b.off_y + so * b.dy
+  local mx = (owner.x or b.raw_x0 or b.x0) + b.off_x + so * b.dx
+  local my = (owner.y or b.raw_y0 or b.y0) + b.off_y + so * b.dy
+  b.raw_x0, b.raw_y0 = mx, my
+  b.x0, b.y0 = mx, my
 end
 
 local function beam_add_candidate(list, seen, body, targets_mode, spare_shooter, owner_id)
@@ -1771,8 +1773,57 @@ local function beam_run_hits(b, frame)
   b.sampled_upto = head
 end
 
+local function beam_safe_muzzle(b, x0, y0, stop_on_terrain)
+  if not stop_on_terrain then
+    return false, x0, y0
+  end
+  local owner = b.owner_handle
+  if owner and owner.x ~= nil and owner.y ~= nil then
+    local wx, wy = owner.x, owner.y
+    local lx, ly = x0 - wx, y0 - wy
+    if lx * lx + ly * ly > 0.25 then
+      if wa.land and wa.land.trace then
+        local ok, h = pcall(wa.land.trace, wx, wy, x0, y0)
+        if ok and h then
+          if h.starts_solid then
+            return true, wx, wy
+          elseif h.x ~= nil and h.y ~= nil then
+            return true, h.x, h.y
+          end
+        end
+      end
+    elseif wa.land and wa.land.solid then
+      local ok, solid = pcall(wa.land.solid, x0, y0)
+      if ok and solid then
+        return true, x0, y0
+      end
+    end
+  end
+  if wa.land and wa.land.solid then
+    local ok, solid = pcall(wa.land.solid, x0, y0)
+    if ok and solid then
+      return true, x0, y0
+    end
+  end
+  return false, x0, y0
+end
+
 local function beam_resolve_endpoint(b)
-  local x0, y0, dx, dy = b.x0, b.y0, b.dx, b.dy
+  local x0 = b.raw_x0 ~= nil and b.raw_x0 or b.x0
+  local y0 = b.raw_y0 ~= nil and b.raw_y0 or b.y0
+  local blocked, hx, hy = beam_safe_muzzle(b, x0, y0, b.stop_on_terrain)
+  if blocked then
+    b.x0, b.y0 = hx, hy
+    b.ex, b.ey = hx, hy
+    b.len = 0
+    b.hit_terrain = true
+    b.first_target = nil
+    b.first_dist = 0
+    return
+  end
+  b.x0, b.y0 = x0, y0
+
+  local dx, dy = b.dx, b.dy
   local range = b.range
   local far_x = x0 + dx * range
   local far_y = y0 + dy * range
@@ -1799,7 +1850,18 @@ local function beam_resolve_endpoint(b)
       ignore = ignore_list,
     })
     if ok and t then
-      if t.hit then
+      local in_land = false
+      if b.stop_on_terrain and t.starts_solid and wa.land and wa.land.solid then
+        local ok_s, s_val = pcall(wa.land.solid, x0, y0)
+        if ok_s and s_val then
+          in_land = true
+        end
+      end
+      if in_land then
+        ex, ey = x0, y0
+        first_target = nil
+        hit_terrain = true
+      elseif t.hit then
         ex = t.x ~= nil and t.x or x0
         ey = t.y ~= nil and t.y or y0
         first_target = t.obj
@@ -1883,23 +1945,55 @@ local function parse_pre_buffer(pb_spec, b_r, b_g, b_b, b_range, b_stop)
     glow_sprite = pb_spec.glow_sprite,
     orb_sprite = pb_spec.orb_sprite,
     depth = pb_spec.depth,
-    len = 0,
+    len = nil,
   }
 end
 
 local function beam_resolve_buffer_len(b)
+  local x0 = b.raw_x0 ~= nil and b.raw_x0 or b.x0
+  local y0 = b.raw_y0 ~= nil and b.raw_y0 or b.y0
   local pb = b.pre_buffer
-  if not pb then return end
+  local stop_t = (pb and pb.stop_on_terrain) or (pb == nil and b.stop_on_terrain) or false
+  local blocked, hx, hy = beam_safe_muzzle(b, x0, y0, stop_t)
+  if blocked then
+    b.x0, b.y0 = hx, hy
+    if pb then
+      pb.len = 0
+    else
+      b.sight_len = 0
+    end
+    return
+  end
+  b.x0, b.y0 = x0, y0
+  if not pb then
+    if b.stop_on_terrain and wa.land and wa.land.trace then
+      local far_x = x0 + b.dx * b.range
+      local far_y = y0 + b.dy * b.range
+      local ok, h = pcall(wa.land.trace, x0, y0, far_x, far_y)
+      if ok and h then
+        if h.starts_solid then
+          b.sight_len = 0
+          return
+        elseif h.x ~= nil and h.y ~= nil then
+          local lx, ly = h.x - x0, h.y - y0
+          b.sight_len = math.sqrt(lx * lx + ly * ly)
+          return
+        end
+      end
+    end
+    b.sight_len = b.range
+    return
+  end
   if pb.stop_on_terrain and wa.land and wa.land.trace then
-    local far_x = b.x0 + b.dx * pb.range
-    local far_y = b.y0 + b.dy * pb.range
-    local ok, h = pcall(wa.land.trace, b.x0, b.y0, far_x, far_y)
+    local far_x = x0 + b.dx * pb.range
+    local far_y = y0 + b.dy * pb.range
+    local ok, h = pcall(wa.land.trace, x0, y0, far_x, far_y)
     if ok and h then
       if h.starts_solid then
         pb.len = 0
         return
       elseif h.x ~= nil and h.y ~= nil then
-        local lx, ly = h.x - b.x0, h.y - b.y0
+        local lx, ly = h.x - x0, h.y - y0
         pb.len = math.sqrt(lx * lx + ly * ly)
         return
       end
@@ -2198,7 +2292,8 @@ local function ensure_beam_renderer()
           if pb == nil then
             -- Default charging muzzle orb + soft aim sight line during pre-fire buffer
             local sight_spr = b.glow_sprite or b.sprite
-            local sight_len = math.min(b.len > 0 and b.len or b.range, 56 + 180 * p_charge)
+            local cap_len = b.sight_len ~= nil and b.sight_len or (b.len > 0 and b.len or b.range)
+            local sight_len = math.min(cap_len, 56 + 180 * p_charge)
             if sight_spr and sight_len >= 2 then
               local p1, p2 = RIBS.core[1], RIBS.core[2]
               local w = 1.5 + 3.0 * p_charge
@@ -2222,7 +2317,7 @@ local function ensure_beam_renderer()
             end
             if p_alpha < 0 then p_alpha = 0 elseif p_alpha > 1 then p_alpha = 1 end
 
-            local max_len = (pb.len and pb.len > 0) and pb.len or pb.range
+            local max_len = pb.len ~= nil and pb.len or pb.range
             local draw_len = (pb.reach == "grow") and (max_len * p_charge) or max_len
             local spr = pb.sprite or b.sprite
             local gspr = pb.glow_sprite or b.glow_sprite or spr
@@ -2643,6 +2738,8 @@ function M.beam(ev, spec)
     facing = (owner and owner.facing) or (dx < 0 and -1 or 1),
     weapon = weapon_id,
     frame = start_frame,
+    raw_x0 = x0,
+    raw_y0 = y0,
     x0 = x0,
     y0 = y0,
     dx = dx,
@@ -2925,8 +3022,10 @@ function M.beam(ev, spec)
           beam_update_live_aim(b, owner)
         else
           local so = b.base_standoff ~= nil and b.base_standoff or (b.standoff > 0 and b.standoff or 4)
-          b.x0 = (owner.x or b.x0) + b.off_x + so * b.dx
-          b.y0 = (owner.y or b.y0) + b.off_y + so * b.dy
+          local mx = (owner.x or b.raw_x0 or b.x0) + b.off_x + so * b.dx
+          local my = (owner.y or b.raw_y0 or b.y0) + b.off_y + so * b.dy
+          b.raw_x0, b.raw_y0 = mx, my
+          b.x0, b.y0 = mx, my
         end
         beam_resolve_buffer_len(b)
         return
@@ -3017,14 +3116,18 @@ function M.beam_buffer(owner, ticks, spec)
   NEXT_BEAM = NEXT_BEAM + 1
   local pb_stop = spec.stop_on_terrain ~= false
   local pb_range = spec.range ~= nil and math.max(1, tonumber(spec.range) or 350) or 350
+  local pb_x0 = (owner.x or 0) + off_x + (standoff > 0 and standoff or 4) * dx
+  local pb_y0 = (owner.y or 0) + off_y + (standoff > 0 and standoff or 4) * dy
   local b = {
     id = NEXT_BEAM,
     owner_handle = owner,
     owner_id = owner.id,
     weapon = spec.weapon or owner.weapon or "",
     frame = now_frame(),
-    x0 = (owner.x or 0) + off_x + (standoff > 0 and standoff or 4) * dx,
-    y0 = (owner.y or 0) + off_y + (standoff > 0 and standoff or 4) * dy,
+    raw_x0 = pb_x0,
+    raw_y0 = pb_y0,
+    x0 = pb_x0,
+    y0 = pb_y0,
     dx = dx,
     dy = dy,
     len = 0,
@@ -3086,8 +3189,10 @@ function M.beam_buffer(owner, ticks, spec)
         local ndx, ndy = aim_dir(owner, b.aim_clamp)
         b.dx, b.dy = ndx, ndy
       end
-      b.x0 = (owner.x or b.x0) + b.off_x + (b.standoff > 0 and b.standoff or 4) * b.dx
-      b.y0 = (owner.y or b.y0) + b.off_y + (b.standoff > 0 and b.standoff or 4) * b.dy
+      local mx = (owner.x or b.raw_x0 or b.x0) + b.off_x + (b.standoff > 0 and b.standoff or 4) * b.dx
+      local my = (owner.y or b.raw_y0 or b.y0) + b.off_y + (b.standoff > 0 and b.standoff or 4) * b.dy
+      b.raw_x0, b.raw_y0 = mx, my
+      b.x0, b.y0 = mx, my
       beam_resolve_buffer_len(b)
     end,
   })
