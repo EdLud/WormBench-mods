@@ -542,7 +542,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.4746
+crate_pct = 7.2464
 
 [weapons."px.fan"]
 row = "F7"
@@ -554,7 +554,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 10.1695
+crate_pct = 8.6957
 
 [weapons."px.emp_limited"]
 row = "F7"
@@ -572,17 +572,29 @@ remembered = true
 row = "F8"
 column = 1
 
+[weapon_settings."px.climb"]
+# Climb, PX slot bungee
+ammo = 0
+delay = 0
+after_use = "continue"
+crate_type = "utility"
+crate_pct = 14.4928
+
+[weapons."px.climb"]
+row = "F8"
+column = 2
+
 [weapon_settings."px.antifire_suit"]
 # Antifire Suit, PX slot teleport
 ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.4746
+crate_pct = 7.2464
 
 [weapons."px.antifire_suit"]
 row = "F8"
-column = 2
+column = 3
 
 [weapon_settings."px.mind_control"]
 # Skin Changer, PX slot scales_of_justice
@@ -590,11 +602,11 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.4746
+crate_pct = 7.2464
 
 [weapons."px.mind_control"]
 row = "F8"
-column = 3
+column = 4
 
 [weapon_settings."stock.longbow"]
 # Longbow, PX slot super_banana
@@ -784,7 +796,7 @@ ammo = 0
 delay = 2
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.4746
+crate_pct = 7.2464
 
 [weapons."px.sacrifice"]
 row = "F12"
@@ -796,7 +808,7 @@ ammo = 1
 delay = 4
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 3.3898
+crate_pct = 2.8986
 crate_collect = 2
 remembered = true
 
@@ -822,7 +834,7 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 16.9492
+crate_pct = 14.4928
 remembered = true
 
 [weapons."stock.low_gravity"]
@@ -835,7 +847,7 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 16.9492
+crate_pct = 14.4928
 remembered = true
 
 [weapons."stock.fast_walk"]
@@ -848,7 +860,7 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.4746
+crate_pct = 7.2464
 remembered = true
 
 [weapons."px.trampoline"]
@@ -861,7 +873,7 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 5.0847
+crate_pct = 4.3478
 
 [weapons."px.health_zone"]
 row = "utility"
@@ -873,7 +885,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 5.0847
+crate_pct = 4.3478
 
 [weapons."stock.damage_x2"]
 row = "utility"

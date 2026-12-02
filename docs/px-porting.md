@@ -1129,6 +1129,43 @@ set to hit (0x80) as it lands (0x50DCBC) and lands as one. Jump_falling
 (0x7A) takes WA's default branch 0x50E3BA.
 Its record is PX's: a scripted utility (0x3C = 8), no retreat.
 
+## Climb
+
+`px.climb` is PX's `utility_climb` (`climb_script`, no author named), KTK
+3.3's Bungee slot. Using it switches climbing on for that worm's turn, as
+Double Jump: a unit spent, the tray icon, Auto-Use, and using it again
+switches it off for free. The turn's start and end switch it off, with PX's
+off sound.
+
+While it's on, the turn's worm holding Shift grips a wall (PX: Ctrl, moved to
+Shift at the user's request, 2026-12-03). PX's probes are kept: lines from
+the worm's middle 20 pixels out, ending 6 pixels above and below it. A wall
+they reach in front, or else behind (the worm turns), is one it grips. PX put the worm in `WS_SLIDING` and set its speed each frame; the
+port holds it (`worm:take`) and moves it itself (`worm:carry`, tested with
+`worm:fits` against the terrain, since a taken worm has no land bit):
+
+- Up climbs 1.33 pixels a frame; Down does nothing, as PX's capped its
+  downward speed at 0 on a wall. Letting go of Shift drops the worm.
+- The arrow away from the wall moves it off 0.5 pixels a frame. Without it,
+  the worm is pulled in 0.5 a frame until it touches. PX left it wherever it
+  gripped, up to 20 pixels off, and capped rightward speed whatever side the
+  wall was on, so a wall on the right never pulled it in.
+- Climbing, it leans out up to 3 pixels round a bulge. Past the top, the
+  probes find no wall and an Up hop puts it on the ledge.
+- It grips from standing, walking, aiming, jumping, falling, parachuting or
+  just off the rope, not knocked flying (PX: also `WS_FLYING`), and only
+  beside a wall (PX: Ctrl anywhere went into `WS_SLIDING`).
+- Drawn: PX's masked body (`maska.png`) and two claws (`claw.png`, 6 frames
+  over 36, the near one 8 ahead, at 1.2 and 1.4), mirrored facing right, in
+  place of the hidden worm. A pick sound (one of PX's five) once a second
+  while it touches the wall.
+
+Not ported: the take-out (`climb_pick_*.png`, the worm pulling the mask on),
+since WA's utility take-out (`wutllnk`) isn't a sheet a pack can claim on
+the 1.0 DLL; the aiming sheets (`climb_aim_*.png`) go with it. A climbing
+worm fires no weapon; the instant-use utilities still work, Climb's own
+Space switching it off.
+
 ## Lockstep
 
 The pack uses lockstep `worm_message`, `turn_start`, and `death` events.

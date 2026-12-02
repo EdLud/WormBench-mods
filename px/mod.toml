@@ -3349,6 +3349,18 @@ frames = 16
 frames = 20
 
 [[components]]
+id = "px.climb"
+type = "weapon"
+name = "Climb"
+description = "Switch on climbing for the turn: hold Shift beside a wall to grip it, Up climbs it, and letting go of Shift drops the worm."
+entry = "components/weapon.lua"
+icon = "sprites/climb/climb_ico.png"
+default_position = { row = "F8", column = 8 }
+
+[sprites."sprites/climb/claw.png"]
+frames = 6
+
+[[components]]
 id = "px.bible_launcher"
 type = "weapon"
 name = "Bible Launcher"

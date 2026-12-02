@@ -114,4 +114,5 @@ return {
   ["px.emp_limited"] = "weapons/emp_limited",
   ["px.shield_gun"] = "weapons/shield_gun",
   ["px.mind_control"] = "weapons/mind_control",
+  ["px.climb"] = "weapons/climb",
 }
