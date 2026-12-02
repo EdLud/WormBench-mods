@@ -6702,9 +6702,10 @@ do
     -- in them, outside Highlander's entries, as PyroMan's turrets do theirs
     -- (lib/pyro_turret.lua, test_turrets.lua) and the Holy War rules theirs
     -- (scheme/holy_war.lua, test_holy_war.lua) and Kill the King its voice lines
-    -- (components/kill_the_king.lua, test_kill_the_king.lua).
+    -- (components/kill_the_king.lua, test_kill_the_king.lua) and the oil drums
+    -- the Black Hole drum's (lib/oil_drums.lua, test_vortex.lua).
     local OWN_FILES = { "sounds/attack_helicopter/", "sounds/buffalo/", "sounds/bunker_buster/", "sounds/ninja_star/",
-      "sounds/pyro_turrets/", "sounds/holy_war/", "sounds/kill_the_king/" }
+      "sounds/pyro_turrets/", "sounds/holy_war/", "sounds/kill_the_king/", "sounds/oil_drums/" }
     local function own(rel)
       for _, dir in ipairs(OWN_FILES) do
         if rel:sub(1, #dir) == dir then return true end

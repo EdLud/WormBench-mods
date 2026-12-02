@@ -1,4 +1,5 @@
--- Project X oil drums: Project X's special oil drums: skunk, cluster, icy and electric.
+-- Project X oil drums: Project X's special oil drums, plus the Black Hole and
+-- Bee drums, dealt to the map's drums by each kind's share.
 
 return {
   install = function(ctx)
@@ -8,6 +9,8 @@ return {
     loader.load(loader.place(ctx))
     local drums = require("lib/oil_drums")
     drums.load_assets()
-    drums.install({ deal = true })
+    local shares = {}
+    for _, kind in ipairs(drums.DEAL) do shares[kind] = ctx.option(kind .. "_share") end
+    drums.install({ deal = true, shares = shares })
   end,
 }

@@ -8,7 +8,7 @@ local MINE, DRUM, SENTRY, ZAP, POISON, BALL, GRAB = 8, 9, 10, 11, 12, 13, 14
 
 local COLOURS = { false, 0xFF4030, 0x40FF50, 0x4070FF, 0xFFB030 }
 local STRENGTHS = { 0.25, 0.5, 1, 2, 4 } -- of the field's strength 14000 and max force 12
-local DRUMS = { "stock", "cluster", "electric", "explosive", "icy", "mine", "napalm", "nuke", "teleport" }
+local DRUMS = { "stock", "cluster", "electric", "explosive", "icy", "mine", "napalm", "nuke", "teleport", "black_hole", "bee" }
 local SENTRIES = { "px.sentry_gun", "px.sentry_laser", "px.auto_ballista", "px.flame_turret",
   "px.mine_turret", "px.petrol_turret" }
 local RING = { max = 210, speed = 1.4, gap = 65, cycle = 195 } -- the electromagnet's rings, sized for a 300-pixel field
@@ -39,7 +39,8 @@ local MODES = {
     pick = { label = "Fuse", first = 0, last = 5, default = 3, unit = " s" } },
   { name = "Oil drum", hint = "click to drop a drum",
     pick = { label = "Drum", first = 1, default = 1, names = { "Oil Drum", "Cluster Barrel", "Electric Barrel",
-      "Explosive Barrel", "Ice Barrel", "Mines Barrel", "Napalm Barrel", "Nuke Barrel", "Teleport Barrel" } } },
+      "Explosive Barrel", "Ice Barrel", "Mines Barrel", "Napalm Barrel", "Nuke Barrel", "Teleport Barrel",
+      "Black Hole Barrel", "Bee Barrel" } } },
   { name = "Sentry", hint = "click to drop a neutral sentry",
     pick = { label = "Sentry", first = 1, default = 1, names = { "Sentry Gun", "Sentry Laser", "Auto Ballista",
       "Flame Turret", "Mine Turret", "Petrol Turret" } } },

@@ -1,8 +1,13 @@
--- Project X's oil drums: every oil drum on the map is one of PX's kinds.
+-- Project X's oil drums: every oil drum on the map is one of PX's kinds, or
+-- one of ours, the Black Hole drum (lib/vortex.lua) and the Bee drum.
 
 local M = {}
 
+local vortex = require("lib/vortex")
+
 local SHEETS = "sprites/oil_drums/"
+-- spawn.bees' bee (its `SPRITE`), circling the Bee drum.
+local BEE_SHEET = "wf-lib/bees/sprites/bee_flight.png"
 local function z(n) return math.floor(n * 0x10000) end
 
 local SIZES = {
@@ -10,6 +15,7 @@ local SIZES = {
   fallout = { 60, 32 }, petrol2 = { 50, 20 }, petrol3 = { 40, 20 }, clustlet = { 60, 6 },
   smklt50 = { 60, 28 }, smklt75 = { 90, 28 }, mineoff = { 60, 32 }, wteltlk = { 60, 10 },
   nuke_rocket_bullet = { 40, 1 }, magnetsparks = { 26, 10 },
+  swirl = { 40, 5 }, bee = { 32, 4 },
 }
 
 local function phase(p) return p end
@@ -37,10 +43,18 @@ local KINDS = {
     { "mineoff", -3, -4, 15, 0.9, 160, back } } },
   teleport = { scale = 1.0, extras = {
     { "wteltlk", 1, 0, 15, 0.6, 230, phase } } },
+  black_hole = { scale = 1.1, extras = {
+    { "swirl", 0, 1, 15, 0.55, 220, function(a) return a * 2 end, function(a) return -a * 4 end } } },
+  bee = { scale = 1.0, extras = {
+    -- Small and amber, it stays inside the drum's glass (24 by 36 pixels).
+    { "bee", 0, -3, 14, 0.42, 215, function(a) return a * 6 end, sheet = BEE_SHEET,
+      orbit = { 3.5, 6 }, tint = 0xE8B850 } } },
 }
 local BURST_SHEETS = { icy = { "smklt75" } }
 
-local DEAL = { "explosive", "napalm", "nuke", "cluster", "icy", "electric", "mine" }
+-- Every kind a map's drums are dealt, in the add-on's option order. The
+-- teleport drum is dealt only on cavern maps, as in PX.
+M.DEAL = { "explosive", "napalm", "nuke", "cluster", "icy", "electric", "mine", "teleport", "black_hole", "bee" }
 
 M.ARC = {
   sprites = {
@@ -57,15 +71,16 @@ function M.sprites()
     for i = 1, 4 do out[#out + 1] = SHEETS .. kind .. i .. ".png" end
     local seen = {}
     local names = {}
-    for _, e in ipairs(k.extras) do names[#names + 1] = e[1] end
+    for _, e in ipairs(k.extras) do names[#names + 1] = e.sheet or e[1] end
     for _, name in ipairs(BURST_SHEETS[kind] or {}) do names[#names + 1] = name end
     for _, name in ipairs(names) do
       if not seen[name] then
         seen[name] = true
-        out[#out + 1] = SHEETS .. kind .. "_" .. name .. ".png"
+        out[#out + 1] = name:find("/") and name or (SHEETS .. kind .. "_" .. name .. ".png")
       end
     end
   end
+  for _, path in ipairs(vortex.SPRITES) do out[#out + 1] = path end
   table.sort(out)
   return out
 end
@@ -76,16 +91,25 @@ function M.load_assets()
   assets_loaded = true
   local sprites = M.sprites()
   for _, path in ipairs(M.ARC.sprites) do sprites[#sprites + 1] = path end
-  wa.assets.load({ sprites = sprites, sounds = M.ARC.sounds })
+  local sounds = {}
+  for _, path in ipairs(M.ARC.sounds) do sounds[#sounds + 1] = path end
+  for _, path in ipairs(vortex.SOUNDS) do sounds[#sounds + 1] = path end
+  wa.assets.load({ sprites = sprites, sounds = sounds })
+  -- The Bee drum's bees: spawn.bees' bee, with its art, hats and buzzes.
+  require("wf-lib/bees").install_spawner()
 end
 
 local installed, settings = false, { deal = false }
 
+-- `opts.deal`: every drum on the map is dealt a kind; `opts.shares`: each
+-- kind's share of the deal, by its name in M.DEAL (left out, all equal).
 function M.install(opts)
   opts = opts or {}
   if opts.deal then settings.deal = true end
+  if opts.shares then settings.shares = opts.shares end
   if installed then return end
   installed = true
+  vortex.install()
   local shared = require("lib/shared")
   local current_worm = shared.current_worm
   local kinds = {} -- drum id -> its kind
@@ -94,11 +118,23 @@ function M.install(opts)
   local seed = 1 -- their own generator: they never touch wa.random
   local last_frame
 
+  -- One draw by the kinds' shares; the teleport drum's is dropped off a
+  -- cavern map. With no share left, the drum stays WA's plain one.
   local function deal()
-    local pool = {}
-    for _, kind in ipairs(DEAL) do pool[#pool + 1] = kind end
-    if wa.world.cavern() then pool[#pool + 1] = "teleport" end
-    return pool[wa.random(1, #pool)]
+    local cavern = wa.world.cavern()
+    local pool, total = {}, 0
+    for _, kind in ipairs(M.DEAL) do
+      local share = settings.shares and (settings.shares[kind] or 0) or 1
+      if share > 0 and (kind ~= "teleport" or cavern) then
+        total = total + share
+        pool[#pool + 1] = { kind, total }
+      end
+    end
+    if total == 0 then return "stock" end
+    local r = wa.random(1, total)
+    for _, p in ipairs(pool) do
+      if r <= p[2] then return p[1] end
+    end
   end
 
   local function take(drum)
@@ -106,7 +142,7 @@ function M.install(opts)
     if not settings.deal then return nil end
     local kind = deal()
     kinds[drum.id] = kind
-    drum.visible = false
+    if kind ~= "stock" then drum.visible = false end
     return kind
   end
 
@@ -264,6 +300,31 @@ function M.install(opts)
     end
   end
 
+  -- A small black hole (lib/vortex.lua): it pulls in what's near, then
+  -- bursts. The blast is the team's that set the drum off, else no team's.
+  BURST.black_hole = function(ev)
+    vortex.start(ev.x, ev.y, owner_for(ev.team))
+  end
+
+  -- One bee, or two one time in ten: spawn.bees' rogue bees, out of the pop.
+  BURST.bee = function(ev, owner)
+    blast(owner, ev.x, ev.y, 10)
+    local bees = require("wf-lib/bees")
+    local worm = owner_for(ev.team)
+    if not worm then
+      for _, w in ipairs(wa.worms.all()) do
+        if w.hp > 0 then worm = w; break end
+      end
+    end
+    local count = wa.random(1, 10) == 1 and 2 or 1
+    -- They float up out of the drum, not launched as the Keeper Bee's are.
+    for i = 1, count do
+      local side = (i - 1) * 2 - (count - 1) -- 0 for one bee, -1 and 1 for two
+      bees.spawn_actor({ x = ev.x + side * 6, y = ev.y - 14, vx = side * 1.5, vy = -2,
+        owner = worm, rogue = true })
+    end
+  end
+
   local LAUNCHED = {}
 
   LAUNCHED.napalm = function(ev, owner)
@@ -313,9 +374,9 @@ function M.install(opts)
   end)
 
   -- A square `size * scale` wide, at phase `p` of its `frames`.
-  local function quad(brush, size, frames, x, y, p, angle, scale, alpha)
+  local function quad(brush, size, frames, x, y, p, angle, scale, alpha, tint)
     local d = size * scale
-    brush:box(x, y, d, d, angle, math.floor((p % 1) * frames), (alpha << 24) | 0xFFFFFF)
+    brush:box(x, y, d, d, angle, math.floor((p % 1) * frames), (alpha << 24) | (tint or 0xFFFFFF))
   end
 
   if wa.on.draw then
@@ -327,7 +388,7 @@ function M.install(opts)
       local look = { body = {}, extras = {} }
       for i = 1, 4 do look.body[i] = wa.draw.brush{ sprite = SHEETS .. kind .. i .. ".png", depth = BODY_DEPTH } end
       for i, e in ipairs(k.extras) do
-        look.extras[i] = wa.draw.brush{ sprite = SHEETS .. kind .. "_" .. e[1] .. ".png", depth = z(e[4]) }
+        look.extras[i] = wa.draw.brush{ sprite = e.sheet or (SHEETS .. kind .. "_" .. e[1] .. ".png"), depth = z(e[4]) }
       end
       LOOKS[kind] = look
     end
@@ -355,9 +416,12 @@ function M.install(opts)
             if e[9] then -- the cluster drum's bits circle as PX's
               ex = ex + math.cos(a * 3) * 2
               ey = ey + math.sin(e[9] * a * 3) * 2
+            elseif e.orbit then -- the Bee drum's bee buzzes about inside it
+              ex = ex + math.cos(a * 4) * e.orbit[1]
+              ey = ey + math.sin(a * 3) * e.orbit[2]
             end
             quad(look.extras[i], size[1], size[2], ex, ey,
-              e[7](a, sparks), e[8] and e[8](a) or 0, e[5], e[6])
+              e[7](a, sparks), e[8] and e[8](a) or 0, e[5], e[6], e.tint)
           end
           local dent = 0
           if drum.max_damage and drum.max_damage > 0 then

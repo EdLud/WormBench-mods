@@ -19,7 +19,8 @@ format_version = 2
 # Kill the King was its own pack until 0.17.0, Buffalo of Lies until 0.20.75:
 # installing this one retires them.
 replaces = ["example.kill_the_king", "px.buffalo"]
-dependencies = ["wf.sdk"]
+# spawn.bees: the Bee drum lets out its bees (`wf-lib/bees`).
+dependencies = ["wf.sdk", "spawn.bees"]
 
 # Joined frame folders retain their 15 fps looping playback.
 
@@ -1104,12 +1105,112 @@ id = "px.oil_drums"
 type = "feature"
 name = "Project X oil drums"
 authors = ["Entuser"]
-credits = "sprites and skunk drum by Pablo, cluster, icy and electric drums by rafa``2, fitted to Highlander by 0rang3"
-description = "Skunk, cluster, icy and electric oil drums from Project X."
+credits = "sprites and skunk drum by Pablo, cluster, icy and electric drums by rafa``2, fitted to Highlander by 0rang3, Bee drum's bees by reddaz"
+description = "Skunk, cluster, icy and electric oil drums from Project X, plus Black Hole and Bee drums."
 entry = "components/oil_drums.lua"
 before_weapons = true
 # The nuke drum fires the Nuke Rocket's rockets, placed or not.
 launches = ["px.nuke_rocket"]
+
+[[components.options]]
+key = "explosive_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Explosive Barrels (%)"
+description = "How likely each oil drum on the map is to be each kind. The ten add up to 100."
+
+[[components.options]]
+key = "napalm_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Napalm Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "nuke_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Nuke Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "cluster_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Cluster Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "icy_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Ice Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "electric_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Electric Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "mine_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Mines Barrels (%)"
+description = ""
+
+[[components.options]]
+key = "teleport_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Teleport Barrels (%)"
+description = "Only on cavern maps; elsewhere the other kinds share its part."
+
+[[components.options]]
+key = "black_hole_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Black Hole Barrels (%)"
+description = "Opens a small black hole that pulls in what's near, then bursts."
+
+[[components.options]]
+key = "bee_share"
+type = "int"
+default = 10
+min = 0
+max = 100
+shares = "drums"
+label = "Bee Barrels (%)"
+description = "Lets out one bee, now and then two."
 
 [[components]]
 id = "px.hazardous_sentries"

@@ -7,16 +7,19 @@ local path = require("lib/bee_path")
 
 M.DEBUG = false
 
-M.SPRITE = "sprites/bee_flight.png"
-M.BODY_MASK = "sprites/bee/bee_mask.png"
+-- What a bee loads and draws, named under this pack's asset namespace so a
+-- bee spawned by another pack's code (px.ports' Bee drum) finds it here too.
+local NS = "wf-lib/bees/"
+M.SPRITE = NS .. "sprites/bee_flight.png"
+M.BODY_MASK = NS .. "sprites/bee/bee_mask.png"
 M.SOUNDS = {
-  "sounds/bzz1.wav",
-  "sounds/bzz2.wav",
-  "sounds/bzz3.wav",
-  "sounds/bzz4.wav",
+  NS .. "sounds/bzz1.wav",
+  NS .. "sounds/bzz2.wav",
+  NS .. "sounds/bzz3.wav",
+  NS .. "sounds/bzz4.wav",
 }
-M.HAT = "sprites/gray_hat.png"
-M.ANGRY_GLOW = "sprites/angry_glow.png"
+M.HAT = NS .. "sprites/gray_hat.png"
+M.ANGRY_GLOW = NS .. "sprites/angry_glow.png"
 
 M.WORM_SPRITES = {
   weaponlnk = "sprites/aim_p_muitb55w.gif",
@@ -103,7 +106,6 @@ local ANGRY_REPATH_MOVED_PX = 64 -- or once the worm has moved this far from its
 local ANGRY_STUCK_FRAMES = 60 -- or when the bee hasn't got 8 px nearer in this long
 local ANGRY_STUCK_PX = 8
 local PATH_SLICE = 200 -- cells one bee's search looks at a frame
-local PATH_RETRY_FRAMES = 120 -- after a search that found no way
 local WAYPOINT_PX = 14
 
 -- Every bee keeps 15 px between its body and the land as best it can, against
@@ -893,23 +895,21 @@ end
 
 -- The anger is over (its worm reached or dead): the bee roams from here.
 local function calmDown(s)
-  s.angryId, s.path, s.pathJob, s.pathRetry = nil, nil, nil, nil
+  s.angryId, s.path, s.pathJob, s.pathAt = nil, nil, nil, nil
   s.startX, s.startY, s.arriveX, s.arriveY = s.x, s.y, nil, nil
 end
 
 -- Where an angry bee out of sight of its worm flies next: along its path,
--- searched afresh as the worm moves or the bee gets stuck. Straight at the
--- worm while there is none yet.
+-- searched afresh as the worm moves or the bee gets stuck. It holds where it
+-- is while its first search runs, not flying at the worm through the land.
+-- Nil once a search finds no way to the worm: it can't get there.
 local function followPath(s, tx, ty)
   local job = s.pathJob
   if job and path.run(job, PATH_SLICE) then
     s.pathJob = nil
-    if job.path then
-      s.path, s.pathI, s.pathAt = job.path, 1, s.angryTicks
-      s.pathGoalX, s.pathGoalY = job.tx, job.ty
-    else
-      s.path, s.pathRetry = nil, s.angryTicks + PATH_RETRY_FRAMES
-    end
+    if not job.path then return nil end
+    s.path, s.pathI, s.pathAt = job.path, 1, s.angryTicks
+    s.pathGoalX, s.pathGoalY = job.tx, job.ty
   end
 
   local d = distPx(s, tx, ty)
@@ -917,7 +917,7 @@ local function followPath(s, tx, ty)
     s.bestDist, s.bestAt = d, s.angryTicks
   end
   local p = s.path
-  if not s.pathJob and s.angryTicks >= (s.pathRetry or 0) then
+  if not s.pathJob then
     local stale = not p or s.angryTicks - s.pathAt >= ANGRY_REPATH_FRAMES
       or math.abs(tx - s.pathGoalX) + math.abs(ty - s.pathGoalY) > ANGRY_REPATH_MOVED_PX
       or s.angryTicks - s.bestAt >= ANGRY_STUCK_FRAMES
@@ -927,7 +927,10 @@ local function followPath(s, tx, ty)
     end
   end
 
-  if not p then return tx, ty end
+  if not p then
+    if s.pathAt then return tx, ty end -- its path ran out near the worm
+    return s.x, s.y
+  end
   local i, n = s.pathI, #p.x
   while i <= n and distPx(s, p.x[i], p.y[i]) < WAYPOINT_PX do i = i + 1 end
   -- Now and then, a waypoint skipped when the next one is in plain view.
@@ -960,7 +963,16 @@ local function angryChase(a, s, foe, step)
     s.sees = path.clear_line(s.x, s.y, tx, ty, ANGRY_SIGHT_PX)
   end
   local gx, gy = tx, ty
-  if not s.sees then gx, gy = followPath(s, tx, ty) end
+  if not s.sees then
+    gx, gy = followPath(s, tx, ty)
+    -- No way to the worm (replay 2026-12-02 14.56.32: one sealed under the
+    -- floor, and the bee pressed into the land above it): it calms down.
+    if not gx then
+      log("[BEE] calm: no way to the worm it was angry with")
+      calmDown(s)
+      return false
+    end
+  end
   steer(s, gx, gy, ANGRY_SPEED * s.chaseScale, ANGRY_STRENGTH)
   if s.angryTicks % 10 < step then playBuzz(a) end
   if s.vx ~= 0 or s.vy ~= 0 then
@@ -1234,7 +1246,7 @@ local function provoke(a, s)
   if not worm then return end
   s.angryId, s.targetId, s.homingDuration = worm.id, nil, 0
   s.angryUntil = (wa.world.frame() or 0) + ANGRY_FRAMES
-  s.path, s.pathJob, s.pathRetry = nil, nil, nil
+  s.path, s.pathJob, s.pathAt = nil, nil, nil
   s.angryTicks, s.nextSight, s.sees = 0, 0, false
   s.bestDist, s.bestAt = nil, 0
   if not s.spin and not s.softSpin then
@@ -1304,8 +1316,9 @@ function M.spawn_actor(opts)
     sprite  = opts.sprite or M.SPRITE,
     x       = opts.x,
     y       = opts.y,
-    vx      = rand(-4, 4) * SPEED_SCALE,
-    vy      = rand(-6, -3) * SPEED_SCALE,
+    -- A launch, unless the caller gives its own speed (the Bee drum's is gentle).
+    vx      = opts.vx or rand(-4, 4) * SPEED_SCALE,
+    vy      = opts.vy or rand(-6, -3) * SPEED_SCALE,
     origin  = opts.origin or "center",
     owner   = owner,
     persist = opts.persist ~= false,
@@ -1445,12 +1458,22 @@ end
 M.spawnRandomBees = M.spawn_map_bees
 
 local function loadHealthLabel()
-  wa.assets.load({ sprites = { health_label.SHEET }, gpu_prefix = "sprites/health/" })
+  wa.assets.load({ sprites = { health_label.SHEET }, gpu_prefix = NS .. "sprites/health/" })
+end
+
+-- For another pack's code: from its install, before it calls `spawn_actor`.
+-- Loads the bee's art and buzzes for that pack and draws its bees' hats,
+-- glows and health. Its bees are its own: they aren't the swarm's.
+function M.install_spawner()
+  wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
+                   gpu_prefix = NS .. "sprites/" })
+  loadHealthLabel()
+  installHat()
 end
 
 function M.install_weapon(ctx)
   local hp = ctx.option("bee_health")
-  wa.assets.load({ sprites = { M.HAT, M.ANGRY_GLOW }, gpu_prefix = "sprites/" })
+  wa.assets.load({ sprites = { M.HAT, M.ANGRY_GLOW }, gpu_prefix = NS .. "sprites/" })
   loadHealthLabel()
   installHat()
   wa.weapons.replace({
@@ -1460,7 +1483,7 @@ function M.install_weapon(ctx)
     is_weapon = true,
     sprites   = { M.SPRITE },
     worm_sprites = M.WORM_SPRITES,
-    params    = { gpu_prefix = "sprites/" },
+    params    = { gpu_prefix = NS .. "sprites/" },
     sounds    = M.SOUNDS,
     on_fire = function(fire)
       local worm = fire.worm
@@ -1496,7 +1519,7 @@ end
 
 function M.install_swarm(ctx)
   wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
-                   gpu_prefix = "sprites/" })
+                   gpu_prefix = NS .. "sprites/" })
   loadHealthLabel()
   installHat()
 

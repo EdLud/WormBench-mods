@@ -3,7 +3,7 @@
 -- Inside wa.on.draw: start(depth), add(...) for each bee, finish(); every
 -- label is one brush and one list of boxes, a box a digit and its shadow.
 
-local M = { SHEET = "sprites/health/digits.png" }
+local M = { SHEET = "wf-lib/bees/sprites/health/digits.png" }
 local WIDTH, HEIGHT, ADVANCE = 5, 7, 6
 local SHADOW = 0x60000000
 local MAX_BOXES = 4096 -- brush:boxes' limit a call

@@ -39,6 +39,16 @@ local function mock(opts)
   package.loaded["lib/electrical"] = { context = function()
     return { grenade_arc = function(ev) M.arc = ev end }
   end }
+  M.holes, M.bees = {}, {}
+  package.loaded["lib/vortex"] = {
+    SPRITES = { "sprites/oil_drums/black_hole_vortex.png" }, SOUNDS = { "sounds/oil_drums/black_hole.wav" },
+    install = function() M.vortex_hooked = true end,
+    start = function(x, y, owner) M.holes[#M.holes + 1] = { x = x, y = y, owner = owner } end,
+  }
+  package.loaded["wf-lib/bees"] = {
+    install_spawner = function() M.bee_spawner = true end,
+    spawn_actor = function(o) M.bees[#M.bees + 1] = o; return {} end,
+  }
   package.loaded["lib/oil_drums"] = nil
   wa = {
     log = function() end,
@@ -88,7 +98,7 @@ local function mock(opts)
     },
   }
   dofile(root .. "../tests/brush_mock.lua")(wa)
-  require("lib/oil_drums").install({ deal = true })
+  require("lib/oil_drums").install({ deal = true, shares = opts.shares })
 end
 
 local function frame()
@@ -104,11 +114,15 @@ local function burst(d, team)
   return ev.replaced
 end
 
--- One drum of `kind` (by its place in PX's deal) at (500, 300).
-local DEAL = { explosive = 1, napalm = 2, nuke = 3, cluster = 4, icy = 5, electric = 6, mine = 7, teleport = 8 }
+-- One drum of `kind` (by its place in the deal, all shares equal) at (500, 300).
+local DEAL = { explosive = 1, napalm = 2, nuke = 3, cluster = 4, icy = 5, electric = 6, mine = 7,
+  teleport = 8, black_hole = 9, bee = 10 }
 local function drum_of(kind, opts)
   mock(opts)
-  M.rng = function() return DEAL[kind] end
+  local at = DEAL[kind]
+  -- Off a cavern map the teleport drum isn't in the draw.
+  if not M.cavern and at > DEAL.teleport then at = at - 1 end
+  M.rng = function() return at end
   M.turn = M.worm(16, 1, 400, 300)
   local d = M.drum(1, 500, 300)
   frame()
@@ -128,7 +142,7 @@ do
   frame()
   check("every drum dealt once, in id order: kinds drawn for 1, 2, 3",
     #M.randoms == 3 and M.randoms[1][1] == 1)
-  check("seven kinds on an open map", seen[1] == 7, seen[1])
+  check("nine kinds on an open map", seen[1] == 9, seen[1])
   check("WA stops drawing each", not a.visible and not b.visible and not c.visible)
   frame()
   check("a drum is dealt once", #M.randoms == 3)
@@ -137,7 +151,42 @@ do
   local hi
   M.rng = function(lo, h) hi = h; return h end
   frame()
-  check("on a cavern map the teleport drum joins the deal", hi == 8, hi)
+  check("on a cavern map the teleport drum joins the deal", hi == 10, hi)
+  check("the vortex's hooks are in", M.vortex_hooked)
+end
+
+print("oil drums: the kinds' shares")
+do
+  local shares = { explosive = 20, napalm = 0, nuke = 0, cluster = 0, icy = 0, electric = 0, mine = 0,
+    teleport = 50, black_hole = 30, bee = 0 }
+  mock({ shares = shares })
+  local hi
+  M.rng = function(lo, h) hi = h; return 21 end
+  local d = M.drum(1, 0, 0)
+  frame()
+  check("one draw over the shares; the teleport's dropped off a cavern map", hi == 50, hi)
+  M.quads = {}
+  M.draw()
+  check("21 of 50 is past the explosive's 20: a black hole drum",
+    M.quads[#M.quads] and M.quads[#M.quads].sprite == "sprites/oil_drums/black_hole1.png",
+    M.quads[#M.quads] and M.quads[#M.quads].sprite)
+  mock({ shares = shares, cavern = true })
+  M.rng = function(lo, h) hi = h; return 70 end
+  M.drum(1, 0, 0)
+  frame()
+  check("on a cavern map its share counts", hi == 100, hi)
+  M.quads = {}
+  M.draw()
+  check("70 of 100 lands in the teleport's 21..70",
+    M.quads[#M.quads] and M.quads[#M.quads].sprite == "sprites/oil_drums/teleport1.png")
+  local none = {}
+  for k in pairs(shares) do none[k] = 0 end
+  none.teleport = 100
+  mock({ shares = none })
+  d = M.drum(1, 0, 0)
+  frame()
+  check("no share left: no draw, WA's own drum", #M.randoms == 0 and d.visible)
+  check("and WA's own blast", not burst(d))
 end
 
 print("oil drums: what each kind bursts into")
@@ -218,6 +267,34 @@ do
   check("teleport: the turn's worm to the drum, PX's two sounds",
     M.turn.x == 500 and M.turn.y == 294 and M.sounds[1][2] == 68 and M.sounds[2][2] == 67)
 
+  drum_of("black_hole")
+  check("black hole: the pack stands in for WA's blast", burst(M.drums[1], 0) == true)
+  check("black hole: a vortex where it went off, the turn's worm's", #M.holes == 1
+    and M.holes[1].x == 500 and M.holes[1].y == 300 and M.holes[1].owner == M.turn and #blasts() == 0)
+  drum_of("black_hole")
+  M.turn = nil
+  burst(M.drums[1], 0)
+  check("black hole between turns: no team's", #M.holes == 1 and M.holes[1].owner == nil)
+
+  drum_of("bee")
+  M.rng = function(lo, hi) return hi == 10 and 2 or lo end
+  burst(M.drums[1])
+  check("bee: a pop of 10", blasts()[1] and blasts()[1].damage == 10)
+  check("bee: one rogue bee over the drum, the turn's worm's", #M.bees == 1 and M.bees[1].rogue
+    and M.bees[1].x == 500 and M.bees[1].y == 286 and M.bees[1].owner == M.turn)
+  check("bee: it floats out, slowly, not launched", M.bees[1].vx == 0 and M.bees[1].vy == -2)
+  drum_of("bee")
+  M.rng = function(lo, hi) return 1 end
+  burst(M.drums[1])
+  check("bee: one time in ten, two, drifting apart", #M.bees == 2 and M.bees[1].x == 494 and M.bees[2].x == 506
+    and M.bees[1].vx == -1.5 and M.bees[2].vx == 1.5)
+  drum_of("bee")
+  M.worms[1].hp = 0
+  M.turn = nil
+  local alive = M.worm(7, 2, 0, 0)
+  burst(M.drums[1], 0)
+  check("bee between turns: the first living worm owns it", M.bees[1] and M.bees[1].owner == alive)
+
   drum_of("explosive")
   M.worm(5, 2, 0, 0)
   M.worm(3, 2, 0, 0)
@@ -287,6 +364,30 @@ do
   M.quads = {}
   M.draw()
   check("zoomed out to 1, it shows again", #M.quads == 2, #M.quads)
+end
+
+print("oil drums: the Bee drum's bee stays behind its glass")
+do
+  local d = drum_of("bee")
+  local lo_x, hi_x, lo_y, hi_y = 1e9, -1e9, 1e9, -1e9
+  for _ = 1, 400 do
+    M.frame = M.frame + 1
+    M.quads = {}
+    M.draw()
+    for _, q in ipairs(M.quads) do
+      if q.sprite == "wf-lib/bees/sprites/bee_flight.png" then
+        check("tinted amber, a little see-through", (q.color & 0xFFFFFF) == 0xE8B850 and (q.color >> 24) < 255)
+        for _, p in ipairs(q.points) do
+          lo_x, hi_x = math.min(lo_x, p[1] - d.x), math.max(hi_x, p[1] - d.x)
+          lo_y, hi_y = math.min(lo_y, p[2] - d.y), math.max(hi_y, p[2] - d.y)
+        end
+      end
+    end
+  end
+  -- The drum's body is x -12..12, y -21..15 about its centre; the bee's box
+  -- has a pixel or two of space round it.
+  check("its flight stays within the drum", lo_x >= -12 and hi_x <= 12 and lo_y >= -21 and hi_y <= 15,
+    ("%.1f..%.1f, %.1f..%.1f"):format(lo_x, hi_x, lo_y, hi_y))
 end
 
 print("oil drums: every sheet drawn is loaded")

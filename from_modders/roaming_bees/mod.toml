@@ -11,6 +11,14 @@ author = "reddaz"
 api_version = 5
 format_version = 2
 mod_icon = "mod_icon.png"
+# Other packs spawn these bees too (px.ports' Bee drum): they declare
+# `dependencies = ["spawn.bees"]`, `require("wf-lib/bees")` and call
+# `install_spawner()` from an install, then `spawn_actor{...}`. The bee's art
+# and buzzes are named under the namespace so they load from here.
+asset_namespace = "wf-lib/bees"
+
+[exports]
+"wf-lib/bees" = "lib/bee.lua"
 
 [[components]]
 id = "spawn.bees.keeper"
@@ -35,7 +43,7 @@ description = "How much damage a fired bee takes before it bursts."
 id = "spawn.bees.swarm"
 type = "feature"
 name = "Map bee swarm"
-description = "Seeds the map with rogue bees on the first turn, one per slice. A bee hit by a Stone flies after the worm nearest it, friend or foe, finding its way around the land, for up to 5 seconds."
+description = "Seeds the map with rogue bees on the first turn, one per slice. A bee hit by a Stone flies after the worm nearest it, friend or foe, finding its way around the land, for up to 5 seconds. With no way to that worm, it calms down."
 entry = "features/bee_swarm.lua"
 credits = "bee AI by reddaz (Project X port)"
 authors = ["reddaz"]

@@ -132,7 +132,9 @@ end
 -- until it bursts or `frames` pass: the bee, the frame it burst, the nearest
 -- its centre came to the land, and that distance at the end.
 local function angry_run(x, y, team, frames, land, vx, vy, kind)
-  actors, frame = {}, 0
+  -- Time moves on, as in a match: the pathfinder's cells, kept 100 frames,
+  -- are looked at afresh over the new land.
+  actors, frame = {}, frame + 1000
   land = land or sky
   land_mock.install(wa, sky)
   local a = assert(bee.spawn_actor({ x = x, y = y, owner = worms[1], rogue = true }))
@@ -194,6 +196,18 @@ do
   check("still flying at it just under 5 seconds on", before > 5, before)
   check("calm again after 5 seconds", not a.burst
     and math.abs(a.vx) + math.abs(a.vy) < 3, math.abs(a.vx) + math.abs(a.vy))
+end
+
+print("bee: angry at a worm it can't reach")
+do
+  -- Replay 2026-12-02 14.56.32: a worm in a pocket under the floor, 125 px
+  -- below the bee, with no way to it. The bee flew straight at it and sat
+  -- pressed against the land until its anger ran out. Now it calms down.
+  local floor = land_mock.new({ { 0, 360, 4000, 900 } })
+  worms = { worm(1, 1, 1200, true, 456), worm(2, 2, 3990, false, 100) }
+  local a, burst, nearest = angry_run(1180, 331, 1, 250, floor)
+  check("it doesn't reach the worm", not burst)
+  check("nor go down at it: it keeps its 15 px from the floor", nearest >= 15, nearest)
 end
 
 print("bee: 15 px from the land")
