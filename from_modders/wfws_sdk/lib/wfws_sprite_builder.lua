@@ -1097,29 +1097,15 @@ local function hold_next_phase(phase, speed)
   return phase + speed * 0.03
 end
 
--- A corner of the drawn cell: `render::Sprite::emit`'s rotation (radians,
--- clockwise, y down), the same one `px_hold_art` uses.
-local function hold_corner(t, cx, cy, cos, sin, lx, ly)
-  t.x = cx + lx * cos - ly * sin
-  t.y = cy + lx * sin + ly * cos
-end
-
--- One quad spec, refilled per draw: no table in the render callback.
-local HOLD_QUAD = { depth = HOLD_DEPTH, points = { {}, {}, {}, {} } }
 local HOLD_ECHO_BUF = {}
 local HOLD_OPAQUE = 0xFFFFFFFF
 
 local function hold_make_brush(sheet, blend)
-  if not (sheet and wa and wa.draw and wa.draw.brush) then return nil end
-  local ok, brush = pcall(wa.draw.brush, {
-    sprite = sheet,
-    blend = blend or "alpha",
-    depth = HOLD_DEPTH,
-  })
-  return ok and brush or nil
+  if not sheet then return nil end
+  return wa.draw.brush{ sprite = sheet, blend = blend or "alpha", depth = HOLD_DEPTH }
 end
 
--- `hold_quad` colours the quad from an alpha, because `wa.draw.quad` takes
+-- `hold_quad` colours the box from an alpha, because `brush:box` takes
 -- 0xAARRGGBB and `gpu.rs::quad_tint` premultiplies it: an alpha below 1 fades
 -- the art without a blend mode of its own.
 local function hold_colour(alpha)
@@ -1128,37 +1114,14 @@ local function hold_colour(alpha)
   return math.floor(alpha * 255.0 + 0.5) * 0x1000000 + 0xFFFFFF
 end
 
+-- `brush` is the sheet's, made with the blend the box draws in (an echo
+-- trail's own additive brush); a part with no sheet has none and draws nothing.
+-- A brush given the worm inherits its Invisibility the way `draw_holds` does.
 local function hold_quad(sheet, cx, cy, angle, half_w, half_h, facing, frame, worm, alpha, blend, brush)
-  if brush ~= nil then
-    local w = half_w * 2 * (facing < 0 and -1 or 1)
-    local h = half_h * 2
-    brush:box(cx, cy, w, h, angle, math.floor(frame or 0), hold_colour(alpha), worm)
-    return
-  end
-  if not (wa.draw and wa.draw.quad) then return end
-  local cos, sin = wa.math.cos(angle), wa.math.sin(angle)
-  local pts = HOLD_QUAD.points
-  if facing < 0 then
-    hold_corner(pts[1], cx, cy, cos, sin,  half_w, -half_h)
-    hold_corner(pts[2], cx, cy, cos, sin, -half_w, -half_h)
-    hold_corner(pts[3], cx, cy, cos, sin, -half_w,  half_h)
-    hold_corner(pts[4], cx, cy, cos, sin,  half_w,  half_h)
-  else
-    hold_corner(pts[1], cx, cy, cos, sin, -half_w, -half_h)
-    hold_corner(pts[2], cx, cy, cos, sin,  half_w, -half_h)
-    hold_corner(pts[3], cx, cy, cos, sin,  half_w,  half_h)
-    hold_corner(pts[4], cx, cy, cos, sin, -half_w,  half_h)
-  end
-  HOLD_QUAD.sprite = sheet
-  HOLD_QUAD.frame = frame or 0
-  HOLD_QUAD.color = hold_colour(alpha)
-  -- The table is reused, so the blend is set every call: an echo trail draws
-  -- additively and the live art after it must go back to alpha.
-  HOLD_QUAD.blend = blend or "alpha"
-  -- Inherit the worm's Invisibility the way `draw_holds` does: an invisible,
-  -- unrevealed team draws nothing, a revealed one gets the ghost tint.
-  HOLD_QUAD.visibility = worm
-  wa.draw.quad(HOLD_QUAD)
+  if brush == nil then return end
+  local w = half_w * 2 * (facing < 0 and -1 or 1)
+  local h = half_h * 2
+  brush:box(cx, cy, w, h, angle, math.floor(frame or 0), hold_colour(alpha), worm)
 end
 
 -- True when the quads need to own the aiming poses: any feature the engine's
@@ -1614,10 +1577,6 @@ end
 
 local function hold_ensure_hook()
   if hold_hooked then return end
-  if not (wa.on and wa.on.draw and wa.draw and (wa.draw.brush or wa.draw.quad)) then
-    wa.log("wfws_sprite_builder.hold: this engine build has no wa.on.draw/wa.draw.quad")
-    return
-  end
   hold_hooked = true
   wa.on.draw(function()
     local now = wa.world.frame() or 0

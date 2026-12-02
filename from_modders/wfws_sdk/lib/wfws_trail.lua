@@ -150,7 +150,7 @@ local function draw_all()
   for p = 1, POOL_COUNT do
     local pool = POOLS[p]
     local n = pool.n
-    if n > 0 and pool.brush then
+    if n > 0 then
       local out = 0
       local buf = pool.buf
       local r0, g0, b0 = pool.r0, pool.g0, pool.b0
@@ -384,7 +384,7 @@ local function ensure_hooks()
       end
     end, { msgs = { wa.msg.FRAME_FINISH } })
   end
-  if not DRAW_HOOKED and wa.draw and wa.draw.brush then
+  if not DRAW_HOOKED then
     DRAW_HOOKED = true
     wa.on.draw(function() draw_all() end)
   end
@@ -512,14 +512,7 @@ function M.create(spec)
     pool.pframe0[i] = 0
   end
   for i = 1, cap * 7 do pool.buf[i] = 0 end
-  if wa.draw and wa.draw.brush then
-    local ok, brush = pcall(wa.draw.brush, {
-      sprite = spec.sheet,
-      blend = pool.blend,
-      depth = pool.depth,
-    })
-    if ok then pool.brush = brush end
-  end
+  pool.brush = wa.draw.brush{ sprite = spec.sheet, blend = pool.blend, depth = pool.depth }
   POOL_COUNT = POOL_COUNT + 1
   POOLS[POOL_COUNT] = pool
   return pool

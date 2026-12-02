@@ -351,9 +351,9 @@ When the layer is on:
 the 1x1 PNG needs no `sprites` entry, only the file at the path.
 
 **The hold sheet must be in the weapon's `sprites` list** when the layer is on.
-`wa.draw.quad` resolves a pack path through the sprite keys the claim registers,
-and a sheet named only by `hold.sheet` is loaded for the engine's own draw but
-gets no key: the quad throws "sprite ... isn't installed" inside `wa.on.draw`,
+A brush resolves a pack path through the sprite keys the claim registers, and a
+sheet named only by `hold.sheet` is loaded for the engine's own draw but gets no
+key: the first `brush:box` throws "sprite ... isn't installed" inside `wa.on.draw`,
 the callback aborts before the mute is restored, and the weapon keeps the
 engine's static draw. The editor claims the path automatically for a hold that
 needs the layer; a hand-written bundle must add it:
@@ -532,7 +532,7 @@ arithmetic the editor's preview runs.
   added to the drawn angle *before* the side mirror (so the art cuts the same
   way both ways round), `dx`/`dy` are sheet pixels in the hold `offset`'s own
   frame, `scale` multiplies the art, `frame` overrides the strip frame and
-  `alpha` fades the quad (`wa.draw.quad` takes 0xAARRGGBB and `quad_tint`
+  `alpha` fades the box (`brush:box` takes 0xAARRGGBB and `quad_tint`
   premultiplies it, so fading needs no blend mode). The hand carries `dx`/`dy`
   so it stays with the weapon. `fade = false` on a key makes the opacity step
   like a frame does: it holds the previous key's alpha for the segment and lands
@@ -706,4 +706,5 @@ Deterministic 50 Hz `wa.draw.brush` particle runtime for projectile trails and b
 
 ## 1.2.1 Notes
 
-- `wfws_airstrike`, `wfws_firing` (charging orbs, orbiting motes, and tip flares), and `wfws_sprite_builder` (held art and batched swing echoes) now draw through `wa.draw.brush` (`:box` / `:boxes`) when available, falling back automatically to `wa.draw.quad` on older engine DLLs.
+- `wfws_airstrike`, `wfws_firing` (charging orbs, orbiting motes, and tip flares), and `wfws_sprite_builder` (held art and batched swing echoes) now draw through `wa.draw.brush` (`:box` / `:boxes`).
+- 1.2.2: every 1.0 DLL has `wa.draw.brush`, so the `wa.draw.quad` fallbacks are gone, and a brush that can't draw its sheet raises instead of being skipped. `wfws_firing`'s orb still tries its fallback sheets in turn.

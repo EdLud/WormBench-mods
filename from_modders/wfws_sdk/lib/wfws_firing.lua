@@ -963,39 +963,25 @@ local ORB_FALLBACKS = {
 }
 local ORB_BROKEN = {}
 local ORB_BRUSHES = {}
-local ORB_BRUSH_FN = nil
 local ORB_BOX_BUF = {}
 
 local function beam_get_orb_brush(sprite, depth)
-  if not (sprite and wa and wa.draw and wa.draw.brush) then return nil end
-  if ORB_BRUSH_FN ~= wa.draw.brush then
-    ORB_BRUSHES = {}
-    ORB_BROKEN = {}
-    ORB_BRUSH_FN = wa.draw.brush
-  end
   local key = (wa._mod or "") .. "|" .. tostring(sprite) .. "|" .. tostring(depth or 0)
-  local cached = ORB_BRUSHES[key]
-  if cached ~= nil then return cached or nil end
-  local ok, brush = pcall(wa.draw.brush, {
-    sprite = sprite,
-    blend = "add",
-    depth = depth,
-  })
-  ORB_BRUSHES[key] = ok and brush or false
-  return ok and brush or nil
+  local brush = ORB_BRUSHES[key]
+  if not brush then
+    brush = wa.draw.brush{ sprite = sprite, blend = "add", depth = depth }
+    ORB_BRUSHES[key] = brush
+  end
+  return brush
 end
 
 local function beam_build_orb_brushes(primary_spr, depth)
-  if not (wa and wa.draw and wa.draw.brush) then return nil end
   local list = {}
   local seen = {}
   local function add(spr)
     if not spr or seen[spr] then return end
     seen[spr] = true
-    local b = beam_get_orb_brush(spr, depth)
-    if b then
-      list[#list + 1] = { sprite = spr, brush = b }
-    end
+    list[#list + 1] = { sprite = spr, brush = beam_get_orb_brush(spr, depth) }
   end
   add(primary_spr)
   add(ORB_FALLBACKS[1])
@@ -2026,10 +2012,9 @@ local function ensure_beam_renderer()
     hot = hot_pts,
     branch = branch_pts,
   }
-  local ORB_QUAD = { blend = "add", points = { {}, {}, {}, {} } }
 
   local function emit_orb_boxes(candidates, count, visibility)
-    if not (candidates and #candidates > 0 and count > 0 and wa.draw and wa.draw.brush) then
+    if not (candidates and #candidates > 0 and count > 0) then
       return false
     end
     for i = 1, #candidates do
@@ -2043,44 +2028,6 @@ local function ensure_beam_renderer()
       end
     end
     return false
-  end
-
-  local function draw_quad_orb(sprite, x, y, size, color, depth, visibility)
-    if not (sprite and wa.draw and wa.draw.quad) then return false end
-    local h = size * 0.5
-    local p = ORB_QUAD.points
-    p[1].x, p[1].y = x - h, y - h
-    p[2].x, p[2].y = x + h, y - h
-    p[3].x, p[3].y = x + h, y + h
-    p[4].x, p[4].y = x - h, y + h
-    ORB_QUAD.sprite = sprite
-    ORB_QUAD.color = color
-    ORB_QUAD.depth = depth
-    ORB_QUAD.frame = 0
-    ORB_QUAD.visibility = visibility
-    local ok, res = pcall(wa.draw.quad, ORB_QUAD)
-    return ok and res ~= false
-  end
-
-  local function draw_orb_quad_any(b, x, y, size, color, orb_spr_override, depth_override)
-    local d = depth_override or b.depth
-    local primary_orb = orb_spr_override or b.orb_sprite
-    if primary_orb and not ORB_BROKEN[primary_orb] then
-      if draw_quad_orb(primary_orb, x, y, size, color, d, b.visibility) then
-        return primary_orb
-      end
-      ORB_BROKEN[primary_orb] = true
-    end
-    for i = 1, 2 do
-      local spr = ORB_FALLBACKS[i]
-      if spr and not ORB_BROKEN[spr] then
-        if draw_quad_orb(spr, x, y, size, color, d, b.visibility) then
-          return spr
-        end
-        ORB_BROKEN[spr] = true
-      end
-    end
-    return nil
   end
 
   local function emit_ribbon(pool, count, sprite, depth, visibility)
@@ -2127,7 +2074,7 @@ local function ensure_beam_renderer()
     local core_col = beam_tint(0.75 + 0.25 * p_charge, hr, hg, hb)
     local mini_col = beam_tint(0.85, r_c, g_c, b_c)
     local cands = (orb_spr_override ~= nil or depth_override ~= nil) and b.pb_orb_brushes or b.orb_brushes
-    if wa.draw and wa.draw.brush and cands and #cands > 0 then
+    if cands and #cands > 0 then
       local halo_sz = base_r * 3.6
       local core_sz = base_r * 1.8
       ORB_BOX_BUF[1] = b.x0
@@ -2167,20 +2114,6 @@ local function ensure_beam_renderer()
         return
       end
     end
-    local orb_spr = draw_orb_quad_any(b, b.x0, b.y0, base_r * 3.6, halo_col, orb_spr_override, d)
-    if orb_spr then
-      draw_quad_orb(orb_spr, b.x0, b.y0, base_r * 1.8, core_col, d, b.visibility)
-      if motes > 0 then
-        local orbit_r = (1 - p_charge) * 26 * sc + 3 * sc
-        for oi = 0, motes - 1 do
-          local ang = (oi / motes) * (2 * PI) + (b.age or 0) * 0.28
-          local mx = b.x0 + wa.math.cos(ang) * orbit_r
-          local my = b.y0 + wa.math.sin(ang) * orbit_r
-          draw_quad_orb(orb_spr, mx, my, 9 * sc, mini_col, d, b.visibility)
-        end
-      end
-      return
-    end
     -- Fallback when no radial orb sprite is available: compact muzzle flare
     local fallback_spr = b.glow_sprite or b.sprite
     if fallback_spr then
@@ -2197,7 +2130,7 @@ local function ensure_beam_renderer()
     local tip_r = math.max(8, tip_w * 0.9)
     local halo_col = beam_tint(alpha * 0.85, r_c, g_c, b_c)
     local core_col = beam_tint(alpha * 0.95, 255, 255, 255)
-    if wa.draw and wa.draw.brush and b.orb_brushes and #b.orb_brushes > 0 then
+    if b.orb_brushes and #b.orb_brushes > 0 then
       local halo_sz = tip_r * 2.1
       local core_sz = tip_r * 1.1
       ORB_BOX_BUF[1] = tip_x
@@ -2214,13 +2147,7 @@ local function ensure_beam_renderer()
       ORB_BOX_BUF[12] = 0
       ORB_BOX_BUF[13] = 0
       ORB_BOX_BUF[14] = core_col
-      if emit_orb_boxes(b.orb_brushes, 2, b.visibility) then
-        return
-      end
-    end
-    local orb_spr = draw_orb_quad_any(b, tip_x, tip_y, tip_r * 2.1, halo_col)
-    if orb_spr then
-      draw_quad_orb(orb_spr, tip_x, tip_y, tip_r * 1.1, core_col, b.depth, b.visibility)
+      emit_orb_boxes(b.orb_brushes, 2, b.visibility)
     end
   end
 

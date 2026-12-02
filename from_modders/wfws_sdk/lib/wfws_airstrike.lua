@@ -34,22 +34,12 @@ local installed_trail = nil
 local HALF_PI = math.pi / 2
 
 -- Preallocated geometry tables and batch buffer reused across draw frames (zero per-frame allocs).
-local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
-local QUAD = {
-  points = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-  blend = "alpha",
-}
 local BOX_BUF = {}
 local OPAQUE = 0xFFFFFFFF
 
 local function make_brush(sheet, depth)
-  if not (sheet and wa and wa.draw and wa.draw.brush) then return nil end
-  local ok, brush = pcall(wa.draw.brush, {
-    sprite = sheet,
-    blend = "alpha",
-    depth = depth,
-  })
-  return ok and brush or nil
+  if not sheet then return nil end
+  return wa.draw.brush{ sprite = sheet, blend = "alpha", depth = depth }
 end
 
 -- Preallocated spawner request tables reused on release ticks.
@@ -451,28 +441,10 @@ local function ensure_hooks()
     end)
   end
 
-  if wa.on.draw and wa.draw and (wa.draw.brush or wa.draw.quad) then
-    local function put_quad(sheet, frame_idx, x, y, half, rot, flip, alpha_color, depth)
-      if not (wa.draw and wa.draw.quad) then return end
-      local c = wa.math.cos(rot)
-      local sn = wa.math.sin(rot)
-      QUAD.sprite = sheet
-      QUAD.frame = frame_idx
-      QUAD.color = alpha_color
-      QUAD.depth = depth
-      for i = 1, 4 do
-        local k = CORNERS[i]
-        local dx = k[1] * flip * half
-        local dy = k[2] * half
-        QUAD.points[i][1] = x + (dx * c - dy * sn)
-        QUAD.points[i][2] = y + (dx * sn + dy * c)
-      end
-      wa.draw.quad(QUAD)
-    end
-
+  if wa.on.draw then
     local function flush_boxes(brush, count)
       if brush and count > 0 then
-        pcall(brush.boxes, brush, BOX_BUF, count)
+        brush:boxes(BOX_BUF, count)
       end
     end
 
@@ -512,19 +484,6 @@ local function ensure_hooks()
             BOX_BUF[o + 6] = frame_idx
             BOX_BUF[o + 7] = OPAQUE
             out = out + 1
-          else
-            local spr = wa.sprites and wa.sprites.key and wa.sprites.key(c.sheet) or c.sheet
-            put_quad(
-              spr,
-              frame_idx,
-              cx,
-              cy,
-              c.half,
-              0,
-              1,
-              nil,
-              opt(c.depth, depth_bg)
-            )
           end
         end
       end
@@ -558,19 +517,6 @@ local function ensure_hooks()
             BOX_BUF[o + 6] = frame_idx
             BOX_BUF[o + 7] = OPAQUE
             out = out + 1
-          else
-            local spr = wa.sprites and wa.sprites.key and wa.sprites.key(r.art_sheet) or r.art_sheet
-            put_quad(
-              spr,
-              frame_idx,
-              sx,
-              sy,
-              r.art_half,
-              rot,
-              flip,
-              nil,
-              opt(r.art_depth, depth_obj - 1)
-            )
           end
         end
       end
@@ -589,20 +535,7 @@ local function ensure_hooks()
           local fidx = math.floor(strip_frame(s.tick, s.plane_cfg.frames, s.plane_cfg.fps, s.plane_cfg.play))
           if s.spec._fade_brush then
             local sz = 64 * s.plane_cfg.scale
-            pcall(s.spec._fade_brush.box, s.spec._fade_brush, s.x, s.y, sz * flip, sz, rot, fidx, col)
-          else
-            local spr = wa.sprites and wa.sprites.key and wa.sprites.key(s.plane_cfg.sprite) or s.plane_cfg.sprite
-            put_quad(
-              spr,
-              fidx,
-              s.x,
-              s.y,
-              32 * s.plane_cfg.scale,
-              rot,
-              flip,
-              col,
-              opt(s.plane_cfg.depth, depth_obj + 2)
-            )
+            s.spec._fade_brush:box(s.x, s.y, sz * flip, sz, rot, fidx, col)
           end
         end
       end
