@@ -22,7 +22,9 @@ end
 
 local function new_object(kind)
   local o = { kind = kind, hits = {} }
-  function o:hit(damage, vx, vy) self.hits[#self.hits + 1] = { damage = damage, vx = vx, vy = vy } end
+  function o:hit(damage, vx, vy, kind)
+    self.hits[#self.hits + 1] = { damage = damage, vx = vx, vy = vy, kind = kind }
+  end
   return o
 end
 
@@ -31,7 +33,7 @@ local function new_match()
   local next_id = 300
   package.loaded["lib/shared"] = { fires = {} }
   wa = {
-    depth = { OBJECTS = 0x90000 },
+    depth = { OBJECTS = 0xE0000, WORMS = 0xD0000 },
     math = { sin = math.sin, cos = math.cos },
     sound = { play = function(_, id) sounds[#sounds + 1] = id end },
     world = { water = function() return 1000 end },
@@ -71,16 +73,18 @@ do
   worms = { thrower }
   fire({ worm = thrower, power = 1 })
   local a = spawned[1]
-  check("from the worm, at 17 a frame along the aim plus the worm's own speed",
-    a.x == 100 and a.y == 50 and near(a.vx, 17.5) and near(a.vy, 0), a.vx .. "," .. a.vy)
+  check("from the worm, at 25.5 a frame along the aim plus the worm's own speed",
+    a.x == 100 and a.y == 50 and near(a.vx, 26) and near(a.vy, 0), a.vx .. "," .. a.vy)
   check("WA's mine motion, and its thrower lets it through", a.spec.body.physics == "mine" and a.ignored[17])
   check("it runs into mines as well as land, worms, crates and drums", a.spec.body.hits.mines and a.spec.body.hits.objects)
+  check("it falls half again as fast as WA's gravity", a.spec.gravity == 1.5)
+  check("drawn just in front of worms, whatever pose they're in", a.depth == 0xD0000 - 1)
 
   fire({ worm = thrower, power = 0.5 })
   thrower.facing, thrower.aim_target = -1, 90
   fire({ worm = thrower, power = 1 })
-  check("half power, half the speed", near(spawned[2].vx, 0.5 + 8.5))
-  check("aimed straight up", near(spawned[3].vx, 0.5) and near(spawned[3].vy, -17), spawned[3].vy)
+  check("half power, half the speed", near(spawned[2].vx, 0.5 + 12.75))
+  check("aimed straight up", near(spawned[3].vx, 0.5) and near(spawned[3].vy, -25.5), spawned[3].vy)
 end
 
 print("stone: the bounce")
@@ -95,6 +99,10 @@ do
   check("off a floor: 0.3 of its fall back up, 0.96 of its slide kept", near(a.vx, 4.8) and near(a.vy, -3))
   contact(a, { other = "land", nx = 1, ny = 0, vx = -10, vy = 2, first = true })
   check("off a wall the same, on the other axis", near(a.vx, 3) and near(a.vy, 1.92))
+  contact(a, { other = "land", nx = 0, ny = -1, vx = 0.4, vy = 1.3, first = false })
+  check("a bounce under WA's 0.4 a frame stops, so it can rest", a.vx == 0 and a.vy == 0)
+  contact(a, { other = "land", nx = 0, ny = -1, vx = 0.5, vy = 1.4, first = false })
+  check("at 0.4 a frame it still moves", near(a.vx, 0.48) and near(a.vy, -0.42))
 end
 
 print("stone: what it hits")
@@ -107,8 +115,8 @@ do
   local contact = a.spec.on.contact
   contact(a, { other = enemy, nx = 1, ny = 0, vx = -6.5, vy = 3.9, first = true })
   local h = enemy.hits[1]
-  check("a worm takes its speed as damage, half and a third of it as the push",
-    h and h.amount == 10 and near(h.vx, -3.25) and near(h.vy, 1.3), h and h.amount)
+  check("a worm takes 0.4 of its speed as damage, half and a third of it as the push",
+    h and h.amount == 3 and near(h.vx, -3.25) and near(h.vy, 1.3), h and h.amount)
   check("WA's own hit kind, the Prod's", h and h.kind == nil)
   contact(a, { other = enemy, nx = 1, ny = 0, vx = -6.5, vy = 3.9, first = false })
   check("once per touch", #enemy.hits == 1)
@@ -124,8 +132,25 @@ do
   contact(a, { other = crate, nx = 0, ny = -1, vx = 0, vy = 3, first = true })
   contact(a, { other = mine, nx = 0, ny = -1, vx = 0, vy = 3, first = true })
   check("oil drums, crates and mines take the hit too, between turns as well",
-    drum.hits[1] and drum.hits[1].damage == 6 and crate.hits[1] and crate.hits[1].damage == 3
-      and mine.hits[1] and mine.hits[1].damage == 3)
+    drum.hits[1] and drum.hits[1].damage == 1 and crate.hits[1] and crate.hits[1].damage == 1
+      and mine.hits[1] and mine.hits[1].damage == 1)
+  local bee = new_object("actor")
+  contact(a, { other = bee, nx = 1, ny = 0, vx = -7, vy = 2, first = true })
+  check("an actor, a bee say, takes it as well", bee.hits[1] and bee.hits[1].damage == 2)
+  local target = new_worm(34, false)
+  thrower.turn = true
+  contact(a, { other = target, nx = 1, ny = 0, vx = -18.03, vy = 18.03, first = true })
+  local straight = new_worm(35, false)
+  contact(a, { other = straight, nx = 1, ny = 0, vx = -25.5, vy = 0, first = true })
+  check("a full-power hit does about 10, from any angle",
+    target.hits[1].amount == 10 and straight.hits[1].amount == 10,
+    target.hits[1].amount .. ", " .. straight.hits[1].amount)
+  check("as a stone's own kind, so a bee knows what hit it",
+    bee.hits[1].kind == "px.stone.hit" and drum.hits[1].kind == nil)
+  -- The engine takes a private kind only from the component sending it.
+  local manifest = assert(io.open(root .. "mod.toml")):read("a")
+  check("a kind the Stone's own component may send",
+    manifest:find('\nid = "px.stone"\n', 1, true) ~= nil and bee.hits[1].kind:sub(1, 9) == "px.stone.")
 end
 
 print("stone: resting and sinking")

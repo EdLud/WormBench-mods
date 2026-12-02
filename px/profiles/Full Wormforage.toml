@@ -24,6 +24,8 @@ loss_of_control_doesn_t_end_turn = true
 turn_time = "unlimited"
 weapon_use_doesn_t_end_turn = true
 worm_energy = 250
+worm_select = "on"
+worm_selection_is_never_cancelled = true
 
 [weapon_settings."px.3_girder_pack"]
 after_use = "continue"

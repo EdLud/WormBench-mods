@@ -3,6 +3,7 @@
 local M = {}
 
 local health_label = require("lib/health_label")
+local path = require("lib/bee_path")
 
 M.DEBUG = false
 
@@ -15,6 +16,7 @@ M.SOUNDS = {
   "sounds/bzz4.wav",
 }
 M.HAT = "sprites/gray_hat.png"
+M.ANGRY_GLOW = "sprites/angry_glow.png"
 
 M.WORM_SPRITES = {
   weaponlnk = "sprites/aim_p_muitb55w.gif",
@@ -48,6 +50,10 @@ local MAX_HP            = 25
 local ROAM_RANGE_X      = 55
 local ROAM_RANGE_Y      = 110
 local ROAM_ARRIVE_PX    = 20
+-- A roam point the bee gets no ROAM_STALL_PX nearer to in ROAM_STALL_FRAMES
+-- is given up: the land it keeps its 15 px from can hold it off one for good.
+local ROAM_STALL_FRAMES = 100
+local ROAM_STALL_PX     = 6
 local BEE_RADIUS_PX     = 4
 local CORNER_BUFFER_PX  = 2
 local HOMING_MAX_DIST_PX = 440
@@ -77,6 +83,42 @@ local LOD_RADIUS_PX = 600
 local LOD_EVERY = 3
 -- Per-frame factors applied over the frames one think covers (1 to LOD_EVERY).
 local ROAM_DAMP = { 0.75, 0.75 * 0.75, 0.75 * 0.75 * 0.75 }
+-- Speed a hit's spin keeps each frame: a knocked bee drifts a few lengths
+-- of its push (about 95 px off a full-power stone), not across the map.
+local KNOCK_DRAG = 0.85
+
+-- A bee hit by a stone (Project X's slingshot, px.stone) is angry with the
+-- worm nearest it, friend or foe, whoever threw: after a short spin it flies
+-- at that worm, around the land on a path (lib/bee_path.lua), until it
+-- reaches it, the worm dies or ANGRY_FRAMES pass. No other hit angers it.
+local ANGERED_BY = { ["px.stone.hit"] = true }
+local ANGRY_FRAMES = 250 -- 5 seconds: then a living bee calms down
+local ANGRY_SPEED = 4.4 -- against the chase's 3.7, before SPEED_SCALE
+local ANGRY_STRENGTH = 0.22
+local ANGRY_SPIN_FRAMES = 15
+local ANGRY_SIGHT_EVERY = 4 -- frames between looks for a straight line to the worm
+local ANGRY_SIGHT_PX = 7 -- that line's width: the body, a pixel spared
+local ANGRY_REPATH_FRAMES = 150 -- a path is searched afresh this often
+local ANGRY_REPATH_MOVED_PX = 64 -- or once the worm has moved this far from its end
+local ANGRY_STUCK_FRAMES = 60 -- or when the bee hasn't got 8 px nearer in this long
+local ANGRY_STUCK_PX = 8
+local PATH_SLICE = 200 -- cells one bee's search looks at a frame
+local PATH_RETRY_FRAMES = 120 -- after a search that found no way
+local WAYPOINT_PX = 14
+
+-- Every bee keeps 15 px between its body and the land as best it can, against
+-- its own steering and against a knock: land within KEEP_CLEAR_PX of its
+-- centre (the body's 8 and 15) brakes its speed toward the land and pushes it
+-- away, harder within NEAR_LAND_PX. Its roam points have that room too. A
+-- path (lib/bee_path.lua) keeps a margin of its own, 10 px.
+local KEEP_CLEAR_PX = 23
+local NEAR_LAND_PX = 12
+local AVOID_BRAKE = 0.6 -- of its speed toward the land, taken off a frame
+local AVOID_PUSH = 0.5 -- px/frame a frame, away from the land
+local AVOID_PUSH_NEAR = 1.2
+local AVOID_SOFT = 0.3 -- all of it, near the worm it's going for
+local RING_X = { 1, 0.7071, 0, -0.7071, -1, -0.7071, 0, 0.7071 }
+local RING_Y = { 0, 0.7071, 1, 0.7071, 0, -0.7071, -1, -0.7071 }
 local ROAM_PULL = { 0.1, 1 - 0.9 * 0.9, 1 - 0.9 * 0.9 * 0.9 } -- ROAM_STRENGTH compounded
 
 local BEE_FRAME_COUNT = 4
@@ -159,6 +201,7 @@ local function takeHit(a, s, damage, spin)
   if spin ~= false then
     s.spin = true
     s.spinN = (s.spinN or 0) + 8
+    s.knocked = true
   end
   if s.hp <= 0 then s.dead = true; log("[BEE] dead: hp<=0 (damage)") end
 end
@@ -305,6 +348,40 @@ local function distPx(s, tx, ty)
   return math.sqrt(dx * dx + dy * dy)
 end
 
+local POINT = { x = 0, y = 0, radius = 0 }
+local function landAt(x, y)
+  POINT.x, POINT.y = math.floor(x + 0.5), math.floor(y + 0.5)
+  return (wa.world.collides(POINT))
+end
+
+-- The 15 px a bee keeps from the land: one look at the circle it keeps clear,
+-- and only with land in it, which way the land is. `soft` near the worm it's
+-- going for, which may stand on the ground.
+local function keepClear(s, soft)
+  if path.clear_at(s.x, s.y, KEEP_CLEAR_PX) then return end
+  local ax, ay, near = 0, 0, false
+  for i = 1, 8 do
+    local dx, dy = RING_X[i], RING_Y[i]
+    if landAt(s.x + dx * NEAR_LAND_PX, s.y + dy * NEAR_LAND_PX) then
+      ax, ay, near = ax - 2 * dx, ay - 2 * dy, true
+    elseif landAt(s.x + dx * KEEP_CLEAR_PX, s.y + dy * KEEP_CLEAR_PX) then
+      ax, ay = ax - dx, ay - dy
+    end
+  end
+  local len = math.sqrt(ax * ax + ay * ay)
+  if len == 0 then return end -- land all round, or between the looks
+  local nx, ny = ax / len, ay / len
+  local scale = soft and AVOID_SOFT or 1
+  local vx, vy = s.vx, s.vy
+  local toward = -(vx * nx + vy * ny)
+  if toward > 0 then
+    local cut = toward * AVOID_BRAKE * scale
+    vx, vy = vx + nx * cut, vy + ny * cut
+  end
+  local push = (near and AVOID_PUSH_NEAR or AVOID_PUSH) * scale
+  setSpeed(s, vx + nx * push, vy + ny * push)
+end
+
 local function isThereLandThere(x, y, tx, ty)
   local hit = wa.land.trace(x, y, tx, ty)
   return hit and hit.hit
@@ -385,7 +462,7 @@ local function refreshTargets()
   for _, a in ipairs(wa.actors.all()) do
     local s = state[a.id]
     if s and not s.dead and not s.freeMe and not s.stopMe
-        and not s.spin and not s.softSpin then
+        and not s.spin and not s.softSpin and not s.angryId then
       if (s.lookoutCooldown or 0) > 0 then
         s.lookoutCooldown = math.max(0, s.lookoutCooldown - gap)
       end
@@ -424,6 +501,12 @@ local function tryFindPath(a, s, scale)
   
   local waterY = math.floor(wa.world.water())
   if ty > waterY - 14 then ty  = waterY -15 end
+  -- A point the bee can keep its 15 px at; after failing to find one for a
+  -- while (a narrow cave), one its body fits at.
+  local room = (s.roamFailStreak or 0) < ROAM_FAIL_THRESHOLD and KEEP_CLEAR_PX or path.FIT_PX
+  if not path.clear_at(tx, ty, room) then
+    return nil, nil
+  end
   if not isThereLandThere(s.x, s.y, tx, ty) then
     return tx, ty
   end
@@ -438,7 +521,7 @@ local function pickRoamPoint(a, s)
 
   local tx, ty = tryFindPath(a, s, scale1)
   if tx then
-    s.arriveX, s.arriveY = tx, ty
+    s.arriveX, s.arriveY, s.roamBest = tx, ty, nil
     s.roamSpeed = randomizeSpeed()
     s.roamFailStreak = 0
     return true
@@ -446,7 +529,7 @@ local function pickRoamPoint(a, s)
 
   tx, ty = tryFindPath(a, s, scale2)
   if tx then
-    s.arriveX, s.arriveY = tx, ty
+    s.arriveX, s.arriveY, s.roamBest = tx, ty, nil
     s.roamSpeed = randomizeSpeed()
     s.roamFailStreak = 0
     return true
@@ -645,6 +728,26 @@ local function hatCorner(t, cx, cy, cos, sin, lx, ly)
 end
 
 local HEALTH_DEPTH = HAT_DEPTH - 1
+
+-- An angry bee glows red behind its body (bees draw at 0x190000), pulsing.
+local GLOW_DEPTH = 0x190001
+local GLOW_HALF_PX = 22
+local GLOW_PULSE_FRAMES = 24
+local GLOW = { blend = "add", depth = GLOW_DEPTH, points = { {}, {}, {}, {} } }
+
+local function drawGlow(x, y)
+  local t = ((wa.world.frame() or 0) % GLOW_PULSE_FRAMES) / GLOW_PULSE_FRAMES
+  local k = 0.75 + 0.25 * math.cos(t * 2 * math.pi)
+  local r, g = math.floor(255 * k), math.floor(40 * k)
+  GLOW.sprite = M.ANGRY_GLOW
+  GLOW.color = 0xFF000000 | (r << 16) | (g << 8)
+  local p = GLOW.points
+  p[1].x, p[1].y = x - GLOW_HALF_PX, y - GLOW_HALF_PX
+  p[2].x, p[2].y = x + GLOW_HALF_PX, y - GLOW_HALF_PX
+  p[3].x, p[3].y = x + GLOW_HALF_PX, y + GLOW_HALF_PX
+  p[4].x, p[4].y = x - GLOW_HALF_PX, y + GLOW_HALF_PX
+  wa.draw.quad(GLOW)
+end
 local HEALTH_ABOVE_PX = 12 -- the digits' bottom above the bee's centre
 
 local REACH_PX = 40 -- a label or hat showing past the screen's edge
@@ -665,6 +768,7 @@ local function drawHats()
     if s and s.hp > 0 and not s.inWater then
       x, y = a.x, a.y
       health_label.add(s.hp, s.maxHp, x, y - HEALTH_ABOVE_PX)
+      if s.angryId then drawGlow(x, y) end
     end
     if s and not s.rogue and (s.hatLost or 0) <= 0 then
       if not x then x, y = a.x, a.y end
@@ -744,7 +848,7 @@ local function updateHat(a, s, step)
     dropHat(a, s)
   end
   s.lastSpeed = speed
-  s.wasChasing = s.targetId ~= nil
+  s.wasChasing = s.targetId ~= nil or s.angryId ~= nil
 end
 
 local function installHat()
@@ -775,6 +879,94 @@ local function turnToward(a, s)
     s.gfxAngle = s.rot
   end
   turn(a, s, s.gfxAngle)
+end
+
+-- Whether the bee has got no ROAM_STALL_PX nearer its roam point in
+-- ROAM_STALL_FRAMES.
+local function roamStalled(s)
+  local d = distPx(s, s.arriveX, s.arriveY)
+  if not s.roamBest or d < s.roamBest - ROAM_STALL_PX then
+    s.roamBest, s.roamBestAt = d, s.ticks
+  end
+  return s.ticks - s.roamBestAt >= ROAM_STALL_FRAMES
+end
+
+-- The anger is over (its worm reached or dead): the bee roams from here.
+local function calmDown(s)
+  s.angryId, s.path, s.pathJob, s.pathRetry = nil, nil, nil, nil
+  s.startX, s.startY, s.arriveX, s.arriveY = s.x, s.y, nil, nil
+end
+
+-- Where an angry bee out of sight of its worm flies next: along its path,
+-- searched afresh as the worm moves or the bee gets stuck. Straight at the
+-- worm while there is none yet.
+local function followPath(s, tx, ty)
+  local job = s.pathJob
+  if job and path.run(job, PATH_SLICE) then
+    s.pathJob = nil
+    if job.path then
+      s.path, s.pathI, s.pathAt = job.path, 1, s.angryTicks
+      s.pathGoalX, s.pathGoalY = job.tx, job.ty
+    else
+      s.path, s.pathRetry = nil, s.angryTicks + PATH_RETRY_FRAMES
+    end
+  end
+
+  local d = distPx(s, tx, ty)
+  if not s.bestDist or d < s.bestDist - ANGRY_STUCK_PX then
+    s.bestDist, s.bestAt = d, s.angryTicks
+  end
+  local p = s.path
+  if not s.pathJob and s.angryTicks >= (s.pathRetry or 0) then
+    local stale = not p or s.angryTicks - s.pathAt >= ANGRY_REPATH_FRAMES
+      or math.abs(tx - s.pathGoalX) + math.abs(ty - s.pathGoalY) > ANGRY_REPATH_MOVED_PX
+      or s.angryTicks - s.bestAt >= ANGRY_STUCK_FRAMES
+    if stale then
+      s.pathJob = path.start(s.x, s.y, tx, ty)
+      s.bestDist, s.bestAt = d, s.angryTicks
+    end
+  end
+
+  if not p then return tx, ty end
+  local i, n = s.pathI, #p.x
+  while i <= n and distPx(s, p.x[i], p.y[i]) < WAYPOINT_PX do i = i + 1 end
+  -- Now and then, a waypoint skipped when the next one is in plain view.
+  if i < n and s.angryTicks % 3 == 0
+      and path.clear_line(s.x, s.y, p.x[i + 1], p.y[i + 1], ANGRY_SIGHT_PX) then
+    i = i + 1
+  end
+  s.pathI = i
+  if i > n then
+    s.path = nil
+    return tx, ty
+  end
+  return p.x[i], p.y[i]
+end
+
+-- One frame of an angry bee: true when it reached its worm (stinging or
+-- bursting).
+local function angryChase(a, s, foe, step)
+  local tx, ty = foe.x, foe.y
+  if distPx(s, tx, ty) <= CONTACT_RADIUS_PX then
+    calmDown(s)
+    if not s.burstOnReach and startSting(a, s, foe) then return true end
+    s.dead = true; log("[BEE] dead: reached the worm it was angry with")
+    detonate(a, s)
+    return true
+  end
+  s.angryTicks = s.angryTicks + step
+  if s.angryTicks >= s.nextSight then
+    s.nextSight = s.angryTicks + ANGRY_SIGHT_EVERY
+    s.sees = path.clear_line(s.x, s.y, tx, ty, ANGRY_SIGHT_PX)
+  end
+  local gx, gy = tx, ty
+  if not s.sees then gx, gy = followPath(s, tx, ty) end
+  steer(s, gx, gy, ANGRY_SPEED * s.chaseScale, ANGRY_STRENGTH)
+  if s.angryTicks % 10 < step then playBuzz(a) end
+  if s.vx ~= 0 or s.vy ~= 0 then
+    s.desiredAngle = deg(wa.math.atan(s.vy, math.abs(s.vx) + 0.001))
+  end
+  return false
 end
 
 -- `s` holds the body this frame read (readBody); the frame hands its speed
@@ -817,13 +1009,17 @@ local function think(a, s, step)
     s.rot = (s.rot + (s.dead and 9 or 7)) % 360
     turn(a, s, s.rot)
     s.gfxAngle = s.rot
+    if s.knocked then
+      local keep = KNOCK_DRAG ^ step
+      setSpeed(s, s.vx * keep, s.vy * keep)
+    end
     s.spinN = s.spinN + 1
     if s.spinN >= SPIN_FRAMES then
       if s.dead then
         detonate(a, s)
         return
       end
-      s.spin, s.softSpin, s.spinN = false, false, 0
+      s.spin, s.softSpin, s.spinN, s.knocked = false, false, 0, false
     end
     return
   end
@@ -839,6 +1035,16 @@ local function think(a, s, step)
 
   if s.vx ~= 0 then
     face(a, s, s.vx > 0 and 1 or -1)
+  end
+
+  if s.angryId then
+    local foe = wormById(s.angryId)
+    if foe and foe.hp > 0 then
+      s.roamCooldown = 0
+      if not angryChase(a, s, foe, step) then turnToward(a, s) end
+      return
+    end
+    calmDown(s)
   end
 
   local target = wormById(s.targetId)
@@ -913,6 +1119,9 @@ local function think(a, s, step)
       pickRoamPoint(a, s)
     elseif distPx(s, s.arriveX, s.arriveY) < ROAM_ARRIVE_PX then
       s.roamCooldown = rand(ROAM_COOLDOWN_MIN, ROAM_COOLDOWN_MAX)
+    elseif roamStalled(s) then
+      s.arriveX, s.roamBest = nil, nil
+      s.roamCooldown = rand(ROAM_COOLDOWN_MIN, ROAM_COOLDOWN_MAX)
     else
       s.roamCD = (s.roamCD or 0) - 1
       if s.roamCD <= 0 then
@@ -962,8 +1171,15 @@ end
 -- Roaming with nothing to wake it: no target, not knocked, burst, stinging,
 -- sinking, bumped or buried.
 local function idle(s)
-  return not (s.targetId or s.spin or s.softSpin or s.dead or s.sting or s.freeMe
+  return not (s.targetId or s.angryId or s.spin or s.softSpin or s.dead or s.sting or s.freeMe
     or s.stopMe or s.inWater) and s.bonk == 0 and s.clipFrames == 0
+end
+
+-- Whether the bee is within reach of the worm it's going for: there it may
+-- come nearer the land than its 15 px.
+local function nearFoe(s)
+  local w = wormById(s.angryId or s.targetId)
+  return w ~= nil and distPx(s, w.x, w.y) < CONTACT_RADIUS_PX * 2
 end
 
 local function brain(a, s, ev)
@@ -976,12 +1192,18 @@ local function brain(a, s, ev)
     turnToward(a, s)
   end
   readBody(a, s)
+  if s.angryId and (wa.world.frame() or 0) >= s.angryUntil then calmDown(s) end
+  if s.pushVx then
+    setSpeed(s, s.vx + s.pushVx, s.vy + s.pushVy)
+    s.pushVx, s.pushVy = nil, nil
+  end
   if s.lastSpeed and not s.dead and not s.sting
       and speedOf(s) > s.lastSpeed + THROWN_PX then
     s.softSpin, s.spinN = true, 0
   end
   think(a, s, step)
   if state[s.id] == s then
+    if not (s.sting or s.inWater) then keepClear(s, nearFoe(s)) end
     writeSpeed(a, s)
     s.lastSpeed = speedOf(s)
     if idle(s) and farFromWorms(s.x, s.y) and a.sleep then
@@ -991,13 +1213,47 @@ local function brain(a, s, ev)
   end
 end
 
+-- The living worm nearest the bee, of any team; the first listed on a tie.
+local function nearestWorm(a)
+  local best, bestDist2
+  for _, w in ipairs(wa.worms.all()) do
+    if w.hp > 0 then
+      local dx, dy = w.x - a.x, w.y - a.y
+      local d2 = dx * dx + dy * dy
+      if not bestDist2 or d2 < bestDist2 then best, bestDist2 = w, d2 end
+    end
+  end
+  return best
+end
+
+-- A stone's hit makes the bee angry with the worm nearest it then, a keeper
+-- bee's own team's as much as any; a new stone, with the one nearest then.
+local function provoke(a, s)
+  if s.dead then return end
+  local worm = nearestWorm(a)
+  if not worm then return end
+  s.angryId, s.targetId, s.homingDuration = worm.id, nil, 0
+  s.angryUntil = (wa.world.frame() or 0) + ANGRY_FRAMES
+  s.path, s.pathJob, s.pathRetry = nil, nil, nil
+  s.angryTicks, s.nextSight, s.sees = 0, 0, false
+  s.bestDist, s.bestAt = nil, 0
+  if not s.spin and not s.softSpin then
+    s.spin, s.spinN = true, SPIN_FRAMES - ANGRY_SPIN_FRAMES
+  end
+  wake(a, s)
+end
+
+-- The push waits for the bee's next think: a hit can arrive inside another
+-- pack's call on this same bee (a stone's `bee:hit`), where writing `a.vx`
+-- is refused.
 local function hurt(a, ev)
   local s = state[a.id]
   if not s then return end
   ev = ev or {}
   takeHit(a, s, ev.damage, ev.kind ~= "blast")
-  a.vx = a.vx + (ev.vx or 0) * 1.5
-  a.vy = a.vy + (ev.vy or 0) * 1.5
+  s.pushVx = (s.pushVx or 0) + (ev.vx or 0) * 1.5
+  s.pushVy = (s.pushVy or 0) + (ev.vy or 0) * 1.5
+  if ANGERED_BY[ev.kind] then provoke(a, s) end
 end
 
 local function isEnemyWorm(s, other)
@@ -1011,7 +1267,9 @@ local function onContact(a, ev)
   local s = state[a.id]
   if not s or s.dead or s.sting then return end
   local other = ev and ev.other
-  if isEnemyWorm(s, other) then
+  -- An angry bee has eyes only for the worm it's angry with, of any team.
+  if s.angryId and (type(other) ~= "userdata" or other.id ~= s.angryId) then return end
+  if (s.angryId and other.hp > 0) or isEnemyWorm(s, other) then
     readBody(a, s)
     if not s.burstOnReach and not s.spin and not s.softSpin and startSting(a, s, other) then
       writeSpeed(a, s)
@@ -1192,7 +1450,7 @@ end
 
 function M.install_weapon(ctx)
   local hp = ctx.option("bee_health")
-  wa.assets.load({ sprites = { M.HAT }, gpu_prefix = "sprites/" })
+  wa.assets.load({ sprites = { M.HAT, M.ANGRY_GLOW }, gpu_prefix = "sprites/" })
   loadHealthLabel()
   installHat()
   wa.weapons.replace({
@@ -1237,7 +1495,7 @@ function M.bees_for_density(density, w, h)
 end
 
 function M.install_swarm(ctx)
-  wa.assets.load({ sprites = { M.SPRITE, M.HAT }, sounds = M.SOUNDS,
+  wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
                    gpu_prefix = "sprites/" })
   loadHealthLabel()
   installHat()

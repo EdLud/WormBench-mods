@@ -37,6 +37,8 @@ local wa = {
     end,
   },
 }
+local land_mock = dofile((arg[0]:match("^(.*[/\\])") or "") .. "land_mock.lua")
+land_mock.install(wa, land_mock.new()) -- open sky
 local env = setmetatable({ wa = wa }, { __index = _G })
 env.require = function(name) return assert(loadfile(PACK_ROOT .. name .. ".lua", "t", env))() end
 local bee = env.require("lib/bee")

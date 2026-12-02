@@ -27,9 +27,12 @@ end
 function weapon.setup()
   local shared = require("lib/shared")
 
-  local FORCE = 17 -- ForceInit: pixels/frame at full power
+  local FORCE = 25.5 -- pixels/frame at full power: PX's ForceInit (17), half again
+  local DAMAGE = 0.4 -- per pixel/frame it hits with: a full-power hit does about 10
+  local WEIGHT = 1.5 -- falls half again as fast as WA's gravity
   local BOUNCE = 0.3 -- DumpingA, DumpingB: speed kept off what it hits
   local SLIDE = 0.96 -- DumpingC: speed kept along it
+  local REST = 0.4 -- WA's cutoff: a slower bounce stops, so the stone can rest
   local PUSH_X, PUSH_Y = 1 / 2, 1 / 3
   local NAP = 3000 -- frames
   local PLANTER_GRACE = 13 -- frames
@@ -37,6 +40,10 @@ function weapon.setup()
   local SUNK = 200 -- pixels below the surface
   local SINK_TINT = 0x5A5AF0
   local SOUND_SPLASH = 57
+  -- The kind an actor's hit carries, so a bee knows it was a stone; WA gets
+  -- it as the Prod's. A private kind starts with the id of the component
+  -- that sends it (px.stone), not the bundle's.
+  local STONE_HIT = "px.stone.hit"
   local STONE = ART .. "stone.png"
 
   local stones = {} -- actor id -> state
@@ -49,11 +56,13 @@ function weapon.setup()
     end
   end
 
-  -- What it hits takes a hit of the Prod's kind: the speed it hit with as
-  -- damage, half its sideways and a third of its vertical speed as the push.
+  -- What it hits takes a hit of the Prod's kind: DAMAGE times the speed it
+  -- hit with as damage (the same from any angle, unlike PX's |vx| + |vy|),
+  -- half its sideways and a third of its vertical speed as the push.
   -- The worm whose turn it is never takes one, and no worm does between turns.
+  -- An actor (a bee) takes it as a stone's (STONE_HIT), so it knows what hit it.
   local function strike(other, vx, vy)
-    local damage = trunc(math.abs(vx) + math.abs(vy))
+    local damage = trunc(math.sqrt(vx * vx + vy * vy) * DAMAGE)
     local px, py = vx * PUSH_X, vy * PUSH_Y
     if damage == 0 and px == 0 and py == 0 then return end
     if other.kind == "worm" then
@@ -63,14 +72,18 @@ function weapon.setup()
       end
     elseif other.kind == "oil" or other.kind == "crate" or other.kind == "mine" then
       other:hit(damage, px, py)
+    elseif other.kind == "actor" then
+      other:hit(damage, px, py, STONE_HIT)
     end
   end
 
+  local function settle(v) return math.abs(v) < REST and 0 or v end
+
   local function contact(a, ev)
     if ev.nx ~= 0 then
-      a.vx, a.vy = -BOUNCE * ev.vx, SLIDE * ev.vy
+      a.vx, a.vy = settle(-BOUNCE * ev.vx), settle(SLIDE * ev.vy)
     elseif ev.ny ~= 0 then
-      a.vx, a.vy = SLIDE * ev.vx, -BOUNCE * ev.vy
+      a.vx, a.vy = settle(SLIDE * ev.vx), settle(-BOUNCE * ev.vy)
     end
     if ev.first and ev.other ~= "land" then strike(ev.other, ev.vx, ev.vy) end
   end
@@ -129,11 +142,12 @@ function weapon.setup()
     local a = wa.actors.spawn {
       sprite = STONE, owner = worm, x = worm.x, y = worm.y,
       vx = worm.vx + wa.math.cos(angle) * worm.facing * speed,
-      vy = worm.vy - wa.math.sin(angle) * speed,
+      vy = worm.vy - wa.math.sin(angle) * speed, gravity = WEIGHT,
       body = { physics = "mine", hits = { land = true, worms = true, mines = true, crates = true, objects = true } },
       on = { frame = frame, contact = contact },
     }
-    a:gfx { depth = wa.depth.OBJECTS }
+    -- In front of worms, whether WA or WormBench draws the worm's pose.
+    a:gfx { depth = wa.depth.WORMS - 1 }
     local s = { age = 0 }
     if a:collision_ignore(worm, true) then s.planter, s.planter_id = worm, worm.id end
     stones[a.id] = s
