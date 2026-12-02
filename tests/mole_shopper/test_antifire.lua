@@ -41,7 +41,7 @@ local function hit(w,kind,phase) return hurt{worm=w,kind=kind,phase=phase or "pr
 assert(hit(a,"fire")==nil)
 claim.on_fire{worm=a}
 assert(shown(a)==1 and shown(b)==0,"putting it on shows its tray icon")
-assert(#sounds==1 and #hints==1 and hints[1][2].to=="coalition")
+assert(#sounds==1 and #hints==0,"no message: the tray shows it")
 draw();assert(#quads==1 and quads[1].color>>24==38,"activation starts with a faint shield")
 message(a,2);quads={};draw()
 assert(quads[1].color>>24==38,"repelling fire alone does not brighten the shield")

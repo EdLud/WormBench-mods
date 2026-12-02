@@ -5493,9 +5493,9 @@ do
   w.weapon, w.state = "px.double_jump", "ready"
   M.hud_lines = {}
   check("using it switches it on, eating WA's fire", M.message(w, wa.msg.FIRE_WEAPON) == "eat" and spent == -1)
+  local banners = #(M.top_messages or {})
   M.hud()
-  check("the top banner says it is on", M.top_messages[#M.top_messages].text == "Double Jump: ON"
-    and M.top_messages[#M.top_messages].alliance == w.alliance)
+  check("no top banner: the tray shows it", #(M.top_messages or {}) == banners)
   -- Enter in a jump: WA's take-off at once, with the jump it last made.
   in_air()
   check("Enter in a jump: WA's take-off at once, the worm's own jump", M.message(w, wa.msg.JUMP) == "eat"
@@ -5536,8 +5536,7 @@ do
   M.hud()
   in_air()
   check("using it again switches it off, spending nothing", spent == -1 and #M.hud_lines == 0
-    and M.top_messages[#M.top_messages].text == "Double Jump: OFF"
-    and M.message(w, wa.msg.JUMP) == nil)
+    and #(M.top_messages or {}) == banners and M.message(w, wa.msg.JUMP) == nil)
   -- The turn's end switches it off.
   w.weapon, w.state = "px.double_jump", "ready"
   M.message(w, wa.msg.FIRE_WEAPON)

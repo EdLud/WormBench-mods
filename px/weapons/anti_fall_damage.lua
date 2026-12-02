@@ -53,9 +53,6 @@ function weapon.setup()
       on = {}
       icon.off_all(ID)
     end,
-    hint = function(worm)
-      return "Anti Fall Damage: " .. (on[worm.id] and "ON" or "OFF") .. "\nSpace: on/off"
-    end,
   })
   wa.on.worm_message(function(worm)
     if not worm.turn or not on[worm.id] or not GUARDED[worm.state] then return end

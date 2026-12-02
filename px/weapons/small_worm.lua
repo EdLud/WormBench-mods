@@ -26,7 +26,6 @@ function weapon.setup()
     worm.mass = worm.mass * MASS
     worm.body_scale = BODY
     require("lib/utility_icon").on(ID, worm)
-    require("lib/weapon_hint").notice(worm, "Small worm mode: ON")
   end
 
   local function deactivate(worm)
@@ -44,7 +43,6 @@ function weapon.setup()
     worm.mass = worm.mass / MASS
     worm.body_scale = nil
     require("lib/utility_icon").off(ID, worm)
-    require("lib/weapon_hint").notice(worm, "Small worm mode: OFF")
   end
 
   require("lib/turn_controls").register(ID, {

@@ -47,7 +47,7 @@ function weapon.setup()
       icon.off_all("px.parkour")
     end,
     hint = function(worm)
-      return "Parkour: " .. (enabled[worm.id] and "ON" or "OFF") .. "\nSpace: on/off\nEnter: wall-jump\nBackspace: hop"
+      return "Space: on/off\nEnter: wall-jump\nBackspace: hop"
     end,
   })
   wa.on.worm_message(function(worm, msg)

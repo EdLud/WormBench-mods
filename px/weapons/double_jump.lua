@@ -33,14 +33,12 @@ local function install(ctx)
     on, armed = true, true
     -- On for the turn, whichever worm has it: the team's.
     icon.on(id, worm.team)
-    require("lib/weapon_hint").notice(worm, "Double Jump: ON")
   end
   controls.register(id, {
     fire = function(worm)
       if on then
         on, armed, from_water = false, false, false
         icon.off_all(id)
-        require("lib/weapon_hint").notice(worm, "Double Jump: OFF")
       else
         switch_on(worm)
         worm:ammo(id, -1)

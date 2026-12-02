@@ -47,7 +47,6 @@ function M.install(ctx)
       local tray = wa.hud and wa.hud.utilities
       if tray then suits[w.id].icon = tray.add{ weapon = ID, worm = w } end
       wa.sound.play(w, SOUND)
-      require("wf-lib/tooltip").notice(w, "Antifire Suit ON")
     end,
   }
   wa.on.hurt(function(hit)
