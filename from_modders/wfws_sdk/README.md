@@ -24,8 +24,8 @@ replaces the copy Check Online installed.
 
 ## Why it exists
 
-PX's `px_sprite_builder` draws one sheet for the primary missile. This fork adds
-two more layers:
+PyroMan's original PX Sprite Builder (`px_sprite_builder`) draws one sheet for
+the primary missile. This fork builds on it and adds two more layers:
 
 - **Identity** (once, on a missile's first sight): primary, cluster bit, or a
   named extra role.
@@ -668,3 +668,42 @@ These are engine behaviours, not static checks:
   first contact and that no mole or `wsv*` frame appears under the sheet.
 - A state swap despawns and respawns the follower; watch for a one-frame flicker.
 - Roaming: check the `pre` phase still runs while the animal is on the ground.
+
+## `wf-lib/wfws_airstrike` (0.18.0)
+
+Lockstep Lua airstrike takeover (`on_click = function(ev) air.strike(ev) end`) for cursor weapons (`fireType = "cursor"`, non-teleport).
+
+- **Entry modes**: `"offmap"` (fly in from the left/right map edge), `"above"` (spawn above the drop window), and `"payload"` (instant cursor/sky drop with no plane actor).
+- **Direction rules**: `"arrows"` keeps directional strike arrow input via `copy_from = "stock.air_strike"` without `on_select = { cursor = true }` (emitting `on_select = { cursor = true }` forces `apply_drop_fire` and zeroes arrow selection); `"cursor_side"` picks the flyover side from the clicked half of the map. Non-directional direct clicks (`direction = "none"`) emit `on_select = { cursor = true }`.
+- **Missile takeover & hooks**: Declare a separate `projectile = { copy_from = "stock.<missile>", ... }` table on `wa.weapons.replace{...}` so `wa.weapons.launch{ weapon = ctx.id }` assigns `m.weapon == ctx.id` to bombs and cluster bits (`air.is_main(m.id)`, `air.is_bit(m)`), enabling `sb.flight`, `on_explode`, ribbon trails, explosion bursts, round emitters, and terrain stamps.
+- **Release & speed**: Supports `"drop"` and `"strafe"` modes (plus mixed `release.phases`), 7 release patterns (`sequential`, `burst`, `ripple`, `pairs`, `carpet`, `random_window`, `offsets`), 5-phase speed ramps (`approach -> slow -> release -> recover -> exit`), additive/multiplicative speed control, `crash_dive` terrain/water crash (`wa.land.trace`/`solid` + `wa.world.blast` / `hull:explode`), and `pcall` retries on `"object pool is full"`. Notice `boom_hit_kind == "blast"` is normalized to `nil` when calling `wa.world.blast` (0.9.9 treats `nil` as plain blast).
+
+## `wf-lib/wfws_firing` (0.19.0)
+
+Unified lockstep firing engine (API 5) replacing `px.fire_seq`, adding a native WA gun-timed path, and providing hitscan/progressive beams:
+
+- **Native gun mode (`firing.launch`, `firing.actor`)**: Pairs an outer `"stock.minigun"` / gun claim (`gun.bullets`, `gun.shot_interval_ms`, `gun.burst_size`, integer `gun.spread_deg`, zeroed `gun.damage = 0` and `gun.explosion = { push_pct = 0 }`) with a separate `projectile = { copy_from = "stock.<missile>" }` record. WA handles firing cadence and interruption while `on_fire` launches real missiles or actors along WA's prepared `ev.vx`/`ev.vy`.
+- **Timed sequencer (`firing.sequence`)**: Deterministic 50 Hz ticker holding `worm.shots_fired`/`shots_to_fire` across `first_delay_ms`, uniform `interval_ms` or per-shot `intervals_ms`, optional `live_aim`, `aim_clamp`, `cancel_weapon` / `NOT_FIRING` interruption, `firing.cancel`, `fire_fn(shot_ev, i)` (composable with `firing.beam`), and `max_ticks` timeout protection.
+- **Fuses, homing & power**: `firing.install_fuse(default_ms)` + `firing.fuse(record_ms, worm)` samples synchronised `wa.world.keys().digit` (`1..5` -> `1000..5000` ms) whenever `record_ms == 0`. `scale_by_power = true` multiplies speed directly by `ev.power` (`0.0 .. 1.0`, matching WA `WORM_FIRE_POWER`). `firing.homing.lock` provides PX-compatible `pre` near-snap (`< 50 px`) and `post` every-other-frame steering, and `firing.chain` / `anim*` tracks `buffer -> fire -> after` hold windows.
+- **Beam discharge (`firing.beam(ev, spec)`)**: Lockstep hitscan and progressive beam engine built purely on API 5 primitives (`wa.land.trace`, `wa.world.trace`, `wa.world.electrical_nearby`, `wa.land.cut`, `wa.draw.ribbon`, `wa.draw.trail`) with zero `wf.sdk` effects or `px.electric` dependency inside the library (`1.2.1` updated the orb fallback glow path to `wf-lib/px/sprites/px_effects/glow.png`):
+  - **Phases**: Optional pre-fire charge `buffer` frames (tracks live aim and plays optional `charge_sound`), `reach = "instant" | "progressive"` (`grow` + `grow_ease`), `hold`, and `fade` (`dissipate = "fade" | "retract" | "dissolve" | "none"`).
+  - **Hurt shapes & throttling**: `hits = "corridor"` (parallel band of half-width `width`), `"cone"` (expanding cone starting at `width0` opening at `cone_deg`), `"first"` (swept circle stopping at nearest wall or body), or `"none"` (visual only). Progressive beams gate damage strictly to the advancing `head`. `hit_cooldown = 0` latches once per beam per body; `hit_cooldown > 0` throttles repeated ticks to every N frames during `grow`/`hold`.
+  - **Damage & burn split**: `interact = "hit"` calls API 5 `worm:hit{ amount, vx, vy, kind }`, `mine:arm(400)`, and `obj:hit(amount, vx, vy, kind)`. `interact = "burn"` calls `worm:hit{ amount, react = false }` on worms only (refuses `kind` and nonzero `push`). Optional `on_hit(body, amount, dx, dy, beam)` lets weapon files attach `px.electric` taze holds or `wf.sdk` effects (`wf-lib/effects/px_effects`) sparks without adding library dependencies.
+  - **Rendering**: one painter, the additive ribbon (core + glow passes scaling RGB for fades, forks, the softened ends, the tip flare, the eight impact rays, `straight`/`arc`/`jagged`, flicker). `look = "trail"` is accepted and drawn as a ribbon as well: `wa.draw.trail` is a *projectile* trail whose width ramps with a point's age and whose tail sheds points, so a ray fed into it looks like a round dragging a smear and can't grow or retract, which isn't the look the card previews. The painter is the editor's `BeamPreview` maths, so the two agree frame for frame: the glow pass runs at 0.55 alpha under the full-strength core, there is no third white filament pass, the tip flare is `max(8, tipW * 0.9)` of the radial orb, and the tip throws the same eight back-scattered ticks the preview draws. The ribbon is drawn at **3x `points`** (`points` is the bolt's kink count) and the end taper never goes below **45% of the band's width**, because WormBench samples point-wise: a quad under one pixel wide is a dotted line of bright pixels at the muzzle and the tip, which reads in game as a lumpy start on a straight beam.
+  - **Softened ends**: `end_sprite` (the editor ships `beam_end.png`, the glow sheet with one faded side) is the band's *own* first and last piece: the glow body is shifted inward by `cap_len` at each end and the two pieces read the sheet with the fade outward and the bright side facing the body, so nothing is drawn outside the beam. Appending the sheet outside the band hung over the worm at the muzzle and smeared past the impact. The core fades and narrows into the same span, and the ribbon is drawn at three times its `points` so an end fade has geometry to resolve (16 points on a long beam are ~29 px apart, which left a one-quad notch at the muzzle).
+  - **Jagged is a shape with corners, not noise and not a wave**: `path = "jagged"` bends along one table of kinks (`JAG_N` entries, seeded once at spawn through `beam_hash01`, one smoothing pass, ends pinned to 0) read by linear interpolation at the point's place on the whole bolt, so the corners stay put for the beam's life and a growing bolt reveals more of the same shape. Two seeded sines were smooth by construction (a sine has no corner), which is why a bolt bent that way stops reading as an electric arc. Forks carry their own seven-point table seeded from their phase and reach `(1 - t) * head * 0.3`, so a close-range shot has short side bolts. Re-rolling per point per frame turns a bolt into a sawtooth that shimmers. A cap drawn *over* the band can't work: additive blending can't subtract, so it steps up at both of its own edges. The core converges into the ends over the same span the endpoint sheet covers, since the pieces hide the band's edge but not a bright filament ending square. `hit_branches = true` adds a branch to each struck body, which the preview doesn't show and which therefore defaults off. Strict spec validation rejects unknown keys and unsupported combinations.
+
+
+## `wf-lib/wfws_trail` (1.2.0)
+
+Deterministic 50 Hz `wa.draw.brush` particle runtime for projectile trails and barrel muzzle bursts:
+
+- **Projectile trails**: `trail.create(spec)`, `trail.emit(pool, id, x, y, vx, vy, drawn_deg, facing, now)`, `trail.forget(pool, id)`, `trail.forget_all(id)`, `trail.step(now)`, `trail.reset()`.
+- **Muzzle geometry**: `trail.muzzle(worm, forward, side, lift, aim_clamp)` (or table `opts`) returns `(mx, my, deg, facing)` matching `emitter_muzzle` and `worm_hold.rs` on both facings.
+- **One-shot bursts**: `trail.burst(pool, count, x, y, dir_deg, facing, spread_deg?, speed_override?)` spawns `count` particles immediately along `dir_deg`.
+- **Direct trigger**: `trail.trigger(target, worm, opts)` calls `M.burst` for a pool or `target(mx, my, deg, worm, facing)` for a callback function (for example `fx.burst` from `wf.sdk` `wf-lib/effects/px_effects`).
+- **Passive shot listeners**: `trail.on_fire(target, { weapon, msg = "fire" | "release" | "space", count, forward, side, lift, spread, speed, angle_offset, aim_clamp })` observes `FIRE_WEAPON`, `WEAPON_RELEASED`, or rising-edge `keys().space` without claiming `on_fire`. `trail.off_fire(handle)` detaches a listener.
+
+## 1.2.1 Notes
+
+- `wfws_airstrike`, `wfws_firing` (charging orbs, orbiting motes, and tip flares), and `wfws_sprite_builder` (held art and batched swing echoes) now draw through `wa.draw.brush` (`:box` / `:boxes`) when available, falling back automatically to `wa.draw.quad` on older engine DLLs.

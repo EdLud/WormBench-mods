@@ -1,6 +1,6 @@
 id = "wf.sdk"
 name = "WormBench shared helpers"
-version = "0.4.0"
+version = "0.4.1"
 author = "WormBench / Project X authors"
 api_version = 5
 format_version = 2

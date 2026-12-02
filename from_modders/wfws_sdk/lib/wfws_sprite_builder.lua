@@ -1261,7 +1261,7 @@ local function hold_weapon_pose(entry, w, ws, pose, firing_hold, alpha_mul, aim_
   local scale = pose and pose.scale or 1
   local size = base * entry.weap_scale * scale
   local frames = math.max(1, entry.frames)
-  local phase = firing_hold and (ws.fire_hold_phase or 0.0) or ws.phase
+  local phase = ws.phase or 0.0
   local frame = math.floor(phase * frames)
   if pose and pose.frame then frame = math.floor(pose.frame) end
   if frame >= frames then frame = frames - 1 end
@@ -1398,6 +1398,7 @@ local function hold_fire_step(entry, w, ws, now)
   local fire = entry.fire
   local keep = entry.keep_firing
   local firing = w.state ~= nil and HOLD_FIRE_STATES[w.state] or false
+  local driven = entry.manual_fire or ws.driven == true
   local sf = w.shots_fired or 0
   local stf = w.shots_to_fire or 0
   if ws.last_shots_fired == nil or sf < ws.last_shots_fired then
@@ -1405,25 +1406,23 @@ local function hold_fire_step(entry, w, ws, now)
   end
   local repeat_shot = stf > 1 and sf > ws.last_shots_fired
   ws.last_shots_fired = sf
-  if repeat_shot and not ws.fire_override_ticks then
+  if not driven and repeat_shot and not ws.fire_override_ticks then
     ws.fire_passive_locked = nil
     ws.fire_start = now
     ws.fire_phase = 0.0
-    ws.fire_hold_phase = 0.0
     ws.fire_frame = now
     ws.fire_last = now
   end
-  if not firing and not repeat_shot then
+  if not driven and not firing and not repeat_shot then
     ws.fire_passive_locked = nil
   end
   if not fire and not keep then return false end
   local ticks = ws.fire_override_ticks or (fire and (fire.ticks or 0) or 0)
   if keep and not fire and not ws.fire_override_ticks then ticks = 0 end
-  if firing and not ws.fire_override_ticks and not ws.fire_passive_locked then
+  if not driven and firing and not ws.fire_override_ticks and not ws.fire_passive_locked then
     if ws.fire_start == nil or not ws.fire_last or now - ws.fire_last > 1 then
       ws.fire_start = now
       ws.fire_phase = 0.0
-      ws.fire_hold_phase = 0.0
       ws.fire_frame = now
     end
     ws.fire_last = now
@@ -1435,8 +1434,9 @@ local function hold_fire_step(entry, w, ws, now)
     return false
   end
   if ticks <= 0 then
-    if not firing and not repeat_shot then
+    if driven or (not firing and not repeat_shot) then
       ws.fire_start = nil
+      ws.fire_override_ticks = nil
       return false
     end
   elseif now - ws.fire_start >= ticks then
@@ -1450,17 +1450,13 @@ local function hold_fire_step(entry, w, ws, now)
     if fire and (fire.frames or 1) > 1 then
       ws.fire_phase = hold_next_phase(ws.fire_phase or 0.0, fire.anim_speed or 1.0)
     end
-    if keep and (entry.frames or 1) > 1 then
-      ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
-    end
   end
   return true
 end
 
 -- The buffering / wind-up window, driven deterministically by `sb.hold_trigger(w, "buffer", ticks)`.
 local function hold_buffer_step(entry, ws, now)
-  local buf = entry.buffer
-  if not buf or ws.buf_start == nil or not ws.buf_ticks or ws.buf_ticks <= 0 then
+  if ws.buf_start == nil or not ws.buf_ticks or ws.buf_ticks <= 0 then
     return false
   end
   if ws.buf_start > now or now - ws.buf_start >= ws.buf_ticks then
@@ -1468,7 +1464,8 @@ local function hold_buffer_step(entry, ws, now)
     ws.buf_ticks = nil
     return false
   end
-  if ws.buf_frame ~= now then
+  local buf = entry.buffer
+  if buf and ws.buf_frame ~= now then
     ws.buf_frame = now
     if (buf.frames or 1) > 1 then
       ws.buf_phase = hold_next_phase(ws.buf_phase or 0.0, buf.anim_speed or 1.0)
@@ -1504,30 +1501,33 @@ function M.hold_trigger(w, role, ticks)
     if entry.weapon == w.weapon then
       local _, ws = hold_worm_state(entry, w)
       if role == "stop" then
+        ws.driven = true
         ws.buf_start = nil
         ws.buf_ticks = nil
         ws.fire_start = nil
         ws.fire_override_ticks = nil
         ws.fire_passive_locked = true
       elseif role == "buffer" then
+        ws.driven = true
         if dur > 0 then
           ws.fire_start = nil
           ws.fire_override_ticks = nil
           ws.fire_passive_locked = true
+          ws.buf_start = now
+          ws.buf_ticks = dur
           if entry.buffer then
-            ws.buf_start = now
-            ws.buf_ticks = dur
             ws.buf_phase = 0.0
             ws.buf_frame = now
           else
-            ws.buf_start = nil
-            ws.buf_ticks = nil
+            ws.buf_phase = nil
+            ws.buf_frame = nil
           end
         else
           ws.buf_start = nil
           ws.buf_ticks = nil
         end
       elseif role == "fire" then
+        ws.driven = true
         ws.buf_start = nil
         ws.buf_ticks = nil
         ws.fire_passive_locked = true
@@ -1540,7 +1540,6 @@ function M.hold_trigger(w, role, ticks)
             ws.fire_start = now
             ws.fire_override_ticks = use_ticks
             ws.fire_phase = 0.0
-            ws.fire_hold_phase = 0.0
             ws.fire_frame = now
             ws.fire_last = now
           end
@@ -1668,6 +1667,8 @@ local function hold_ensure_hook()
           -- aim -> buffer never flashes the fire pose for a frame before switching to buffer.
           local buffering = hold_buffer_step(entry, ws, now)
           local firing = (not buffering) and hold_fire_step(entry, w, ws, now) or false
+          local holding_fire = not aiming and not swinging and entry.keep_firing and owns
+            and w.state ~= nil and HOLD_FIRE_STATES[w.state] or false
           if aiming or swinging then
             -- Advance once per 50 Hz frame, never once per rendered frame: the
             -- render rate isn't the game's and differs between machines.
@@ -1740,27 +1741,49 @@ local function hold_ensure_hook()
               mute = true
             end
           else
-            -- The engine's draw-out replays from the start on the next aim.
-            ws.counter = 0
+            -- Keep full grow-out counter across buffer/fire/stalled firing states
+            -- so WA cycling prefiring <-> firing never drops back to counter 0.
+            if buffering or firing or holding_fire then
+              ws.counter = math.max(ws.counter, 21)
+            else
+              ws.counter = 0
+            end
           end
-          if buffering and entry.buffer then
-            if not aiming and not swinging and entry.keep_firing and not entry.buffer.hide_main then
-              if ws.fire_frame ~= now then
-                ws.fire_frame = now
+          if buffering then
+            if entry.buffer then
+              if not aiming and not swinging and entry.keep_firing and not entry.buffer.hide_main then
+                if ws.frame ~= now then
+                  ws.frame = now
+                  if (entry.frames or 1) > 1 then
+                    ws.phase = hold_next_phase(ws.phase or 0.0, entry.anim_speed or 1.0)
+                  end
+                end
+                hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
+                mute = true
+              end
+              hold_draw_role(entry, entry.buffer, ws.buf_phase, w)
+              if entry.buffer.hide_main then mute = true end
+            elseif not aiming and not swinging and entry.keep_firing then
+              if ws.frame ~= now then
+                ws.frame = now
                 if (entry.frames or 1) > 1 then
-                  ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
+                  ws.phase = hold_next_phase(ws.phase or 0.0, entry.anim_speed or 1.0)
                 end
               end
               hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
               mute = true
             end
-            hold_draw_role(entry, entry.buffer, ws.buf_phase, w)
-            if entry.buffer.hide_main then mute = true end
           elseif firing then
             -- `keep_firing`: the held art stays on WA's firing frames, under
             -- the firing sheet if there is one. This is what px_hold_art used to
             -- fill, and it is the same aim geometry at full size.
             if not aiming and not swinging and entry.keep_firing and not (entry.fire and entry.fire.hide_main) then
+              if ws.frame ~= now then
+                ws.frame = now
+                if (entry.frames or 1) > 1 then
+                  ws.phase = hold_next_phase(ws.phase or 0.0, entry.anim_speed or 1.0)
+                end
+              end
               hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
               mute = true
             end
@@ -1768,15 +1791,15 @@ local function hold_ensure_hook()
               hold_draw_role(entry, entry.fire, ws.fire_phase, w)
               if entry.fire.hide_main then mute = true end
             end
-          elseif not aiming and not swinging and entry.keep_firing and owns and w.state ~= nil and HOLD_FIRE_STATES[w.state] then
+          elseif holding_fire then
             -- Between explicit flash windows while WA stays in a firing state
             -- (gaps in a multi-shot sequence or buffer without buffer sheet),
             -- keep drawing full-scale held art so WA never unmutes to a
             -- tiny/put-away frame mid-burst.
-            if ws.fire_frame ~= now then
-              ws.fire_frame = now
+            if ws.frame ~= now then
+              ws.frame = now
               if (entry.frames or 1) > 1 then
-                ws.fire_hold_phase = hold_next_phase(ws.fire_hold_phase or 0.0, entry.anim_speed or 1.0)
+                ws.phase = hold_next_phase(ws.phase or 0.0, entry.anim_speed or 1.0)
               end
             end
             hold_draw_aim(entry, w, ws, nil, true, nil, nil, nil, hold_clamp_aim(entry, w.aim))
@@ -1932,6 +1955,7 @@ function M.hold(ctx, spec)
     -- `keep_while_firing` is the engine's key for the same idea; once the layer
     -- draws, honouring it here is what makes the two agree.
     keep_firing = keep_firing or nil,
+    manual_fire = spec.manual_fire == true,
     -- A second hand on the weapon (a support hand on a rifle's foregrip, a
     -- second grip on a two-handed blade). The engine has one hand slot, so the
     -- layer draws it: same rules as the first hand, its own numbers, and its
