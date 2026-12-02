@@ -1,4 +1,6 @@
 -- Buffalo of Lies: a charging buffalo that explodes on impact, three per shot.
+-- Keys 1-3 choose where the next buffalo goes after a collision: straight on,
+-- the opposite way or a random way. Each worm keeps its own choice.
 
 local sb = require("lib/px_sprite_builder")
 
@@ -30,13 +32,20 @@ local UNSTICK_TRIES = 3 -- nudges before it explodes anyway
 local FACE_LOCK = 100 -- frames (2 s) a new buffalo keeps its sprite side
 local FACE_FRAMES = 6 -- frames a new walking direction must hold
 local HALF_PI = math.pi / 2
+local SELECT_SOUND = 92
+local MODES = {
+  { key = "straight", name = "Straight direction" },
+  { key = "opposite", name = "Opposite direction" },
+  { key = "random", name = "Random direction" },
+}
 
 local info = {}
 local shots = {}
 local shot_seq = 0
 local launching
 local installed = false
-local mode = "straight"
+local first_mode = 1
+local modes = {} -- worm id -> index in MODES, as PX keeps it on the worm
 
 local function placed(ctx)
   local informed = false
@@ -62,6 +71,10 @@ local function current_worm()
 end
 
 local function sign(n) return n > 0 and 1 or -1 end
+
+local function mode_of(worm)
+  return worm and modes[worm.id] or first_mode
+end
 
 local function isGrounded(m)
   if math.abs(m.vy) < GROUND_VY then return true end
@@ -108,7 +121,10 @@ end
 function M.install(ctx)
   if installed or not placed(ctx) then return end
   installed = true
-  mode = ctx.option("direction") or "straight"
+  local start = ctx.option("direction") or "straight"
+  for i, m in ipairs(MODES) do
+    if m.key == start then first_mode = i end
+  end
 
   local function chain(t, x, y)
     local shot = shots[t.shot_id]
@@ -123,6 +139,7 @@ function M.install(ctx)
       return
     end
     local recoil_side = -t.side
+    local mode = MODES[shot.mode].key
     if mode == "opposite" then
       shot.side = -shot.side
     elseif mode == "random" then
@@ -148,7 +165,7 @@ function M.install(ctx)
     or (owner and owner.facing) or 1
     shot_seq = shot_seq + 1
     local shot = { id = shot_seq, owner = owner, side = side, spawned = 1,
-      age = 0, roar = wa.random(60, 80) }
+      age = 0, roar = wa.random(60, 80), mode = mode_of(owner) }
     shots[shot.id] = shot
     wa.sound.play(owner, SND .. "start.wav")
     local id, exploded = spawn({ weapon = ctx.id, owner = owner,
@@ -299,9 +316,23 @@ function M.install(ctx)
       on_explode = on_explode,
     })
 
+  local held = {}
   wa.on.worm_message(function(w)
-    if w.turn then w.facing = w.facing end
+    if not w.turn then return end
+    w.facing = w.facing
+    local digit
+    if w.weapon == ctx.id then digit = wa.world.keys().digit end
+    local pressed = digit and digit >= 1 and digit <= #MODES and digit or nil
+    if pressed and held[w.id] ~= pressed then
+      modes[w.id] = pressed
+      wa.sound.play(w, SELECT_SOUND)
+    end
+    held[w.id] = pressed
   end, { msgs = { wa.msg.FRAME_FINISH } })
+  require("lib/weapon_hint").hint(ctx.id, function(w)
+    return "Buffalo of Lies: " .. MODES[mode_of(w)].name
+      .. "\n1-" .. #MODES .. ": choose a direction"
+  end)
 end
 
 return M

@@ -2826,7 +2826,7 @@ type = "choice"
 choices = ["straight", "opposite", "random"]
 default = "straight"
 label = "After a collision"
-description = "After a collision the next buffalo keeps charging, turns around, or rolls a direction."
+description = "After a collision the next buffalo keeps charging, turns around, or rolls a direction. This is where each worm starts; keys 1 to 3 change it in the match."
 
 [sprites."sprites/thrown_dynamite/tdynamite.png"]
 frames = 4

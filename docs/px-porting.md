@@ -99,8 +99,10 @@ they take no part in Highlander's pools.
 - **Buffalo of Lies** (`px.buffalo_of_lies`, `weapons/buffalo_of_lies.lua`),
   by rafa``2: on the PX record (`weps/buffalo_w.wep`), whose roam moves it.
   A buffalo charges along the land and explodes on what it hits; the next of
-  three pops back up and charges again. **After a collision** sets which way
-  it goes, for the whole match, where PX picks it with keys 1 to 3 each shot.
+  three pops back up and charges again. Keys 1 to 3 pick which way it goes
+  after a collision (straight on, the opposite way, a random way), as in PX;
+  each worm keeps its own pick. **After a collision** sets where every worm
+  starts (PX: straight on).
   One that stands still for 10 frames hops forward up to three times, then
   explodes. Its own pack (`px.buffalo`) until 0.20.75.
 
