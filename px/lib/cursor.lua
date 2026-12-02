@@ -1,11 +1,16 @@
--- Shared land-cursor lifetime.
+-- Land cursor: its actor while the weapon is selected, the pointer's presses and the clicks.
 
 local M = {}
 
 function M.install(ctx, spec)
   local cursor, owner
+  -- A press held over from selecting the weapon, or from a mode switch, is no press.
+  local held, blocked, ready_at = false, true, 0
   local function selected(worm)
     return worm and worm.turn and worm.hp > 0 and worm.weapon == ctx.id
+  end
+  local function rearm()
+    held, blocked, ready_at = false, true, wa.world.frame() + 3
   end
   local function stop()
     if spec.stop then spec.stop(cursor) end
@@ -16,11 +21,21 @@ function M.install(ctx, spec)
     stop()
     if not worm or not worm.turn or worm.hp <= 0 then return end
     owner = worm
+    rearm()
     cursor = wa.cursor.spawn{
       owner = worm, x = x, y = y,
       on = function(a)
         if not selected(worm) then stop(); return end
-        if spec.frame then spec.frame(a, worm) end
+        local down = wa.world.pointer().down
+        if not down then blocked = false end
+        if down and not held and not blocked and wa.world.frame() >= ready_at then
+          held = true
+          if spec.press then spec.press(a, worm) end
+        elseif held and not down then
+          held = false
+          if spec.release then spec.release(a, worm) end
+        end
+        if spec.frame then spec.frame(a, worm, held) end
       end,
     }
     if spec.start then spec.start(cursor, worm) end
@@ -52,8 +67,10 @@ function M.install(ctx, spec)
     end
   end)
   wa.on.turn_end(stop)
+  return { rearm = rearm }
 end
 
+-- The nearest of `objects` within 24 pixels of x, y that `eligible` accepts.
 function M.nearest(objects, x, y, eligible)
   local best, best_d
   for _, obj in ipairs(objects) do

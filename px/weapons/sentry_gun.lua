@@ -127,7 +127,7 @@ function weapon.setup()
   local gun = build("sentry", "px.sentry_gun")
   shared.fires.sentry_gun = function(fire_ev) gun.place(fire_ev) end
   shared.sentry_gun = gun -- for the Highlander mock
-  shared.hazard_turrets["px.sentry_gun"] = function() return build("hazard_sentry") end
+  shared.hazard_turrets["px.sentry_gun"] = function(name) return build(name or "hazard_sentry") end
 end
 
 function weapon.set_options(gun, option)

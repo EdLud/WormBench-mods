@@ -48,7 +48,7 @@ function weapon.setup()
   local t = build("flame_turret", "px.flame_turret")
   shared.fires.flame_turret = function(fire_ev) t.place(fire_ev) end
   shared.flame_turret = t
-  shared.hazard_turrets["px.flame_turret"] = function() return build("hazard_flame_turret") end
+  shared.hazard_turrets["px.flame_turret"] = function(name) return build(name or "hazard_flame_turret") end
 end
 
 function weapon.set_options(t, option)

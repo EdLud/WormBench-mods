@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.22.1"
+version = "0.23.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -533,13 +533,3 @@ type = "bool"
 default = true
 label = "Skim voices"
 description = "The team whose turn it is cheers each skim off the water: Amazing, Brilliant, Excellent, then Perfect."
-
-# The Cursor: one weapon with seven modes.
-[[components]]
-id = "cursors.cursor"
-type = "weapon"
-name = "Cursor"
-description = "A cursor that carries a light, a magnet or fire, or revives, freezes or hurts what you click; + switches the mode."
-entry = "weapons/cursor.lua"
-icon = "sprites/cursor.png"
-default_position = { row = "F8", column = 1 }

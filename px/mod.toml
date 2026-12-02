@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.120"
+version = "0.20.121"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -3461,3 +3461,13 @@ description = "Click a mine to give it a fuse of up to three seconds, shown over
 entry = "components/weapon.lua"
 icon = "sprites/mine_reveal/mine_reveal_ico.png"
 default_position = { row = "utility", column = 5 }
+
+[[components]]
+id = "cursors.cursor"
+type = "weapon"
+name = "Cursor"
+description = "A sandbox cursor that spawns mines, drums, sentries and more, carries a light or magnet, and drags worms."
+entry = "components/cursor.lua"
+icon = "sprites/cursor/cursor.png"
+default_position = { row = "F8", column = 1 }
+launches = ["px.nuke_rocket"]

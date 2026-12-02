@@ -248,7 +248,7 @@ function weapon.setup()
 
   shared.fires.sentry_laser = function(fire_ev) sentry.place(fire_ev) end
   shared.sentry_laser = sentry -- for the Highlander mock
-  shared.hazard_turrets["px.sentry_laser"] = function() return build("hazard_sentry_laser") end
+  shared.hazard_turrets["px.sentry_laser"] = function(name) return build(name or "hazard_sentry_laser") end
 
   if wa.on.draw and wa.draw.ribbon then
     wa.on.draw(function()

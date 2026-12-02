@@ -2,8 +2,8 @@
 
 WormBench's add-ons and tools, the mod **Core utilities** (`core.utilities`):
 **Utilities**, with match settings the lobby scheme doesn't have and some
-favourite mods as switches; **Fog of war**; **Worm glow**; **Crate pop**; **Voice effects**; the **+N Seconds**
-and **Bullet Time** utilities; and the **Cursor** weapon.
+favourite mods as switches; **Fog of war**; **Worm glow**; **Crate pop**; **Voice effects**; and the **+N Seconds**
+and **Bullet Time** utilities.
 
 ```toml
 features = ["core.utilities"]
@@ -53,22 +53,9 @@ the match. A team whose bank has no file for a line stays silent for it.
 |---|---|---|
 | Skim voices | switch | The team whose turn it is cheers each skim off the water: **Amazing** for the first, then **Brilliant**, **Excellent**, and **Perfect** for the fourth and every skim after it. Each worm counts its own skims, and every count starts again at the next turn. On by default. |
 
-## Cursor
-
-\+ switches the mode, and each worm keeps its own.
-
-| Mode | What it does |
-|---|---|
-| Light | A light round the cursor, 300 pixels, blocked by terrain. |
-| Magnet attract, Magnet repel | Pulls or pushes what is within 300 pixels. |
-| Revive | Click a gravestone to revive its worm. |
-| Freeze | Click a worm to freeze it. |
-| Fire | Hold the left mouse button for rainbow fire. |
-| Hurt | Click a worm to deal 10 HP damage. |
-
 ## Tests
 
 From the repository root: `lua mods/utilities/test_live_hp.lua`,
 `test_instant_death.lua`, `test_auto_use.lua`, `test_fast_aim.lua`, `test_ex_turn_side.lua`,
 `test_panel_highlight.lua` and
-`lua mods/tests/utilities/test_bullet_time.lua`, `test_cursor.lua`.
+`lua mods/tests/utilities/test_bullet_time.lua`.

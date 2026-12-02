@@ -46,7 +46,7 @@ function weapon.setup()
   local t = build("auto_ballista", "px.auto_ballista")
   shared.fires.auto_ballista = function(fire_ev) t.place(fire_ev) end
   shared.auto_ballista = t
-  shared.hazard_turrets["px.auto_ballista"] = function() return build("hazard_auto_ballista") end
+  shared.hazard_turrets["px.auto_ballista"] = function(name) return build(name or "hazard_auto_ballista") end
 end
 
 function weapon.set_options(t, option)

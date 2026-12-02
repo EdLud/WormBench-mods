@@ -202,41 +202,47 @@ function magnet.setup()
   if wa.on.draw and wa.draw.quad then
     local health_label = require("lib/sentry_health")
     health_label.install()
-    local QUAD = { blend = "add", points = { {0, 0}, {0, 0}, {0, 0}, {0, 0} } }
-    local function square(sprite, frame, color, depth, x, y, h, angle)
-      QUAD.sprite, QUAD.frame, QUAD.color, QUAD.depth = sprite, frame, color, depth
-      local c, s = wa.math.cos(angle) * h, wa.math.sin(angle) * h
-      local p = QUAD.points
-      p[1][1], p[1][2] = x - c + s, y - s - c
-      p[2][1], p[2][2] = x + c + s, y + s - c
-      p[3][1], p[3][2] = x + c - s, y + s + c
-      p[4][1], p[4][2] = x - c - s, y - s + c
-      wa.draw.quad(QUAD)
-    end
     wa.on.draw(function()
       for _, m in ipairs(magnets) do
         if m.alive and not m.sinking and m.show_health ~= false then
           health_label.draw(m.health, m.max_health, m.x, m.y - 15, wa.depth.OBJECTS - 2)
         end
         if m.alive and m.turns > 0 then
-          local x, y = m.field_x or m.x, m.field_y or m.y
-          local ring = m.pol < 0 and RING_IN or RING_OUT
-          local r = m.ring
-          local top = r.max
-          for phase = 0, 2 do
-            local t = (m.age - phase * r.gap) % r.cycle
-            local radius = m.pol < 0 and top - r.speed * t or 5 + r.speed * t
-            if radius >= 5 and radius <= top then
-              local alpha = math.max(0, math.min(255, math.floor((top - radius) * 255 / top)))
-              square(ring, nil, (alpha << 24) | 0xFFFFFF, wa.depth.OBJECTS + 1, x, y, radius, 0)
-            end
-          end
-          if m.spark <= 1 then
-            square(SPARKS, math.min(9, math.floor(m.spark * 10)), nil, wa.depth.OBJECTS - 1, x, y, 13, m.angle)
-          end
+          magnet.draw_rings(m.field_x or m.x, m.field_y or m.y, m.pol, m.age, m.ring, m.spark, m.angle)
         end
       end
     end)
+  end
+end
+
+local QUAD = { blend = "add", points = { {0, 0}, {0, 0}, {0, 0}, {0, 0} } }
+local function square(sprite, frame, color, depth, x, y, h, angle)
+  QUAD.sprite, QUAD.frame, QUAD.color, QUAD.depth = sprite, frame, color, depth
+  local c, s = wa.math.cos(angle) * h, wa.math.sin(angle) * h
+  local p = QUAD.points
+  p[1][1], p[1][2] = x - c + s, y - s - c
+  p[2][1], p[2][2] = x + c + s, y + s - c
+  p[3][1], p[3][2] = x + c - s, y + s + c
+  p[4][1], p[4][2] = x - c - s, y - s + c
+  wa.draw.quad(QUAD)
+end
+
+-- A magnet's rings round x, y, from a draw callback: shrinking for an attracting
+-- one (pol < 0), growing for a repelling one, `age` frames in, `ring` as
+-- magnet.add takes it; its sparks at `spark` (shown up to 1), turned by `angle`.
+function magnet.draw_rings(x, y, pol, age, ring, spark, angle)
+  local sheet = pol < 0 and RING_IN or RING_OUT
+  local top = ring.max
+  for phase = 0, 2 do
+    local t = (age - phase * ring.gap) % ring.cycle
+    local radius = pol < 0 and top - ring.speed * t or 5 + ring.speed * t
+    if radius >= 5 and radius <= top then
+      local alpha = math.max(0, math.min(255, math.floor((top - radius) * 255 / top)))
+      square(sheet, nil, (alpha << 24) | 0xFFFFFF, wa.depth.OBJECTS + 1, x, y, radius, 0)
+    end
+  end
+  if spark <= 1 then
+    square(SPARKS, math.min(9, math.floor(spark * 10)), nil, wa.depth.OBJECTS - 1, x, y, 13, angle)
   end
 end
 

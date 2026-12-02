@@ -293,6 +293,17 @@ function M.install(opts)
     return drum
   end
 
+  -- A drum of `kind` falling from x, y, bursting as a map drum does. "stock"
+  -- is a plain oil drum that the Oil Drums add-on leaves plain.
+  M.spawn = function(kind, x, y)
+    assert(kind == "stock" or KINDS[kind], "oil drums: no kind " .. tostring(kind))
+    local drum = wa.oil.spawn({ x = x, y = y, snap = false })
+    if not drum then return nil end
+    kinds[drum.id] = kind
+    if kind ~= "stock" then drum.visible = false end
+    return drum
+  end
+
   wa.on.oil_explode(function(ev)
     local kind = take(ev.drum)
     local burst = launched[ev.drum.id] and LAUNCHED[kind] or BURST[kind]
