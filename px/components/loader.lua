@@ -39,7 +39,6 @@ local ORDER = {
   "weapons/platform",
   "lib/poison_cloud",
   "weapons/toxic_grenade",
-  "weapons/smoke_grenade",
   "weapons/poison_grenade",
   "weapons/bulldozer",
   "weapons/trampoline",
@@ -87,12 +86,7 @@ local ORDER = {
   "weapons/random_trap_crate",
   "weapons/mine_reveal",
   "weapons/portal_gun",
-  "weapons/automatic_shotgun",
-  "weapons/friendly_mine",
   "lib/emp",
-  "weapons/emp_limited",
-  "weapons/shield_gun",
-  "weapons/mind_control",
 }
 
 local function need(path)
