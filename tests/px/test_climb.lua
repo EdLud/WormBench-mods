@@ -177,6 +177,13 @@ end
 check(hopped and hopped[1] > 0 and hopped[2] < 0, "climbed past the top: a hop onto the ledge")
 check(worm.y < WALL_TOP + 6, "let go only once past the top", worm.y)
 
+-- On a Siege Ladder, Shift aims: no grip there.
+worm.x, worm.y, worm.state = 105, 180, "standing"
+require("lib/shared").on_ladder = function() return true end
+step()
+check(not worm.taken, "on a Siege Ladder: no grip")
+require("lib/shared").on_ladder = nil
+
 -- Knocked flying, a worm can't grip.
 worm.x, worm.y, worm.state = 105, 180, "blasted"
 step()

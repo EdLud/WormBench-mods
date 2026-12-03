@@ -48,6 +48,9 @@ end
 function weapon.setup()
   local icon = require("lib/utility_icon")
   local controls = require("lib/turn_controls")
+  local shared = require("lib/shared")
+  -- On a Siege Ladder, Shift aims: no gripping there (Project X's UsingLadder).
+  local function on_ladder(worm) return shared.on_ladder ~= nil and shared.on_ladder(worm) end
 
   local enabled = {} -- worm id -> true: switched on this turn
   -- worm id -> the climb: where it holds the worm, whether it's going up,
@@ -147,7 +150,7 @@ function weapon.setup()
       if c then let_go(worm, 0, 0) end
       return
     end
-    if not c and (worm.taken or not GRIP[worm.state]) then return end
+    if not c and (worm.taken or not GRIP[worm.state] or on_ladder(worm)) then return end
 
     local x, y = c and c.x or worm.x, c and c.y or worm.y
     local f = worm.facing >= 0 and 1 or -1

@@ -1166,6 +1166,62 @@ the 1.0 DLL; the aiming sheets (`climb_aim_*.png`) go with it. A climbing
 worm fires no weapon; the instant-use utilities still work, Climb's own
 Space switching it off.
 
+## Siege Ladder
+
+`px.siege_ladder` is PX's `utility_ladder` (`stepladder_script`, no author
+named), KTK 3.3's Parachute slot. WA fires it as a scripted utility (its
+ammo, delay and after-use are the profile's); the pack then puts down a
+ladder 20 pixels in front of the worm and 30 up, with PX's sound, and takes
+away the worm's earlier one with WA's sound 21: one ladder a worm.
+
+The ladder is an actor on a 3 by 3 foot that falls to the ground and stays
+between turns, drawn from PX's 30 by 120 sheet in the team's colour, each
+channel at least half (PX's `SetColorMod`), behind the worms. It has PX's 30
+health: a blast takes `(1 - d² / (4 p²)) * p` by its distance from the foot,
+other hits their damage, its own team's arrows nothing. At 0 it bursts with
+PX's `ExpDamage` 25.
+
+A worm within the ladder, or up to 10 pixels over it, and not on a rope, is
+on it. PX set its gravity to 0 and zeroed its speed in idle, aiming, jump
+prepare, the firing states, teleporting and `WS_SLIDING`, and moved the
+turn's worm on its arrows by switching it to `WS_SLIDING` (WA's `tumbling`,
+0x7F) and adding to its speed. Replay tests (2026-12-03) on a worm lifted 40
+pixels with gravity 0 showed what WA does with that:
+
+- In falling with no speed, WA stands it up the next frame; it stays
+  standing, then aiming, in mid-air.
+- In the slide, moving (0.02 to 0.5 pixels a frame), it keeps the turn and
+  takes no damage. At exactly no speed WA puts it in getting up for about 55
+  frames before it can aim.
+
+So a worm on a ladder hangs in WA's states and aims and fires as anywhere,
+and climbs in WA's fall (the user's choice over PX's slide pose):
+
+- Up and Down climb in strokes, ours (PX added 0.2 and 0.05 pixels a frame up
+  to 2): a stroke is one play of the climbing sound (`climb.wav`, the user's,
+  0.262 seconds, 13 frames), six of the hands' twelve frames, and one rung
+  (the art's rungs are 12 pixels apart). It ends with the worm on a rung: from
+  rest the first goes to the rung at least 6 pixels away, the rest exactly 12,
+  no higher than one over the top rung. Its speed follows the hands: a slow
+  reach, then a fast pull from the sound's hit (its frame 4), when the
+  reaching hand is at the top, and a settle. A stroke always runs to its end,
+  and its sound with it; held, the next follows at once. PX had no climbing
+  sound, and its hands took 60 frames for both strokes.
+- Left and Right add PX's 0.02 pixels a frame and turn the worm, with the
+  strokes' sound and hands. The keys are kept from WA (`worm:clear_keys`). At
+  either end (within 6 pixels of the top or the bottom rung, or on the
+  ground) only the arrow back along the ladder climbs, and Left and Right are
+  WA's, so the worm walks off (PX slid it along the ladder there too). The
+  margin keeps a worm WA has begun walking off the top, dropping as it goes,
+  from being caught again (a replay, 2026-12-03). Shift + Up/Down is WA's aiming (PX added a further 0.001
+  of `FireAngle`, about 0.18 degrees, not ported). No climbing while charging
+  or firing.
+- Stopped, its speed goes and WA stands it up where it is.
+- Off the ladder, the worm gets back the gravity it had (PX set 1, which
+  would undo Small Worm and Gravity Control).
+- Climbing, PX's hands (at 0.8) are drawn over the worm.
+- Climb doesn't grip on a ladder, where Shift aims (PX's `UsingLadder`).
+
 ## Lockstep
 
 The pack uses lockstep `worm_message`, `turn_start`, and `death` events.

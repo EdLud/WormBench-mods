@@ -1,0 +1,293 @@
+-- Siege Ladder against PX's stepladder_script: put down one per worm, climbed with
+-- the arrows, hung on in WA's own states with gravity off, broken by blasts and shots.
+-- From the mods root: lua tests/px/test_siege_ladder.lua
+local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
+package.path = root .. "?.lua;" .. package.path
+
+local failed = 0
+local function check(ok, what, detail)
+  if ok then print("  ok   " .. what); return end
+  failed = failed + 1
+  print("  FAIL " .. what .. (detail ~= nil and ("   [" .. tostring(detail) .. "]") or ""))
+end
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+
+local hooks, draws, sounds, boxes, quads, hints = {}, {}, {}, {}, {}, {}
+local actors = {}
+local keys, frame = {}, 0
+local cleared = 0
+
+local function new_worm(id, team, alliance, x, y)
+  local w = { id = id, team = team, alliance = alliance, x = x, y = y, vx = 0, vy = 0, gravity = 1,
+    facing = 1, state = "standing", turn = false, hp = 100, taken = false, weapon = "px.siege_ladder" }
+  function w:set_state(s) self.state = s; return true end
+  function w:clear_keys() cleared = cleared + 1 end
+  function w:fits(_, y) return y + 6 < 297 end -- the ground: 297 down
+  return w
+end
+local worm = new_worm(1, 1, 0, 100, 200)
+worm.turn = true
+local other = new_worm(2, 2, 1, 400, 200)
+local worms = { worm, other }
+
+wa = {
+  msg = { FRAME_FINISH = 2, FIRE_WEAPON = 0x26 },
+  depth = { WORMS = 100, OBJECTS = 200, TERRAIN = 300 },
+  world = { keys = function() return keys end, frame = function() return frame end },
+  worms = { all = function() return worms end },
+  sound = { play = function(_, s) sounds[#sounds + 1] = s end },
+  actors = { spawn = function(spec)
+    local a = { x = spec.x, y = spec.y, alive = true, spec = spec }
+    function a:remove() self.alive = false end
+    function a:explode(e) self.exploded = e end
+    actors[#actors + 1] = a
+    return a
+  end },
+  draw = { brush = function(spec)
+    return {
+      box = function(_, x, y, w, h, angle, f, color)
+        boxes[#boxes + 1] = { sprite = spec.sprite, depth = spec.depth, x = x, y = y, w = w, h = h, color = color }
+      end,
+      quads = function(_, list, n, vis)
+        quads[#quads + 1] = { sprite = spec.sprite, frame = list[9], vis = vis, left = list[1], right = list[3] }
+      end,
+    }
+  end },
+  hud = { message_top = function(t) hints[#hints + 1] = t end },
+  on = {
+    worm_message = function(f, o) hooks[#hooks + 1] = { f = f, msgs = o.msgs } end,
+    turn_start = function() end, turn_end = function() end,
+    draw = function(f) draws[#draws + 1] = f end,
+  },
+}
+dofile(root .. "../tests/tooltip_mock.lua")(root)
+
+local function send(w, msg)
+  local out
+  for _, h in ipairs(hooks) do
+    for _, m in ipairs(h.msgs) do
+      if m == msg then out = h.f(w, msg) or out end
+    end
+  end
+  return out
+end
+-- WA's step, as far as the ladder needs it (seen in replays): a falling or sliding
+-- worm moves by its speed and gravity; at rest with gravity off, a falling one
+-- stands up where it is, a sliding one gets up.
+local got_up = 0
+local function step(n)
+  for _ = 1, n or 1 do
+    frame = frame + 1
+    for _, w in ipairs(worms) do
+      if w.state == "falling" or w.state == "tumbling" then
+        if w.vx == 0 and w.vy == 0 and w.gravity == 0 then
+          if w.state == "tumbling" then got_up = got_up + 1 end
+          w.state = w.state == "falling" and "standing" or "getting_up"
+        else
+          w.vy = w.vy + 0.1 * w.gravity
+          w.x, w.y = w.x + w.vx, w.y + w.vy
+        end
+      end
+      send(w, wa.msg.FRAME_FINISH)
+    end
+  end
+end
+local function draw()
+  boxes, quads = {}, {}
+  for _, f in ipairs(draws) do f() end
+end
+
+local ladder = require("weapons/siege_ladder")
+ladder.setup()
+local shared = require("lib/shared")
+
+local d = ladder.definition
+check(d.copy_from == "stock.double_turn_time" and d.utility.effect == "scripted" and d.handling.ends_turn == false,
+  "a scripted utility that leaves the turn going")
+
+-- Space: put down 20 px in front, 30 up, with its sound; WA fires the utility itself.
+check(send(worm, wa.msg.FIRE_WEAPON) == nil, "Space: WA's own fire goes on (its ammo, delay and after-use)")
+local a = actors[1]
+check(a and a.x == 120 and a.y == 170 and a.spec.gravity == 1 and a.spec.persist and a.spec.body.hits.land,
+  "a ladder 20 px in front and 30 up, falling to the ground, kept between turns")
+check(sounds[#sounds]:find("ladder.wav"), "PX's sound")
+step()
+check(hints[#hints] and hints[#hints]:find("Shift"), "its hint names the keys", hints[#hints])
+
+-- A second: the worm's first goes, with WA's sound 21.
+send(worm, wa.msg.FIRE_WEAPON)
+check(not a.alive and actors[2].alive and sounds[#sounds] == 21, "one ladder a worm: the earlier one goes, with WA's sound 21")
+a = actors[2]
+a.x, a.y = 120, 300 -- landed: its foot at 300, the ladder up to 178
+
+-- Off the ladder, nothing changes.
+step()
+check(worm.gravity == 1 and not shared.on_ladder(worm), "off the ladder: WA's gravity")
+
+-- On it, standing: gravity off.
+worm.x, worm.y = 118, 290
+step()
+check(shared.on_ladder(worm) and worm.gravity == 0, "on the ladder, standing: gravity off")
+
+-- Climbing goes in strokes of the sound's 13 frames, each ending on a rung. The
+-- test ladder's rungs: 187.5 + 12k (its top 182).
+local function plays()
+  local n = 0
+  for _, x in ipairs(sounds) do if x == "sounds/siege_ladder/climb.wav" then n = n + 1 end end
+  return n
+end
+local before = plays()
+
+-- Up from rest at 290: into WA's fall, the keys WA's no more, to the rung at 283.5
+-- (the nearer one at least 6 px up), slow, then a fast pull after the sound's hit.
+keys = { up = true }
+cleared = 0
+local speeds = {}
+for i = 1, 13 do
+  step()
+  speeds[i] = -worm.vy
+  if i == 1 then check(worm.state == "falling" and cleared == 1, "Up: into WA's fall, the keys kept from WA") end
+end
+check(plays() == before + 1, "a stroke: one climbing sound")
+check(speeds[2] < speeds[5] and speeds[6] > 2 * speeds[3] and speeds[7] > speeds[12], "slow reach, fast pull, settling",
+  table.concat(speeds, " "))
+step()
+check(near(worm.y, 283.5), "on the next rung up", worm.y)
+step(13)
+check(plays() == before + 3 and near(worm.y, 271.5), "held: the next stroke, one rung (12 px), and a sound each (the third begun)", worm.y)
+
+-- Let go mid-stroke: the stroke runs out to its rung, and WA stands the worm up there.
+step(3)
+keys = {}
+step(12)
+check(near(worm.y, 259.5) and plays() == before + 3, "let go mid-stroke: it still ends on its rung", worm.y)
+step(2)
+check(worm.state == "standing" and worm.vy == 0 and worm.gravity == 0 and got_up == 0,
+  "standing on the ladder, gravity off, no getting up")
+local y0 = worm.y
+step(10)
+check(near(worm.y, y0), "and it stays there")
+
+-- The hands go on stroke to stroke: at a stroke's hit (frame 4) the reaching hand is at
+-- the top (frame 3 or 9).
+keys = { up = true }
+step(5)
+draw()
+check(quads[1] and (quads[1].frame == 3 or quads[1].frame == 9), "the hands: reaching hand at the top at the hit",
+  quads[1] and quads[1].frame)
+step(9)
+keys = {}
+step(14)
+
+-- Shift + Up aims: WA's keys, no climbing.
+keys = { shift = true, up = true }
+cleared = 0
+local n = plays()
+step()
+check(worm.state == "standing" and cleared == 0 and plays() == n, "Shift + Up: WA aims, no climbing")
+
+-- Down: a stroke down to the next rung.
+keys = { down = true }
+y0 = worm.y
+step(14)
+check(near(worm.y, y0 + 12), "Down: a rung down", worm.y - y0)
+keys = {}
+step(14)
+
+-- To the top: no higher than one rung over its top rung (175.5), and no stroke once there.
+keys = { up = true }
+step(200)
+check(near(worm.y, 175.5), "up to one over the top rung", worm.y)
+n = plays()
+step(30)
+check(plays() == n and near(worm.y, 175.5), "at the top: no more strokes")
+keys = {}
+step(3)
+keys = { left = true }
+cleared = 0
+step(3)
+check(plays() == n and cleared == 0 and worm.vx == 0, "at the top: Left is WA's, to walk off, no stroke")
+-- WA walks it off, it drops as it goes: still not caught by the ladder (a replay, 2026-12-03).
+worm.state, worm.y, worm.vy = "falling", worm.y + 0.72, 0.48
+step()
+check(plays() == n and cleared == 0 and worm.gravity == 1 and worm.vy > 0,
+  "walking off the top, dropping: not caught again, its gravity back", worm.gravity)
+worm.state, worm.y, worm.vx, worm.vy = "standing", 175.5, 0, 0
+keys = {}
+step(2)
+keys = { down = true }
+step()
+check(plays() == n + 1 and worm.vy > 0, "at the top: Down climbs")
+keys = {}
+step(14)
+
+-- Left: Project X's 0.02 a frame, the worm facing left, with the sound and the hands.
+keys = { left = true }
+worm.y, worm.vx, worm.vy, worm.state = 250, 0, 0, "standing"
+n = plays()
+step()
+check(near(worm.vx, -0.02) and worm.facing == -1 and plays() == n + 1, "Left: 0.02 a frame, facing left, a stroke's sound")
+
+-- Drawn: the ladder in the team's colour behind the worms, the climber's hands over it.
+draw()
+local lb
+for _, b in ipairs(boxes) do if b.sprite:find("stepladder") then lb = b end end
+check(lb and lb.color == 0xFFD28080 and lb.depth == wa.depth.TERRAIN and lb.w == 30 and lb.h == 120
+  and near(lb.y, 302 - 60), "the ladder, red team's tint, behind the terrain, its feet on the ground")
+check(#quads == 1 and quads[1].sprite:find("hands") and quads[1].vis == worm, "PX's hands over the climbing worm")
+keys = {}
+step(15)
+
+-- On the ground, only Up climbs: Down, Left and Right are WA's.
+keys = { left = true, down = true }
+worm.x, worm.y, worm.vx, worm.vy, worm.state = 118, 291, 0, 0, "standing"
+cleared = 0
+step()
+check(worm.state == "standing" and worm.vx == 0 and cleared == 0, "on the ground: Left and Down are WA's")
+keys = { up = true }
+step()
+check(worm.state == "falling" and worm.vy < 0, "on the ground: Up climbs")
+keys = {}
+step(16)
+check(worm.state == "standing" and got_up == 0, "stopped again, standing")
+
+-- Mid-shot, the arrows don't climb.
+keys = { up = true }
+worm.state, worm.vx, worm.vy = "charging", 0, 0
+step()
+check(worm.state == "charging" and worm.vy == 0 and worm.gravity == 0, "charging: no climbing, still hung")
+
+-- Out of the ladder: its own gravity back (a Small Worm's three quarters).
+keys = {}
+worm.state = "standing"
+worm.x = 200
+step()
+worm.x, worm.y = 118, 290
+worm.gravity = 0.75
+step()
+worm.x = 200
+step()
+check(near(worm.gravity, 0.75), "off it: the gravity it had back, not a flat 1", worm.gravity)
+
+-- On a rope, a worm isn't on it.
+worm.x, worm.state = 118, "roping"
+check(not shared.on_ladder(worm), "roping: not on the ladder")
+worm.state = "standing"
+
+-- Damage: its team's arrows don't count; a blast by distance from its foot; it bursts at 0.
+local hit = a.spec.on.hit
+hit(a, { kind = "arrow", team = 1, damage = 20, x = 120, y = 250 })
+hit(a, { kind = "bullet", team = 2, damage = 10, x = 120, y = 250 })
+check(a.alive and not a.exploded, "own team's arrows pass, another's shots wear it")
+hit(a, { kind = "blast", power = 30, x = 120, y = 300 - 30 }) -- 1 - 900 / 3600: 22
+check(not a.alive and a.exploded and a.exploded.damage == 25, "a blast finishes it: it bursts (PX's ExpDamage 25)")
+worm.x, worm.y, worm.gravity = 118, 290, 0
+worm.state = "standing"
+step()
+check(not shared.on_ladder(worm), "gone, nobody's on it")
+
+if failed > 0 then
+  print(failed .. " check(s) failed")
+  os.exit(1)
+end
+print("Siege Ladder: ok")

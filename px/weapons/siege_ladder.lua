@@ -1,0 +1,241 @@
+-- Siege Ladder: a ladder in front of the worm, one per worm, to climb and to hang on, aim and fire from.
+-- Project X's Siege ladder (utility_ladder).
+
+local ID = "px.siege_ladder"
+local ART, SND = "sprites/siege_ladder/", "sounds/siege_ladder/"
+local LADDER, HANDS, FOOT = ART .. "stepladder.png", ART .. "hands.png", ART .. "foot.png"
+local PLACED = SND .. "ladder.wav"
+-- Climbing goes in strokes: one play of the climbing sound, half the hands' cycle, one
+-- rung. Its frames are the sound's length at 50 a second (0.262 s): change them with
+-- the file. A stroke always runs to its end, the worm on a rung.
+local CLIMBING, STROKE = SND .. "climb.wav", 13
+-- How far a stroke goes each frame, as shares of its rung: the hand reaches slowly,
+-- grabs at the sound's hit (frame 4), pulls fast, and settles.
+local PULL = { 0.15, 0.2, 0.25, 0.3, 0.9, 1.6, 1.9, 1.7, 1.2, 0.7, 0.35, 0.2, 0.1 }
+local PULL_SUM = 0
+for _, w in ipairs(PULL) do PULL_SUM = PULL_SUM + w end
+local RUNG, FIRST_RUNG, RUNGS = 12, 5.5, 10 -- px between the art's rungs; the top one's middle
+local SHORTEST = 6 -- a stroke from rest reaches the rung after a nearer one
+-- The hands: 6 of their 12 frames a stroke, the reaching hand at the top (frame 3)
+-- at the hit.
+local HANDS_LEAD = 2.5
+local REMOVED = 21 -- WA's sound for the worm's earlier ladder going
+
+local AHEAD, ABOVE = 20, 30 -- where it's put down: 20 px in front of the worm, 30 up
+local W, H = 30, 120 -- the ladder; a worm within it, or up to 10 px over it, is on it
+local OVER = 10
+local SINK = 2 -- its feet, a little into the ground
+local HEALTH, BREAK_DAMAGE, BREAK_ID = 30, 25, 100 -- Project X's health and ExpDamage
+-- Along the ladder, Project X's: px a frame added each frame a key is held, up to the most.
+local SIDE, MOST = 0.02, 2
+-- Project X's hands over a climbing worm, 12 frames at 0.8 (Project X's took 60
+-- game frames for them).
+local HANDS_FRAMES, HANDS_SIZE = 12, 32
+-- WA's six team colours, each channel at least half: Project X's tint.
+local TINT = { [0] = 0xFFD28080, 0xFF8080DC, 0xFF80DC80, 0xFFFADC80, 0xFFDC80DC, 0xFF80E6E6 }
+-- The states a worm on a ladder hangs in, gravity off (Project X's list).
+local HANGS = {
+  standing = true, ready = true, jump_prepare = true, charging = true, prefiring = true,
+  firing = true, fired = true, teleporting = true,
+}
+local BUSY = { charging = true, prefiring = true, firing = true, fired = true } -- mid-shot: no climbing
+-- Climbing, the worm is in WA's fall (Project X's slide, WS_SLIDING, looked less
+-- like climbing). Let go, its speed goes and WA stands it up where it is (replay
+-- tests, 2026-12-03).
+local CLIMB = "falling"
+
+local weapon = {
+  definition = {
+    copy_from = "stock.double_turn_time",
+    name = "Siege Ladder",
+    panel_icon = ART .. "stepladder_ico.png",
+    handling = { remember_selection = false, ends_turn = false, retreat = 3000 },
+    utility = { effect = "scripted" },
+    sprites = { LADDER, HANDS },
+    sounds = { PLACED, CLIMBING },
+    params = { gpu_prefix = ART },
+  },
+  requires = { "lib/turn_controls" },
+}
+
+function weapon.setup()
+  -- The ladders: their actor, health, and the worm, team and colour that put them down.
+  local ladders = {}
+  local held = {} -- worm id -> its gravity before a ladder took it off
+  local climbing = {} -- worm id -> true: moving on a ladder, or stopping
+  -- worm id -> its stroke: frame (0..STROKE-1), direction (-1 up, 1 down, 0 along),
+  -- distance, and how many it has made, for the hands.
+  local strokes = {}
+  local hands = {} -- worm id -> the hands' frame
+  local made = {} -- worm id -> strokes made, so the hands go on from where they were
+
+  -- From the worm, the distance to the rung a stroke ends on: the next one up or down
+  -- at least SHORTEST away, no higher than one over the top, no lower than the last.
+  local function stroke_length(worm, l, dir)
+    local first = l.actor.y + SINK - H + FIRST_RUNG
+    if dir < 0 then
+      local k = math.floor((worm.y - SHORTEST - first) / RUNG)
+      local target = math.max(first + RUNG * k, first - RUNG)
+      return math.max(0, worm.y - target)
+    end
+    local k = math.ceil((worm.y + SHORTEST - first) / RUNG)
+    local target = math.min(first + RUNG * k, first + RUNG * (RUNGS - 1))
+    return math.max(0, target - worm.y)
+  end
+
+  local function ladder_at(worm)
+    if worm.hp <= 0 or worm.taken or worm.state == "roping" then return nil end
+    for _, l in ipairs(ladders) do
+      local a = l.actor
+      if a.alive and math.abs(worm.x - a.x) <= W / 2
+          and worm.y <= a.y + SINK and worm.y >= a.y + SINK - H - OVER then
+        return l
+      end
+    end
+  end
+  require("lib/shared").on_ladder = function(worm) return ladder_at(worm) ~= nil end
+
+  -- Project X's damage: a blast's by its distance from the ladder's foot, a shot's
+  -- as it comes, but its own team's arrows. At 0 it bursts.
+  local function hit(l, a, ev)
+    if not a.alive then return end
+    local amount
+    if ev.kind == "blast" then
+      local p, dx, dy = ev.power or 0, ev.x - a.x, ev.y - a.y
+      amount = p > 0 and math.floor((1 - (dx * dx + dy * dy) / (p * p * 4)) * p) or 0
+    elseif ev.kind == "arrow" and ev.team == l.team then
+      amount = 0
+    else
+      amount = ev.damage or 0
+    end
+    if amount <= 0 then return end
+    l.health = l.health - amount
+    if l.health <= 0 then
+      a:explode({ damage = BREAK_DAMAGE, id = BREAK_ID })
+      a:remove()
+    end
+  end
+
+  local function place(worm)
+    wa.sound.play(worm, PLACED)
+    for i = #ladders, 1, -1 do
+      local l = ladders[i]
+      if l.owner == worm.id then
+        wa.sound.play(worm, REMOVED)
+        if l.actor.alive then l.actor:remove() end
+        table.remove(ladders, i)
+      end
+    end
+    local f = worm.facing >= 0 and 1 or -1
+    local l = { owner = worm.id, team = worm.team, alliance = worm.alliance, health = HEALTH }
+    l.actor = wa.actors.spawn({
+      sprite = false, owner = worm, x = worm.x + AHEAD * f, y = worm.y - ABOVE, vx = 0, vy = 0,
+      origin = "center", persist = true, gravity = 1, drown = true,
+      body = { shape = FOOT, hits = { land = true }, hit_by = "all" },
+      on = { hit = function(a, ev) hit(l, a, ev) end },
+    })
+    ladders[#ladders + 1] = l
+  end
+
+  local controls = require("lib/turn_controls")
+  controls.register(ID, {
+    fire = place, -- WA fires the utility itself: its ammo, delay and after-use
+    hint = function() return "Space: put down\nUp/Down: climb\nShift: aim on it" end,
+  })
+  controls.setup()
+
+  -- The turn's worm on a ladder climbs it with the arrows (Shift + Up/Down is WA's
+  -- aiming; at either end Left and Right are WA's, to walk off); any worm on one hangs
+  -- there in WA's state, gravity off.
+  wa.on.worm_message(function(worm)
+    for i = #ladders, 1, -1 do
+      if not ladders[i].actor.alive then table.remove(ladders, i) end
+    end
+    local l = ladder_at(worm)
+    local across, up_down = false, false
+    local st = strokes[worm.id]
+    if st and (not l or not worm.turn or BUSY[worm.state] or st.t >= STROKE) then
+      strokes[worm.id], st = nil, nil
+    end
+    if l and worm.turn and not BUSY[worm.state] then
+      local keys = wa.world.keys()
+      local grounded = not worm:fits(worm.x, worm.y + 1, "terrain")
+      -- At either end, only the arrow back along the ladder climbs: Left and Right
+      -- are WA's, to walk off. Within a short stroke of an end counts, so a worm WA
+      -- has begun walking off the top, dropping as it goes, isn't caught again.
+      local up_left, down_left = stroke_length(worm, l, -1), stroke_length(worm, l, 1)
+      local dir = 0
+      if not keys.shift then
+        if keys.up and up_left >= 0.5 then dir = -1
+        elseif keys.down and not grounded and down_left >= 0.5 then dir = 1 end
+      end
+      local vx = worm.vx
+      local end_of_ladder = grounded or up_left < SHORTEST or down_left < SHORTEST
+      if keys.left and not end_of_ladder then
+        across = true
+        if vx > -MOST then vx = vx - SIDE end
+        worm.facing = -1
+      end
+      if keys.right and not end_of_ladder then
+        across = true
+        if vx < MOST then vx = vx + SIDE end
+        worm.facing = 1
+      end
+      local length = dir ~= 0 and stroke_length(worm, l, dir) or 0
+      if not st and (dir ~= 0 or across) then
+        st = { t = 0, dir = dir, length = length }
+        strokes[worm.id] = st
+        made[worm.id] = (made[worm.id] or 0) + 1
+        wa.sound.play(worm, CLIMBING)
+      end
+      if st then
+        if worm.state ~= CLIMB then worm:set_state(CLIMB) end
+        if dir ~= 0 or across then worm:clear_keys() end
+        worm.vx = across and vx or 0
+        worm.vy = st.dir * st.length * PULL[st.t + 1] / PULL_SUM
+        up_down = st.dir ~= 0
+        climbing[worm.id] = true
+        local phase = ((made[worm.id] - 1) * STROKE + st.t + HANDS_LEAD) * (HANDS_FRAMES / 2) / STROKE
+        hands[worm.id] = math.floor(phase) % HANDS_FRAMES
+        st.t = st.t + 1
+      end
+    end
+    if climbing[worm.id] and worm.state ~= CLIMB then climbing[worm.id] = nil end
+
+    -- On the ladder, a worm that isn't climbing doesn't move.
+    if l and (HANGS[worm.state] or climbing[worm.id]) then
+      if held[worm.id] == nil then held[worm.id] = worm.gravity end
+      worm.gravity = 0
+      if not across then worm.vx = 0 end
+      if not up_down then worm.vy = 0 end
+    elseif held[worm.id] ~= nil then
+      worm.gravity = held[worm.id]
+      held[worm.id] = nil
+    end
+  end, { msgs = { wa.msg.FRAME_FINISH } })
+
+  -- The ladders in their team's colour, behind the terrain (and so the worms); a climbing worm's hands
+  -- over it, mirrored facing right, hidden where the worm is.
+  local ladder_brush = wa.draw.brush{ sprite = LADDER, depth = wa.depth.TERRAIN }
+  local hands_brush = wa.draw.brush{ sprite = HANDS, depth = wa.depth.WORMS - 1 }
+  local quad = {}
+  wa.on.draw(function()
+    for _, l in ipairs(ladders) do
+      local a = l.actor
+      if a.alive then ladder_brush:box(a.x, a.y + SINK - H / 2, W, H, 0, 0, TINT[l.alliance] or 0xFFFFFFFF) end
+    end
+    for _, worm in ipairs(wa.worms.all()) do
+      if climbing[worm.id] then
+        local x, y = worm.x + 2 * worm.facing, worm.y
+        local l, t = HANDS_SIZE / 2 * worm.facing, HANDS_SIZE / 2
+        quad[1], quad[2], quad[3], quad[4] = x + l, y - t, x - l, y - t
+        quad[5], quad[6], quad[7], quad[8] = x - l, y + t, x + l, y + t
+        quad[9] = hands[worm.id] or 0
+        quad[10] = 0xFFFFFFFF
+        hands_brush:quads(quad, 1, worm)
+      end
+    end
+  end)
+end
+
+return weapon

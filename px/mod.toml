@@ -3361,6 +3361,21 @@ default_position = { row = "F8", column = 8 }
 frames = 6
 
 [[components]]
+id = "px.siege_ladder"
+type = "weapon"
+name = "Siege Ladder"
+description = "Put down a ladder in front of the worm, one per worm. Up and Down climb it and Left and Right move along it; a worm on it hangs there and can aim with Shift + Up/Down and fire. Blasts and shots break it."
+entry = "components/weapon.lua"
+icon = "sprites/siege_ladder/stepladder_ico.png"
+default_position = { row = "F8", column = 3 }
+
+[sprites."sprites/siege_ladder/hands.png"]
+frames = 12
+
+[sprites."sprites/siege_ladder/stepladder.png"]
+frames = 1
+
+[[components]]
 id = "px.bible_launcher"
 type = "weapon"
 name = "Bible Launcher"

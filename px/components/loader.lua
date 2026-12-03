@@ -94,6 +94,7 @@ local ORDER = {
   "weapons/shield_gun",
   "weapons/mind_control",
   "weapons/climb",
+  "weapons/siege_ladder",
 }
 
 local function need(path)
