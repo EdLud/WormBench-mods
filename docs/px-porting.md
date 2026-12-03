@@ -1219,6 +1219,15 @@ and climbs in WA's fall (the user's choice over PX's slide pose):
 - Stopped, its speed goes and WA stands it up where it is.
 - Off the ladder, the worm gets back the gravity it had (PX set 1, which
   would undo Small Worm and Gravity Control).
+- The ladder's top is a second actor, a 30 by 3 strip stamped into the land
+  for worms alone (`mask = { worms = true }`), so a worm stands on it and
+  walks along it with WA's walk, and steps off its ends (a replay,
+  2026-12-03: without it WA's walk found no land on top and the worm
+  dropped). As the saw's, its outline is its sprite, drawn as nothing; the
+  engine refuses a mask on an image-shaped body and stamps none for a body
+  nothing may hit, so it takes melee hits, which do nothing. `a:collision_ignore` lets through the worm climbing on that
+  ladder, or with its feet below the top; it holds the rest. It follows the
+  ladder and goes with it. PX's ladder had no top.
 - Climbing, PX's hands (at 0.8) are drawn over the worm.
 - Climb doesn't grip on a ladder, where Shift aims (PX's `UsingLadder`).
 

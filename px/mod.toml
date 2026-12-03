@@ -3375,6 +3375,9 @@ frames = 12
 [sprites."sprites/siege_ladder/stepladder.png"]
 frames = 1
 
+[sprites."sprites/siege_ladder/top.png"]
+frames = 1
+
 [[components]]
 id = "px.medkit"
 type = "weapon"

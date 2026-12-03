@@ -4,6 +4,13 @@
 local ID = "px.siege_ladder"
 local ART, SND = "sprites/siege_ladder/", "sounds/siege_ladder/"
 local LADDER, HANDS, FOOT = ART .. "stepladder.png", ART .. "hands.png", ART .. "foot.png"
+-- Its top, land for worms alone: a worm stands and walks on it, and steps off its
+-- ends. The worm climbing through it, or setting off down from it, passes it.
+local TOP = ART .. "top.png"
+local FEET = 6 -- px from a worm's middle to its lowest row (WA's 9x16 shape)
+-- The strip's middle below the ladder's top edge: its rows are the edge and the two
+-- under it (in a replay, 1 put them a pixel above, and the worm stepped up).
+local TOP_MIDDLE = 2
 local PLACED = SND .. "ladder.wav"
 -- Climbing goes in strokes: one play of the climbing sound, half the hands' cycle, one
 -- rung. Its frames are the sound's length at 50 a second (0.262 s): change them with
@@ -51,7 +58,7 @@ local weapon = {
     panel_icon = ART .. "stepladder_ico.png",
     handling = { remember_selection = false, ends_turn = false, retreat = 3000 },
     utility = { effect = "scripted" },
-    sprites = { LADDER, HANDS },
+    sprites = { LADDER, HANDS, TOP },
     sounds = { PLACED, CLIMBING },
     params = { gpu_prefix = ART },
   },
@@ -123,6 +130,7 @@ function weapon.setup()
       if l.owner == worm.id then
         wa.sound.play(worm, REMOVED)
         if l.actor.alive then l.actor:remove() end
+        if l.top and l.top.alive then l.top:remove() end
         table.remove(ladders, i)
       end
     end
@@ -134,8 +142,33 @@ function weapon.setup()
       body = { shape = FOOT, hits = { land = true }, hit_by = "all" },
       on = { hit = function(a, ev) hit(l, a, ev) end },
     })
+    local edge = l.actor.y + SINK - H
+    -- A stamping body takes its outline from its sprite, drawn as nothing (the saw's way).
+    -- The engine stamps only a body something can hit: melee alone, which does nothing.
+    local ok, top = pcall(wa.actors.spawn, {
+      sprite = TOP, owner = worm, x = l.actor.x, y = edge + TOP_MIDDLE, origin = "center", persist = true,
+      gravity = 0, grab = false, body = { hit_by = { melee = true }, mask = { worms = true } },
+      on = { hit = function() end },
+    })
+    if ok and top then
+      top:gfx({ blend = "add", tint = 0 })
+      l.top = top
+    else
+      wa.log("Siege Ladder: no top: " .. tostring(top))
+    end
+    l.passing = {} -- worm id -> true: let through the top
     ladders[#ladders + 1] = l
   end
+
+  -- A ladder that falls or slides takes its top with it.
+  wa.on.frame(function()
+    for _, l in ipairs(ladders) do
+      local top = l.top
+      if top and top.alive and l.actor.alive then
+        top.x, top.y = l.actor.x, l.actor.y + SINK - H + TOP_MIDDLE
+      end
+    end
+  end)
 
   local controls = require("lib/turn_controls")
   controls.register(ID, {
@@ -149,7 +182,11 @@ function weapon.setup()
   -- there in WA's state, gravity off.
   wa.on.worm_message(function(worm)
     for i = #ladders, 1, -1 do
-      if not ladders[i].actor.alive then table.remove(ladders, i) end
+      local l = ladders[i]
+      if not l.actor.alive then
+        if l.top and l.top.alive then l.top:remove() end
+        table.remove(ladders, i)
+      end
     end
     local l = ladder_at(worm)
     local across, up_down = false, false
@@ -159,7 +196,9 @@ function weapon.setup()
     end
     if l and worm.turn and not BUSY[worm.state] then
       local keys = wa.world.keys()
-      local grounded = not worm:fits(worm.x, worm.y + 1, "terrain")
+      -- On the top, Down climbs down through it.
+      local on_top = math.abs(worm.y + FEET - (l.actor.y + SINK - H)) <= 2
+      local grounded = not on_top and not worm:fits(worm.x, worm.y + 1, "terrain")
       -- At either end, only the arrow back along the ladder climbs: Left and Right
       -- are WA's, to walk off. Within a short stroke of an end counts, so a worm WA
       -- has begun walking off the top, dropping as it goes, isn't caught again.
@@ -201,6 +240,19 @@ function weapon.setup()
       end
     end
     if climbing[worm.id] and worm.state ~= CLIMB then climbing[worm.id] = nil end
+
+    -- Each ladder's top lets through a worm climbing on that ladder, or with its feet
+    -- below the top; it holds the rest.
+    for _, other in ipairs(ladders) do
+      local top = other.top
+      if top and top.alive then
+        local pass = other == l and (strokes[worm.id] ~= nil
+          or worm.y + FEET > other.actor.y + SINK - H + 1)
+        if (other.passing[worm.id] or false) ~= pass and top:collision_ignore(worm, pass) then
+          other.passing[worm.id] = pass or nil
+        end
+      end
+    end
 
     -- On the ladder, a worm that isn't climbing doesn't move.
     if l and (HANGS[worm.state] or climbing[worm.id]) then

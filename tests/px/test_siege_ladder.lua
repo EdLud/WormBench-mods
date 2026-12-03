@@ -13,7 +13,7 @@ end
 local function near(a, b) return math.abs(a - b) < 1e-6 end
 
 local hooks, draws, sounds, boxes, quads, hints = {}, {}, {}, {}, {}, {}
-local actors = {}
+local actors, tops, frame_hooks = {}, {}, {}
 local keys, frame = {}, 0
 local cleared = 0
 
@@ -37,10 +37,16 @@ wa = {
   worms = { all = function() return worms end },
   sound = { play = function(_, s) sounds[#sounds + 1] = s end },
   actors = { spawn = function(spec)
-    local a = { x = spec.x, y = spec.y, alive = true, spec = spec }
+    local a = { x = spec.x, y = spec.y, alive = true, spec = spec, ignoring = {} }
     function a:remove() self.alive = false end
     function a:explode(e) self.exploded = e end
-    actors[#actors + 1] = a
+    function a:collision_ignore(w, on) self.ignoring[w.id] = on; return true end
+    function a:gfx(g) self.gfx_spec = g end
+    assert(not (spec.body.mask and spec.body.shape), "a sprite-shaped body can't also stamp a mask")
+    -- The engine stamps only a body something can hit.
+    assert(not (spec.body.mask and type(spec.body.hit_by) == "table" and next(spec.body.hit_by) == nil),
+      "a mask with hit_by = {} is never stamped")
+    if spec.sprite and spec.sprite:find("top.png") then tops[#tops + 1] = a else actors[#actors + 1] = a end
     return a
   end },
   draw = { brush = function(spec)
@@ -58,6 +64,7 @@ wa = {
     worm_message = function(f, o) hooks[#hooks + 1] = { f = f, msgs = o.msgs } end,
     turn_start = function() end, turn_end = function() end,
     draw = function(f) draws[#draws + 1] = f end,
+    frame = function(f) frame_hooks[#frame_hooks + 1] = f end,
   },
 }
 dofile(root .. "../tests/tooltip_mock.lua")(root)
@@ -78,6 +85,7 @@ local got_up = 0
 local function step(n)
   for _ = 1, n or 1 do
     frame = frame + 1
+    for _, f in ipairs(frame_hooks) do f() end
     for _, w in ipairs(worms) do
       if w.state == "falling" or w.state == "tumbling" then
         if w.vx == 0 and w.vy == 0 and w.gravity == 0 then
@@ -116,9 +124,14 @@ check(hints[#hints] and hints[#hints]:find("Shift"), "its hint names the keys", 
 
 -- A second: the worm's first goes, with WA's sound 21.
 send(worm, wa.msg.FIRE_WEAPON)
-check(not a.alive and actors[2].alive and sounds[#sounds] == 21, "one ladder a worm: the earlier one goes, with WA's sound 21")
+check(not a.alive and not tops[1].alive and actors[2].alive and sounds[#sounds] == 21,
+  "one ladder a worm: the earlier one goes, its top too, with WA's sound 21")
 a = actors[2]
 a.x, a.y = 120, 300 -- landed: its foot at 300, the ladder up to 178
+local top = tops[2]
+check(top and top.spec.body.mask.worms and not top.spec.body.mask.weapons and top.spec.gravity == 0
+  and top.spec.grab == false, "its top: land for worms alone, staying where the ladder puts it")
+check(top.gfx_spec and top.gfx_spec.tint == 0 and top.gfx_spec.blend == "add", "and drawn as nothing")
 
 -- Off the ladder, nothing changes.
 step()
@@ -153,6 +166,7 @@ check(speeds[2] < speeds[5] and speeds[6] > 2 * speeds[3] and speeds[7] > speeds
   table.concat(speeds, " "))
 step()
 check(near(worm.y, 283.5), "on the next rung up", worm.y)
+check(top.ignoring[worm.id] == true, "climbing up from below: the top lets it through")
 step(13)
 check(plays() == before + 3 and near(worm.y, 271.5), "held: the next stroke, one rung (12 px), and a sound each (the third begun)", worm.y)
 
@@ -198,9 +212,11 @@ step(14)
 keys = { up = true }
 step(200)
 check(near(worm.y, 175.5), "up to one over the top rung", worm.y)
+check(top.x == 120 and top.y == 184, "the top from the ladder's top edge (182) down, following it", top.y)
 n = plays()
 step(30)
 check(plays() == n and near(worm.y, 175.5), "at the top: no more strokes")
+check(not top.ignoring[worm.id], "standing on the top: it holds the worm, to walk along it")
 keys = {}
 step(3)
 keys = { left = true }
@@ -218,6 +234,7 @@ step(2)
 keys = { down = true }
 step()
 check(plays() == n + 1 and worm.vy > 0, "at the top: Down climbs")
+check(top.ignoring[worm.id] == true, "climbing down: the top lets it through")
 keys = {}
 step(14)
 
@@ -285,6 +302,7 @@ worm.x, worm.y, worm.gravity = 118, 290, 0
 worm.state = "standing"
 step()
 check(not shared.on_ladder(worm), "gone, nobody's on it")
+check(not tops[2].alive, "its top goes with it")
 
 if failed > 0 then
   print(failed .. " check(s) failed")
