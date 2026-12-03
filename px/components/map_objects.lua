@@ -1,4 +1,5 @@
--- Map objects: the sentries and turrets a map's layer places (wa.map), neutral and grey like Hazardous Sentries'.
+-- Map objects: the sentries, turrets and portals a map's layer places (wa.map). The sentries are neutral and grey like
+-- Hazardous Sentries'; the portals are lib/map_portals.lua's.
 
 local FACING = { left = -1, right = 1 }
 
@@ -20,6 +21,7 @@ return {
       end
     end
     loader.load(loader.place(ctx))
+    require("lib/map_portals").install(wa.map.objects("px.portal"), ctx.weapons["px.portal_gun"] ~= nil)
     if #sentries == 0 then return end
 
     -- One neutral copy per kind and settings, shared by the sentries that have them.

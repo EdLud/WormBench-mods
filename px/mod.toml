@@ -1311,7 +1311,7 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries and turrets a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places the sentries, turrets and portals a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
 entry = "components/map_objects.lua"
 before_weapons = true
 
@@ -1325,6 +1325,16 @@ params = [
   { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way it looks before it finds a target; middle looks toward the middle of the map." },
   { key = "tracking_pct", type = "int", label = "Tracking speed (%)", min = 100, max = 1000, default = 100 },
   { key = "aim_ahead", type = "bool", label = "Aim ahead", default = false },
+]
+
+[[components.map_objects]]
+id = "px.portal"
+label = "Portal"
+category = "Portals"
+description = "One end of a pair of portals, always open: whatever goes in comes out of its partner. The first of a pair is orange, the other blue."
+params = [
+  { key = "link", type = "object", label = "Partner", of = ["px.portal"], description = "The portal at the other end." },
+  { key = "facing", type = "angle", label = "Facing", default = 270, description = "Which way it opens, out of the land it sits on: 270 up from a floor, 90 down from a ceiling, 0 right out of a wall's right side." },
 ]
 
 [[components]]
