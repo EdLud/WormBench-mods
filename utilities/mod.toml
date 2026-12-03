@@ -533,3 +533,38 @@ type = "bool"
 default = true
 label = "Skim voices"
 description = "The team whose turn it is cheers each skim off the water: Amazing, Brilliant, Excellent, then Perfect."
+
+# Maps may deal: a mission map's deal gives the teams their weapons.
+[[components]]
+id = "core.map_deal"
+type = "feature"
+name = "Maps may deal"
+description = "A map that deals weapons, as a mission's map does, gives every team those weapons at the start of the match. Without this, its deal is skipped and the profile's weapons stay."
+entry = "features/map_deal.lua"
+
+# Map lights: what a map's layer puts on it to light or darken.
+[[components]]
+id = "core.map_lights"
+type = "feature"
+name = "Map lights"
+description = "Places the lights and dark spots a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+entry = "features/map_lights.lua"
+
+[[components.map_objects]]
+id = "core.light"
+label = "Light"
+category = "Light"
+description = "A circle of light in the fog of war."
+params = [
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
+]
+
+[[components.map_objects]]
+id = "core.darkness"
+label = "Dark spot"
+category = "Light"
+description = "A dark circle, with or without the fog of war."
+params = [
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
+  { key = "strength", type = "int", label = "Darkness", min = 0, max = 255, default = 200 },
+]

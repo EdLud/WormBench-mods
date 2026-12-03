@@ -1308,6 +1308,26 @@ label = "Aim ahead"
 description = "Turrets aim where a moving target will be when the shot lands, not where it is now."
 
 [[components]]
+id = "px.map_objects"
+type = "feature"
+name = "Map objects"
+description = "Places the sentries and turrets a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+entry = "components/map_objects.lua"
+before_weapons = true
+
+[[components.map_objects]]
+id = "px.sentry"
+label = "Sentry"
+category = "Hazards"
+description = "A neutral grey sentry or turret that fires at every team."
+params = [
+  { key = "kind", type = "choice", label = "Kind", choices = ["Sentry Gun", "Sentry Laser", "Petrol Turret", "Flame Turret", "Mine Turret", "Auto Ballista"], default = "Sentry Gun" },
+  { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way it looks before it finds a target; middle looks toward the middle of the map." },
+  { key = "tracking_pct", type = "int", label = "Tracking speed (%)", min = 100, max = 1000, default = 100 },
+  { key = "aim_ahead", type = "bool", label = "Aim ahead", default = false },
+]
+
+[[components]]
 id = "px.double_bazooka"
 type = "weapon"
 name = "Double Bazooka"

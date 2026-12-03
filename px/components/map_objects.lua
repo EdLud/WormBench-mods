@@ -1,0 +1,62 @@
+-- Map objects: the sentries and turrets a map's layer places (wa.map), neutral and grey like Hazardous Sentries'.
+
+local FACING = { left = -1, right = 1 }
+
+return {
+  install = function(ctx)
+    local loader = require("components/loader")
+    local index = require("weapons/index")
+    local kinds = require("lib/hazard_kinds")
+    local by_name = {}
+    for _, kind in ipairs(kinds.LIST) do by_name[kind.name] = kind end
+
+    local sentries = wa.map.objects("px.sentry")
+    local wanted = {}
+    for _, o in ipairs(sentries) do
+      local kind = by_name[o.params.kind]
+      if kind and not wanted[kind.id] then
+        wanted[kind.id] = true
+        loader.also(index[kind.id])
+      end
+    end
+    loader.load(loader.place(ctx))
+    if #sentries == 0 then return end
+
+    -- One neutral copy per kind and settings, shared by the sentries that have them.
+    local built, art = {}, {}
+    local function turret(kind, o)
+      local key = string.format("%s/%d/%s", kind.id, o.params.tracking_pct, tostring(o.params.aim_ahead))
+      if not built[key] then
+        if not art[kind.id] then
+          art[kind.id] = true
+          kinds.load_assets(kind, ctx.weapons[kind.id])
+        end
+        built[key] = kinds.build(kind, function(k) return o.params[k] end, "Map objects")
+      end
+      return built[key]
+    end
+
+    -- Built now: art loads only while the components install.
+    local turrets = {}
+    for i, o in ipairs(sentries) do
+      local kind = by_name[o.params.kind]
+      if kind then
+        turrets[i] = turret(kind, o)
+      else
+        wa.log("Map objects: " .. o.name .. " is a " .. tostring(o.params.kind) .. ", which isn't a sentry kind here")
+      end
+    end
+
+    local placed = false
+    wa.on.turn_start(function()
+      if placed then return end
+      placed = true
+      local middle = wa.world.size().w / 2
+      for i, o in ipairs(sentries) do
+        if turrets[i] then
+          turrets[i].spawn_neutral(o.x, o.y, FACING[o.params.facing] or (o.x < middle and 1 or -1))
+        end
+      end
+    end)
+  end,
+}
