@@ -542,7 +542,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 
 [weapons."px.fan"]
 row = "F7"
@@ -554,7 +554,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 8.1081
+crate_pct = 7.3171
 
 [weapons."px.emp_limited"]
 row = "F7"
@@ -578,7 +578,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 13.5135
+crate_pct = 12.1951
 
 [weapons."px.climb"]
 row = "F8"
@@ -590,7 +590,7 @@ ammo = 2
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 
 [weapons."px.siege_ladder"]
 row = "F8"
@@ -602,7 +602,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 
 [weapons."px.antifire_suit"]
 row = "F8"
@@ -614,7 +614,7 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 
 [weapons."px.mind_control"]
 row = "F8"
@@ -808,7 +808,7 @@ ammo = 0
 delay = 2
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 
 [weapons."px.sacrifice"]
 row = "F12"
@@ -820,7 +820,7 @@ ammo = 1
 delay = 4
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 2.7027
+crate_pct = 2.439
 crate_collect = 2
 remembered = true
 
@@ -840,18 +840,31 @@ crate_pct = 4.2017
 row = "F11"
 column = 6
 
+[weapon_settings."px.medkit"]
+# Medkit 25, PX slot jet_pack
+ammo = 1
+delay = 0
+after_use = "continue"
+crate_type = "utility"
+crate_pct = 9.7561
+remembered = true
+
+[weapons."px.medkit"]
+row = "utility"
+column = 1
+
 [weapon_settings."stock.low_gravity"]
 # Low Gravity, PX slot low_gravity
 ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 13.5135
+crate_pct = 12.1951
 remembered = true
 
 [weapons."stock.low_gravity"]
 row = "utility"
-column = 1
+column = 2
 
 [weapon_settings."stock.fast_walk"]
 # Fast Walk, PX slot fast_walk
@@ -859,12 +872,12 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 13.5135
+crate_pct = 12.1951
 remembered = true
 
 [weapons."stock.fast_walk"]
 row = "utility"
-column = 2
+column = 3
 
 [weapon_settings."px.trampoline"]
 # Trampoline, PX slot laser_sight
@@ -872,12 +885,12 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 6.7568
+crate_pct = 6.0976
 remembered = true
 
 [weapons."px.trampoline"]
 row = "utility"
-column = 3
+column = 4
 
 [weapon_settings."px.health_zone"]
 # Health Zone, PX slot invisibility
@@ -885,11 +898,11 @@ ammo = 1
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 4.0541
+crate_pct = 3.6585
 
 [weapons."px.health_zone"]
 row = "utility"
-column = 4
+column = 5
 
 [weapon_settings."stock.damage_x2"]
 # Damage*2, PX slot damage_x2
@@ -897,8 +910,8 @@ ammo = 0
 delay = 0
 after_use = "continue"
 crate_type = "utility"
-crate_pct = 4.0541
+crate_pct = 3.6585
 
 [weapons."stock.damage_x2"]
 row = "utility"
-column = 5
+column = 6

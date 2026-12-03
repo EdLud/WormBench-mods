@@ -116,4 +116,5 @@ return {
   ["px.mind_control"] = "weapons/mind_control",
   ["px.climb"] = "weapons/climb",
   ["px.siege_ladder"] = "weapons/siege_ladder",
+  ["px.medkit"] = "weapons/medkit",
 }

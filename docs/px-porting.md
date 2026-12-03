@@ -1222,6 +1222,24 @@ and climbs in WA's fall (the user's choice over PX's slide pose):
 - Climbing, PX's hands (at 0.8) are drawn over the worm.
 - Climb doesn't grip on a ladder, where Shift aims (PX's `UsingLadder`).
 
+## Medkit
+
+`px.medkit` is PX's Medkit 25 (`utility_all_medkits`, no author named), KTK
+3.3's Jet Pack slot; its `health` option (1 to 1000, default 25) covers PX's
+Medkit 50 to 250 too. PX added the health and cleared the worm's poison
+(`SickFlags`, `SickDamage`); Lua can't clear poison, so the port does what a
+vanilla health crate does: WA fires it as a scripted utility, and the pack
+spawns a health crate of that size on the worm, no drop, no camera move. A
+replay test (2026-12-03) showed WA leaves a crate on a standing worm until
+the worm acts: neither its standing state set again, nor the crate dropped
+on it from 30 pixels, nor a warp to where it stands took it, but its own
+facing key through `worm:input` did, that frame (250 to 275 health). So the
+worm gets that key each frame until the crate is gone, five at most; then the
+crate is left for anyone. WA's pickup gives the health, the cure, its sound
+and the number. PX's heal sound named "MedPack", not "Medkit 25", so PX's
+was silent. Not ported: the take-out (`pkit`, `akit`), as Climb's, and
+Forbidden Fruit.
+
 ## Lockstep
 
 The pack uses lockstep `worm_message`, `turn_start`, and `death` events.

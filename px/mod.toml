@@ -3376,6 +3376,24 @@ frames = 12
 frames = 1
 
 [[components]]
+id = "px.medkit"
+type = "weapon"
+name = "Medkit"
+description = "Heals the worm and cures its poison, as a health crate would. Project X's Medkit 25."
+entry = "components/weapon.lua"
+icon = "sprites/medkit/icon.png"
+default_position = { row = "utility", column = 1 }
+
+[[components.options]]
+key = "health"
+type = "int"
+min = 1
+max = 1000
+default = 25
+label = "Health"
+description = "How much health it gives."
+
+[[components]]
 id = "px.bible_launcher"
 type = "weapon"
 name = "Bible Launcher"
