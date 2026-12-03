@@ -1311,7 +1311,7 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries, turrets and portals a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places the sentries, turrets, portals and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
 entry = "components/map_objects.lua"
 before_weapons = true
 
@@ -1335,6 +1335,27 @@ description = "One end of a pair of portals, always open: whatever goes in comes
 params = [
   { key = "link", type = "object", label = "Partner", of = ["px.portal"], description = "The portal at the other end." },
   { key = "facing", type = "angle", label = "Facing", default = 270, description = "Which way it opens, out of the land it sits on: 270 up from a floor, 90 down from a ceiling, 0 right out of a wall's right side." },
+]
+
+[[components.map_objects]]
+id = "px.gravity_zone"
+label = "Low gravity zone"
+category = "Zones"
+description = "A blue area where worms in the air, missiles and mines fall slower."
+params = [
+  { key = "size", type = "area", label = "Size", default = [300, 300], min = 20, max = 20000 },
+  { key = "gravity_pct", type = "int", label = "Gravity (%)", min = 0, max = 200, default = 30, description = "How much of the world's gravity is left inside: 0 floats, 100 is normal, above 100 pulls harder." },
+]
+
+[[components.map_objects]]
+id = "px.wind_zone"
+label = "Wind zone"
+category = "Zones"
+description = "An area of wind that pushes worms in the air, missiles and mines its way, drawn as streaks of air."
+params = [
+  { key = "size", type = "area", label = "Size", default = [400, 200], min = 20, max = 20000 },
+  { key = "direction", type = "angle", label = "Direction", default = 0, description = "Where it blows: 0 right, 90 down, 180 left, 270 up." },
+  { key = "strength_pct", type = "int", label = "Strength (%)", min = 1, max = 300, default = 60, description = "Its push, as a percentage of the world's gravity: 100 lifts a falling worm as hard as gravity pulls it, when it blows up." },
 ]
 
 [[components]]
