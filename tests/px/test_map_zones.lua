@@ -16,6 +16,7 @@ local function near(a, b) return math.abs(a - b) < 1e-9 end
 
 local G = 0.02
 local loads, hooks, move, kinds = {}, { turn_start = {} }, nil, nil
+local ground_y -- where the mocked land starts, nil for none
 wa = {
   log = function() end,
   assets = { load = function(spec) loads[#loads + 1] = spec end },
@@ -24,7 +25,10 @@ wa = {
     turn_start = function(f) table.insert(hooks.turn_start, f) end,
     body_move = function(f, opts) move, kinds = f, opts.kinds end,
   },
-  world = { gravity = function() return G end },
+  world = {
+    gravity = function() return G end,
+    collides = function(c) return ground_y ~= nil and c.y + c.radius >= ground_y end,
+  },
   depth = { OBJECTS = 5, BEHIND_TERRAIN = 2 },
 }
 
@@ -48,6 +52,7 @@ move(w)
 check("a falling worm in a 30% gravity zone loses 70% of gravity", near(w.vy, -G * 0.7) and w.vx == 1, w.vy)
 local first = move -- installing another set registers its own hook
 local heavy = require("lib/map_zones").install({ { params = { size = area(200, 200, 200, 200), gravity_pct = 200 } } }, {}, false)
+local heavy_move = move
 move = first
 local hx, hy = require("lib/map_zones").accel(heavy[1], G)
 check("a 200% gravity zone pulls down as hard again", hx == 0 and near(hy, G), hy)
@@ -63,6 +68,29 @@ local mine = { kind = "mine", x = 600, y = 200, vx = 0, vy = 0, impulse = functi
 move(mine)
 check("a mine in the wind is pushed up through impulse", pushed and math.abs(pushed[1]) < 1e-9 and near(pushed[2], -G * 0.5),
   pushed and pushed[2])
+
+
+-- A mine lying on land in a heavier zone would bounce in place for ever, and WA would wait on it.
+local function mine_at(x, y)
+  local m = { kind = "mine", x = x, y = y, vx = 0, vy = 0 }
+  m.impulse = function(_, dx, dy) m.pushed = { dx, dy } end
+  return m
+end
+local flying = mine_at(200, 200)
+heavy_move(flying)
+check("a mine in the air in a 200% zone is pulled down", flying.pushed and near(flying.pushed[2], G))
+ground_y = 205
+local lying = mine_at(200, 200)
+heavy_move(lying)
+check("a mine lying on land in a 200% zone is left alone", lying.pushed == nil)
+local up = mine_at(600, 200)
+move(up)
+check("a mine lying on land in a wind weaker than gravity stays put", up.pushed == nil)
+local lifted = mine_at(600, 200)
+require("lib/map_zones").install({}, { { params = { size = area(600, 200, 200, 100), direction = 270, strength_pct = 150 } } }, false)
+move(lifted)
+check("a wind stronger than gravity lifts a lying mine", lifted.pushed and near(lifted.pushed[2], -G * 1.5))
+ground_y = nil
 
 check("no air column before the first turn", airflow.push(600, 240) == 0)
 for _, f in ipairs(hooks.turn_start) do f() end

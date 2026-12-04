@@ -8,8 +8,10 @@
 -- A zone is a circle, a rectangle or an outline (wf-lib/map_shapes), the outline to follow an irregular cavern.
 -- Everything it draws sits behind the land.
 --
--- They move worms in the air, missiles and mines. A standing worm stays put, and mines and missiles are pushed with
--- object:impulse, which WA doesn't wait on, so a zone never holds a turn from ending.
+-- They move worms in the air, and missiles and mines (through object:impulse). A standing worm stays put, and so does
+-- a mine or missile lying on land: WA lets a body rest only once both its speeds are 0 with land below it, and a
+-- zone pulling on one there keeps it bouncing in place (in a 200% zone the pull passes the 0.4 px/frame below which
+-- WA stops a bounce), so the turn never ends, or the first one never starts. A zone that would lift it still does.
 
 local shapes = require("wf-lib/map_shapes")
 
@@ -30,6 +32,14 @@ local AIRBORNE = {
 
 local function inside(z, x, y)
   return shapes.inside(z.shape, x, y)
+end
+
+-- A mine or missile on land: a circle of 3 px two pixels under its centre meets it, as it does under every
+-- mine lying still or bouncing in place.
+local GROUND = { x = 0, y = 0, radius = 3, with = { "terrain" } }
+local function lying(body)
+  GROUND.x, GROUND.y = body.x, body.y + 2
+  return wa.world.collides(GROUND)
 end
 
 -- A zone from its map object: its shape, and a gravity's share or a wind's way and push.
@@ -102,6 +112,7 @@ function M.install(gravity, wind, heli)
       end
     end
     if ax == 0 and ay == 0 then return end
+    if kind ~= "worm" and g + ay >= 0 and lying(body) then return end
     if kind == "worm" then
       body.vx, body.vy = body.vx + ax, body.vy + ay
     else
