@@ -61,6 +61,27 @@ for _, f in ipairs(hooks.turn_start) do f() end
 local fx, fy = airflow.push(600, 240)
 check("the wind blows the Fans' air up through the zone", fy < 0 and math.abs(fx) < 1e-9, fy)
 
+-- An L-shaped outline, clockwise on screen: the cavern's bend.
+local L = { { x = 0, y = 0 }, { x = 100, y = 0 }, { x = 100, y = 40 }, { x = 40, y = 40 }, { x = 40, y = 100 }, { x = 0, y = 100 } }
+local zz = require("lib/map_zones")
+local cave = zz.install({ { name = "Cave", params = { size = area(50, 50, 10, 10), gravity_pct = 0, shape = "outline", outline = L } } }, {}, false)[1]
+check("an outline zone's box is its corners'", cave.x1 == 0 and cave.y1 == 0 and cave.x2 == 100 and cave.y2 == 100)
+check("inside the L's arms", zz.inside(cave, 80, 20) and zz.inside(cave, 20, 80))
+check("not in the L's missing corner", not zz.inside(cave, 80, 80))
+local tris = zz.triangles(L)
+check("six corners make four triangles", #tris == 4, #tris)
+local covered = 0
+for _, t in ipairs(tris) do
+  local a, b, c = t[1], t[2], t[3]
+  covered = covered + math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2
+end
+check("the triangles cover the L exactly", covered == 100 * 40 + 40 * 60, covered)
+local reversed = {}
+for i = #L, 1, -1 do reversed[#reversed + 1] = L[i] end
+check("an anticlockwise outline cuts the same", #zz.triangles(reversed) == 4)
+local short = zz.install({ { name = "Short", params = { size = area(50, 50, 10, 10), gravity_pct = 0, shape = "outline", outline = { L[1], L[2] } } } }, {}, false)[1]
+check("fewer than 3 corners falls back to the rectangle", not short.poly and short.x1 == 45)
+
 loads = {}
 check("no zones, nothing installed", require("lib/map_zones").install({}, {}, false) == nil and #loads == 0)
 require("lib/map_zones").install({}, wind, true)

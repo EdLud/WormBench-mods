@@ -1344,6 +1344,8 @@ category = "Zones"
 description = "A blue area where worms in the air, missiles and mines fall slower."
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 300], min = 20, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make, to follow a cavern." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
   { key = "gravity_pct", type = "int", label = "Gravity (%)", min = 0, max = 200, default = 30, description = "How much of the world's gravity is left inside: 0 floats, 100 is normal, above 100 pulls harder." },
 ]
 
@@ -1354,6 +1356,8 @@ category = "Zones"
 description = "An area of wind that pushes worms in the air, missiles and mines its way, drawn as streaks of air."
 params = [
   { key = "size", type = "area", label = "Size", default = [400, 200], min = 20, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make, to follow a cavern." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
   { key = "direction", type = "angle", label = "Direction", default = 0, description = "Where it blows: 0 right, 90 down, 180 left, 270 up." },
   { key = "strength_pct", type = "int", label = "Strength (%)", min = 1, max = 300, default = 60, description = "Its push, as a percentage of the world's gravity: 100 lifts a falling worm as hard as gravity pulls it, when it blows up." },
 ]
