@@ -177,9 +177,26 @@ function magnet.setup()
     end
   end)
 
+  -- Magnets let go of WA's mines and missiles 300 frames after the turn ends.
+  -- A retreat that runs out counts as the end: with damage to show, WA waits
+  -- for the world to settle before its turn end, and a grenade the field
+  -- holds never settles.
+  local function turn_over()
+    for _, m in ipairs(magnets) do m.ended_at = m.ended_at or m.age end
+  end
+
+  local retreating = false
+  wa.on.turn_retreat(function() retreating = true end)
+  wa.on.frame(function()
+    if retreating and wa.world.retreat() <= 0 then
+      retreating = false
+      turn_over()
+    end
+  end)
+
   wa.on.turn_end(function()
-    turn_open = false
-    for _, m in ipairs(magnets) do m.ended_at = m.age end
+    turn_open, retreating = false, false
+    turn_over()
   end)
 
   on_missile(function(missile)
