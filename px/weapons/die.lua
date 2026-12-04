@@ -21,6 +21,7 @@ function weapon.setup()
     -- (a replay test, 2026-12-04). Without Ctrl, nothing (script_safe_kamikaze; the
     -- Kamikaze Rocket's rule).
     fire = function(worm)
+      if worm.hp <= 0 or worm.state == "dying" then return "eat" end -- dying already
       if not wa.world.keys().ctrl then
         require("lib/weapon_hint").notice(worm, "Hold Ctrl and press Space\nto use Die.")
         return "eat"

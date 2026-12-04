@@ -47,6 +47,9 @@ check(notices[#notices] and notices[#notices]:find("Ctrl"), "it says to hold Ctr
 keys = { ctrl = true }
 check(send(wa.msg.FIRE_WEAPON) == "eat" and worm.held == 2, "Ctrl + Space: a unit spent, WA's fire eaten")
 check(hit and hit.amount == 80 and hit.react == false and worm.hp == 0 and died, "a hit for all its health, then WA's death")
+hit = nil
+check(send(wa.msg.FIRE_WEAPON) == "eat" and worm.held == 2 and hit == nil,
+  "pressed again while it dies: nothing, no unit spent (a replay, 2026-12-04)")
 
 if failed > 0 then
   print(failed .. " check(s) failed")
