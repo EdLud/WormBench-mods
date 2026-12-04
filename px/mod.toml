@@ -2549,6 +2549,15 @@ icon = "sprites/weap_util_crate/icon.png"
 default_position = { row = "F12", column = 7 }
 
 [[components]]
+id = "px.die"
+type = "weapon"
+name = "Die"
+description = "Hold Ctrl and press Space: the worm dies at once and blows up as a dying worm does, which ends the turn."
+entry = "components/weapon.lua"
+icon = "sprites/die/icon.png"
+default_position = { row = "F12", column = 8 }
+
+[[components]]
 id = "px.helicopter"
 type = "weapon"
 name = "Helicopter"

@@ -825,6 +825,18 @@ crate_pct = 6.0976
 row = "F12"
 column = 3
 
+[weapon_settings."px.die"]
+# Die, PX slot select_worm
+ammo = -1
+delay = 0
+after_use = "end"
+crate_pct = 0
+remembered = true
+
+[weapons."px.die"]
+row = "F12"
+column = 4
+
 [weapon_settings."px.shield_gun"]
 # Shield Gun, PX slot freeze
 ammo = 1
@@ -837,7 +849,7 @@ remembered = true
 
 [weapons."px.shield_gun"]
 row = "F12"
-column = 4
+column = 5
 
 [weapon_settings."px.lightning_strike"]
 # Lightning Strike, PX slot magic_bullet
