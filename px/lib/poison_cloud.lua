@@ -11,35 +11,49 @@ local abs = math.abs
 
 cloud.sprites = { SMOKE }
 
-local function finish_candidate(worms, confirmed)
+local function finish_candidate(confirmed)
   local ending = pending_end
   pending_end = nil
   if not ending then return end
   if not confirmed then
-    for _, w in ipairs(worms) do if w.turn then return end end
+    for _, w in ipairs(wa.worms.all()) do if w.turn then return end end
   end
   for _, s in ipairs(ending) do s.turns = s.turns - 1 end
 end
-local looks = setmetatable({}, { __mode = "k" })
-
 local function random_signed()
   return wa.random(-10000, 10000) / 10000
 end
 
+-- Puffs that ran out, reused for new ones. A puff lives about 5 seconds,
+-- long enough for Lua's collector to count it as old, and old garbage
+-- waits for a full collection. `spin` and `scale` are the puff's look,
+-- picked when it's first drawn; the simulation never reads them.
+local spare, spares = {}, 0
+
 local function puff(x, y, speed)
-  return { x = x, y = y, age = 0, life = 240 + 40 * random_signed(),
-    vx = speed * random_signed(), vy = speed * random_signed() }
+  local p
+  if spares > 0 then
+    p = spare[spares]; spare[spares] = nil; spares = spares - 1
+  else
+    p = { x = 0, y = 0, age = 0, life = 0, vx = 0, vy = 0, spin = false, scale = false }
+  end
+  p.x, p.y, p.age = x, y, 0
+  p.life = 240 + 40 * random_signed()
+  p.vx = speed * random_signed()
+  p.vy = speed * random_signed()
+  p.spin, p.scale = false, false
+  return p
 end
 
 local wx, wy, ww, wn = {}, {}, {}, nil
-local function gather(worms)
+local function gather()
   wn = 0
-  for _, w in ipairs(worms) do
+  for _, w in ipairs(wa.worms.all()) do
     if w.hp > 0 then wn = wn + 1; wx[wn], wy[wn], ww[wn] = w.x, w.y, w end
   end
 end
 
-local function move(p, poison, worms, random, solid)
+local function move(p, poison, random, solid)
   local x, y, vx, vy = p.x, p.y, p.vx, p.vy
   local age = p.age + 1
   p.age = age
@@ -53,7 +67,7 @@ local function move(p, poison, worms, random, solid)
     if abs(vx) < 0.1 and abs(vy) < 0.1 then break end
   end
   if poison > 0 and age % 8 == 0 then
-    if not wn then gather(worms) end
+    if not wn then gather() end
     for k = 1, wn do
       if abs(wx[k] - x) < 20 and abs(wy[k] - y) < 20 then ww[k]:poison(poison) end
     end
@@ -83,15 +97,18 @@ function cloud.release(spec)
     size_from = size[1], size_to = size[2] }
   for _ = 1, spec.puffs or 0 do s.puffs[#s.puffs + 1] = puff(s.x, s.y, s.speed) end
   local function step(a)
-    local worms = wa.worms.all()
-    finish_candidate(worms, false)
+    finish_candidate(false)
     local puffs, random, solid = s.puffs, wa.random, wa.land.solid
     local n, kept = #puffs, 0
     wn = nil
     for i = 1, n do
       local p = puffs[i]
-      move(p, s.poison, worms, random, solid)
-      if p.age <= p.life then kept = kept + 1; puffs[kept] = p end
+      move(p, s.poison, random, solid)
+      if p.age <= p.life then
+        kept = kept + 1; puffs[kept] = p
+      else
+        spares = spares + 1; spare[spares] = p
+      end
     end
     for i = kept + 1, n do puffs[i] = nil end
     if s.turns >= 0 then
@@ -111,7 +128,7 @@ end
 function cloud.setup()
   wa.on.worm_message(function(_, msg)
     if msg == wa.msg.TURN_STARTED then
-      finish_candidate({}, true)
+      finish_candidate(true)
     elseif not pending_end then
       pending_end = {}
       for _, s in ipairs(clouds) do pending_end[#pending_end + 1] = s end
@@ -130,17 +147,18 @@ function cloud.setup()
         local puffs, color, from, to = s.puffs, s.color, s.size_from, s.size_to
         for i = 1, #puffs do
           local p = puffs[i]
-          local v = looks[p]
-          if not v then
-            v = { rotation = wa.draw.random() * 6, size = from + 0.1 * (wa.draw.random() * 2 - 1) }
-            looks[p] = v
+          local spin, size = p.spin, p.scale
+          if not spin then
+            spin = wa.draw.random() * 6
+            size = from + 0.1 * (wa.draw.random() * 2 - 1)
+            p.spin, p.scale = spin, size
           end
-          local age, size = p.age, v.size
+          local age = p.age
           local t = age / p.life
           if t > 1 then t = 1 end
           local side = 32 * (size + (to - size) * t)
           list[n + 1], list[n + 2], list[n + 3], list[n + 4] = p.x, p.y, side, side
-          list[n + 5], list[n + 6], list[n + 7] = v.rotation + age * 0.05, 0, floor(255 - 220 * t) * 0x1000000 + color
+          list[n + 5], list[n + 6], list[n + 7] = spin + age * 0.05, 0, floor(255 - 220 * t) * 0x1000000 + color
           n = n + 7
           if n == MAX then PUFF:boxes(list, 4096); n = 0 end
         end
