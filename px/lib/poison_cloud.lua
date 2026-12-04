@@ -136,7 +136,9 @@ function cloud.setup()
   end, { msgs = { FINISH_TURN, wa.msg.TURN_STARTED } })
   -- One brush and one list of boxes, refilled each frame: no tables made.
   local MAX = 4096 * 7
-  local PUFF = wa.draw.brush{ sprite = SMOKE, depth = wa.depth.OBJECTS }
+  -- Depth 0, the nearest there is: a cloud covers everything in the world,
+  -- held weapons and the front water too. Only fog and the HUD go over it.
+  local PUFF = wa.draw.brush{ sprite = SMOKE, depth = 0 }
   local list = {}
   wa.on.draw(function()
     if not clouds[1] then return end
