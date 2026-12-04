@@ -17,7 +17,7 @@ package.loaded["lib/electrical"] = { register = function(p) providers[p.kind] = 
 local on = { frame = {}, turn_start = {}, turn_end = {}, worm_message = {} }
 local wind, set_winds = 0.1, 0
 local keys = {}
-local worms, actors = {}, {}
+local worms, actors, missiles = {}, {}, {}
 local explosions, removed, repels = 0, 0, 0
 local spawns, clock = {}, 0
 
@@ -59,7 +59,7 @@ wa = {
       return a
     end,
   },
-  missiles = { all = empty }, mines = { all = empty }, oil = { all = empty }, crates = { all = empty },
+  missiles = { all = function() return missiles end }, mines = { all = empty }, oil = { all = empty }, crates = { all = empty },
   on = {},
 }
 for name, hooks in pairs(on) do wa.on[name] = function(f) hooks[#hooks + 1] = f end end
@@ -147,6 +147,18 @@ para.x = v.x + 20; para.vy = 0
 frames(1)
 check("a parachute beside the column isn't lifted", para.vy == 0, para.vy)
 for _ = 1, 3 do table.remove(worms) end
+missiles = {
+  { x = v.x + 5, y = v.y - 40, vx = 0, vy = 2, wind = 1 },
+  { x = v.x, y = v.y - 40, vx = 0, vy = 2, wind = 0 },
+  { x = v.x - 5, y = v.y - 40, vx = 3, vy = 2, wind = 0.5 },
+}
+frames(1)
+check("a missile the wind moves rises", near(missiles[1].vy, 2 - airflow.lift(v.x + 5, v.y - 40)), missiles[1].vy)
+check("hanging still sideways, it drifts out of the column", missiles[1].vx == 0.1, missiles[1].vx)
+check("one the wind doesn't move isn't lifted", missiles[2].vy == 2 and missiles[2].vx == 0)
+check("lifted by its wind factor, its sideways speed kept",
+  near(missiles[3].vy, 2 - 0.5 * airflow.lift(v.x - 5, v.y - 40)) and missiles[3].vx == 3, missiles[3].vy)
+missiles = {}
 
 print("damage and the grate")
 v.on.hit(v, { kind = "blast", damage = 8 })

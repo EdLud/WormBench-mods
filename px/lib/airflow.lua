@@ -1,7 +1,8 @@
 -- The air the Fans blow: a column along each running fan's airflow. Upright
 -- fans lift the pack vehicles where their worm is (the Hang-Glider and the
--- Hot Air Balloon) and, from the Fan itself, worms on a parachute; every
--- running fan pushes bowling balls along its flow.
+-- Hot Air Balloon) and, from the Fan itself, worms on a parachute and the
+-- missiles the wind moves; every running fan pushes bowling balls along its
+-- flow.
 
 local airflow = {}
 

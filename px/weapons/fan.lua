@@ -1,6 +1,6 @@
 -- Fan: a placed fan that blows for a few turns. On its side it adds to the
--- wind; upright it lifts worms on a parachute, Hang-Gliders, Hot Air Balloons
--- and flames. Knock its
+-- wind; upright it lifts the missiles the wind moves, worms on a parachute,
+-- Hang-Gliders, Hot Air Balloons and flames. Knock its
 -- grate off and its blades hit whatever stands in front of them.
 
 local weapon = {}
@@ -356,11 +356,25 @@ function weapon.setup()
     written, contributed = total, sum ~= 0
   end
 
+  -- A missile's wind factor, 0 for one the wind doesn't move. The 1.0.0 DLL
+  -- has no `wind` on objects: there fans lift no missiles.
+  local reads_wind
+  local function wind_of(m)
+    if reads_wind == nil then
+      local ok, wind = pcall(function() return m.wind end)
+      reads_wind = ok and type(wind) == "number"
+      if not reads_wind then wa.log("Fan: this DLL can't read a missile's wind, so fans lift no missiles") end
+    end
+    return reads_wind and m.wind or 0
+  end
+
   -- An upright fan's rising air lifts a worm on a parachute (the stock
-  -- Parachute, the Umbrella, Wings), as PX's lifts anything parachuting.
-  -- A worm a pack has taken (the Hang-Glider, the Hot Air Balloon) is lifted
-  -- by its vehicle, from the same column.
-  local function lift_parachutes(f)
+  -- Parachute, the Umbrella, Wings) and every missile the wind moves, by its
+  -- wind factor, as PX's lifts anything the wind moves; a missile hanging
+  -- still sideways drifts out of the column. A worm a pack has taken (the
+  -- Hang-Glider, the Hot Air Balloon) is lifted by its vehicle, from the same
+  -- column.
+  local function lift_air(f)
     local s = f.source
     local half = s.reach / 2
     local near = { s.x, s.y - half, half + s.half_width + 1 }
@@ -370,12 +384,21 @@ function weapon.setup()
         if lift > 0 then w.vy = w.vy - lift end
       end
     end
+    if reads_wind == false then return end
+    for _, m in ipairs(wa.missiles.all { near = near }) do
+      local wind = wind_of(m)
+      local lift = wind > 0 and airflow.strength(s, m.x, m.y) or 0
+      if lift > 0 then
+        m.vy = m.vy - lift * wind
+        if math.abs(m.vx) < 0.001 then m.vx = m.x > s.x and 0.1 or -0.1 end
+      end
+    end
   end
 
   wa.on.frame(function()
     update_wind()
     for _, f in ipairs(fans) do
-      if f.vertical and active(f) then lift_parachutes(f) end
+      if f.vertical and active(f) then lift_air(f) end
     end
     -- Upright fans throw flames upward: the stock flame push spreads them
     -- out from the blades, standing in for a column of rising air.
