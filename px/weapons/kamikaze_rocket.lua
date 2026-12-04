@@ -72,7 +72,7 @@ function weapon.setup()
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON then
-      if worm.weapon ~= "px.kamikaze_rocket" then return end
+      if worm.weapon ~= "px.kamikaze_rocket" or require("lib/tool_fire")(worm) then return end
       if not wa.world.keys().ctrl then
         require("lib/weapon_hint").notice(worm, "Hold Ctrl and press Space\nto use the Kamikaze Rocket.")
         return "eat"

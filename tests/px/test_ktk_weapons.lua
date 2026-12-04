@@ -261,6 +261,12 @@ do
   shield.definition.on_explode({ x = 500.6, y = 500.2, worm = shooter })
   check("shield: stamped centred on the burst, in its own colours",
     #stamps == 1 and stamps[1].x == 500 and stamps[1].y == 500 and stamps[1].true_colour == true)
+  -- Near the map's top, it goes down until it fits: no land is above the top row.
+  shield.definition.on_explode({ x = 300.2, y = 12.7, worm = shooter })
+  check("shield: at the map's top, down till it fits (its middle 50 px down)", stamps[2] and stamps[2].y == 50, stamps[2] and stamps[2].y)
+  check("shield: and its ring bursts there", bursts[#bursts].y == 50)
+  table.remove(stamps, 2)
+  table.remove(bursts)
   local trapped, kept = 0, 0
   for x = 530 - 4, 530 + 5 do
     for y = 520 - 13, 520 + 6 do

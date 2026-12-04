@@ -304,6 +304,18 @@ step()
 check(not shared.on_ladder(worm), "gone, nobody's on it")
 check(not tops[2].alive, "its top goes with it")
 
+-- In a rope chain WA sends Space in mid-air as a fire too, and throws the rope again:
+-- no ladder then (a replay, 2026-12-03). On the rope, Enter is the weapon's fire.
+local spawned = #actors
+worm.taken, worm.state = false, "jumping"
+check(send(worm, wa.msg.FIRE_WEAPON) == nil and #actors == spawned, "Space in a rope chain, mid-air: the rope's, no ladder")
+worm.state = "after_rope"
+send(worm, wa.msg.FIRE_WEAPON)
+check(#actors == spawned, "just off the rope: no ladder either")
+worm.state = "roping"
+send(worm, wa.msg.FIRE_WEAPON)
+check(#actors == spawned + 1, "Enter on the rope: a ladder")
+
 if failed > 0 then
   print(failed .. " check(s) failed")
   os.exit(1)

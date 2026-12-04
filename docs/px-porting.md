@@ -1249,6 +1249,23 @@ and the number. PX's heal sound named "MedPack", not "Medkit 25", so PX's
 was silent. Not ported: the take-out (`pkit`, `akit`), as Climb's, and
 Forbidden Fruit.
 
+## Weap/Util Crate and Die
+
+`px.weap_util_crate` is PX's Weap/Util Crate (`utility_all_crates`, the
+Weapon Crate's library), KTK 3.3's Skip Go slot. It takes everything from
+`px.weapon_crate` but its icon (PX's KTK one) and what it teleports in 40
+pixels ahead: a weapon or a utility crate by PX's `RandomInt(1, 2)`, the
+contents WA's pick.
+
+`px.die` is PX's Die (`weapon_die`), KTK 3.3's Select Worm slot. PX set the
+worm's health to 0 and its state to `WS_DEATH`; `script_safe_kamikaze` let
+it fire only for about a second after Ctrl. The port takes the Kamikaze
+Rocket's rule instead (Ctrl held with Space; without it a notice and no unit
+spent), then `worm:hit{ amount = hp, react = false }` and `worm:die()`. A
+replay test (2026-12-04) showed WA's death from there: dying at once, dead
+85 frames on, and WA's log "loses turn by dying". PX's take-out
+(`wdielnk`, the plain worm) isn't claimed.
+
 ## Lockstep
 
 The pack uses lockstep `worm_message`, `turn_start`, and `death` events.

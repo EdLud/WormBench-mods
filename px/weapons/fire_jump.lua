@@ -42,7 +42,7 @@ function weapon.setup()
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON then
-      if worm.weapon == "px.fire_jump" and worm:ammo("px.fire_jump") ~= 0 then
+      if worm.weapon == "px.fire_jump" and worm:ammo("px.fire_jump") ~= 0 and not require("lib/tool_fire")(worm) then
         winding[worm.id] = 0
       end
       return

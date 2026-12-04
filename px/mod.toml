@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.121"
+version = "0.20.123"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -2593,6 +2593,26 @@ description = "Place a weapon crate in front of the worm; one per team per round
 entry = "components/weapon.lua"
 icon = "sprites/weapon_crate/icon.png"
 default_position = { row = "F12", column = 4 }
+
+[[components]]
+id = "px.weap_util_crate"
+type = "weapon"
+name = "Weap/Util Crate"
+authors = ["StepS", "rafa``2"]
+credits = "with 0rang3"
+description = "Place a crate in front of the worm, a weapon or a utility crate at even odds."
+entry = "components/weapon.lua"
+icon = "sprites/weap_util_crate/icon.png"
+default_position = { row = "F12", column = 7 }
+
+[[components]]
+id = "px.die"
+type = "weapon"
+name = "Die"
+description = "Hold Ctrl and press Space: the worm dies at once and blows up as a dying worm does, which ends the turn."
+entry = "components/weapon.lua"
+icon = "sprites/die/icon.png"
+default_position = { row = "F12", column = 8 }
 
 [[components]]
 id = "px.helicopter"

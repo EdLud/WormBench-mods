@@ -10,7 +10,7 @@
 # this bundle only replaces the flight builder.
 id = "wfws.sdk"
 name = "WFWS Engine SDK"
-version = "1.2.2"
+version = "1.3.0"
 author = "red / WFWS-E"
 api_version = 5
 format_version = 2
@@ -36,3 +36,4 @@ asset_namespace = "wf-lib/wfws"
 "wf-lib/wfws_airstrike" = "lib/wfws_airstrike.lua"
 "wf-lib/wfws_firing" = "lib/wfws_firing.lua"
 "wf-lib/wfws_trail" = "lib/wfws_trail.lua"
+"wf-lib/wfws_scripts" = "lib/wfws_scripts.lua"

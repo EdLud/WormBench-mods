@@ -5,6 +5,7 @@ local actions, order = {}, {}
 -- id -> { instant, auto }: each weapon's data (instant_use, auto_use), from its configure.
 local declared = {}
 local installed, last_digit
+local tool_fire = require("lib/tool_fire")
 function controls.register(id, callbacks)
   assert(not actions[id], "duplicate turn control: " .. id)
   callbacks.id = id
@@ -37,6 +38,7 @@ function controls.setup()
       local callbacks = actions[worm.weapon]
       if callbacks and callbacks.choose then callbacks.choose(worm, digit) end
     elseif msg == wa.msg.FIRE_WEAPON then
+      if tool_fire(worm) then return end -- the rope thrown again, not this utility
       local callbacks = actions[worm.weapon]
       if not (callbacks and callbacks.fire) then return end
       -- A held worm (the Swim Suit's swimmer) uses instant-use utilities only.
