@@ -1046,6 +1046,7 @@ local BEAM_KEYS = {
   on_taze_mine = true,
   cut = true,
   cut_shape = true,
+  cut_interval = true,
   impact_radius = true,
   fire = true,
   sparks = true,
@@ -1493,33 +1494,19 @@ local function beam_mark_hit(b, key, frame)
   b.hit[key] = (b.hit_cooldown > 0) and frame or true
 end
 
-local function beam_apply_cut(b, cur_frame)
-  if not b.cut_enabled then return end
-  if not (wa.land and wa.land.cut) then return end
-  if not b.live_aim then
-    if b.cut_done then return end
-    b.cut_done = true
-  else
-    local cur = cur_frame or now_frame()
-    local cut_interval = math.max(3, b.hit_cooldown > 0 and b.hit_cooldown or 4)
-    if b.last_cut_frame ~= nil and (cur - b.last_cut_frame) < cut_interval then
-      return
-    end
-    b.last_cut_frame = cur
-    b.cut_done = true
-  end
+local function beam_stamp_cut_at(b, cx, cy)
   if b.cut_shape == "drill" then
     pcall(wa.land.cut, {
-      x = b.ex,
-      y = b.ey,
+      x = cx,
+      y = cy,
       shape = "drill",
     })
   elseif b.cut_shape == "torch" then
     local cf = (b.dx < -1e-4 or (math.abs(b.dx) <= 1e-4 and (b.facing or 1) < 0)) and -1 or 1
     local ca = math.max(-1, math.min(1, tonumber(b.dy) or 0))
     pcall(wa.land.cut, {
-      x = b.ex,
-      y = b.ey,
+      x = cx,
+      y = cy,
       shape = "torch",
       facing = cf,
       angle = ca,
@@ -1527,12 +1514,61 @@ local function beam_apply_cut(b, cur_frame)
   else
     local rad = math.max(1, math.min(200, math.floor(b.cut + 0.5)))
     pcall(wa.land.cut, {
-      x = b.ex,
-      y = b.ey,
+      x = cx,
+      y = cy,
       shape = "circle",
       radius = rad,
     })
   end
+end
+
+local function beam_apply_cut(b, cur_frame)
+  if not b.cut_enabled then return end
+  if not (wa.land and wa.land.cut) then return end
+  if not b.live_aim then
+    if b.cut_done then return end
+    b.cut_done = true
+    beam_stamp_cut_at(b, b.ex, b.ey)
+    return
+  end
+
+  local cur = cur_frame or now_frame()
+  local cut_interval = b.cut_interval or 2
+  local aim_changed = b.last_cut_dx ~= nil and (
+    math.abs(b.dx - b.last_cut_dx) > 1e-4 or math.abs(b.dy - b.last_cut_dy) > 1e-4
+  )
+  local move_d = (b.last_cut_x ~= nil and b.last_cut_y ~= nil)
+    and math.sqrt((b.ex - b.last_cut_x) ^ 2 + (b.ey - b.last_cut_y) ^ 2)
+    or nil
+
+  if b.last_cut_frame ~= nil and (cur - b.last_cut_frame) < cut_interval then
+    if not (aim_changed and move_d ~= nil and move_d >= 4) then
+      return
+    end
+  end
+
+  if aim_changed and move_d ~= nil and b.last_cut_frame ~= nil and (cur - b.last_cut_frame) <= (cut_interval + 2) then
+    local step_px = (b.cut_shape == "circle") and math.max(4, math.min(16, (b.cut or 8) * 0.75)) or 8
+    if move_d > step_px and move_d <= 64 then
+      local steps = math.min(6, math.floor(move_d / step_px))
+      for i = 1, steps - 1 do
+        local frac = i / steps
+        beam_stamp_cut_at(
+          b,
+          b.last_cut_x + (b.ex - b.last_cut_x) * frac,
+          b.last_cut_y + (b.ey - b.last_cut_y) * frac
+        )
+      end
+    end
+  end
+
+  beam_stamp_cut_at(b, b.ex, b.ey)
+  b.last_cut_frame = cur
+  b.cut_done = true
+  b.last_cut_x = b.ex
+  b.last_cut_y = b.ey
+  b.last_cut_dx = b.dx
+  b.last_cut_dy = b.dy
 end
 
 local function beam_update_live_aim(b, owner)
@@ -1817,44 +1853,97 @@ local function beam_resolve_endpoint(b)
   local first_target = nil
   local hit_terrain = false
 
-  if b.hits == "first" and wa.world and wa.world.trace then
-    local with_list = b.stop_on_terrain
-      and { "terrain", "worms", "mines", "crates", "oil" }
-      or { "worms", "mines", "crates", "oil" }
-    if b.targets == "worms" then
-      with_list = b.stop_on_terrain and { "terrain", "worms" } or { "worms" }
-    end
-    local trace_r = math.max(0, math.min(64, b.width))
-    local ignore_list = (b.spare_shooter and b.owner_handle) and { b.owner_handle } or nil
-    local ok, t = pcall(wa.world.trace, {
-      x0 = x0,
-      y0 = y0,
-      x1 = far_x,
-      y1 = far_y,
-      radius = trace_r,
-      with = with_list,
-      ignore = ignore_list,
-    })
-    if ok and t then
-      local in_land = false
-      if b.stop_on_terrain and t.starts_solid and wa.land and wa.land.solid then
-        local ok_s, s_val = pcall(wa.land.solid, x0, y0)
-        if ok_s and s_val then
+  if b.hits == "first" then
+    local has_land_trace = (wa.land ~= nil and wa.land.trace ~= nil)
+    local in_land = false
+    if b.stop_on_terrain and has_land_trace then
+      local ok_l, h = pcall(wa.land.trace, x0, y0, far_x, far_y)
+      if ok_l and h then
+        if h.starts_solid then
+          ex, ey = x0, y0
+          hit_terrain = true
           in_land = true
+        elseif h.x ~= nil and h.y ~= nil then
+          ex, ey = h.x, h.y
+          hit_terrain = true
         end
       end
-      if in_land then
-        ex, ey = x0, y0
-        first_target = nil
-        hit_terrain = true
-      elseif t.hit then
-        ex = t.x ~= nil and t.x or x0
-        ey = t.y ~= nil and t.y or y0
-        first_target = t.obj
-        hit_terrain = (t.obj == nil)
-      elseif t.starts_solid then
-        ex, ey = x0, y0
-        hit_terrain = true
+    end
+
+    if not in_land and wa.world and wa.world.trace then
+      local with_list
+      if has_land_trace then
+        with_list = (b.targets == "worms") and { "worms" } or { "worms", "mines", "crates", "oil" }
+      elseif b.targets == "worms" then
+        with_list = b.stop_on_terrain and { "terrain", "worms" } or { "worms" }
+      else
+        with_list = b.stop_on_terrain
+          and { "terrain", "worms", "mines", "crates", "oil" }
+          or { "worms", "mines", "crates", "oil" }
+      end
+      local trace_r = math.max(0, math.min(64, b.width))
+      local ignore_list = (b.spare_shooter and b.owner_handle) and { b.owner_handle } or nil
+      local max_len = math.sqrt((ex - x0) * (ex - x0) + (ey - y0) * (ey - y0))
+      local ok, t = pcall(wa.world.trace, {
+        x0 = x0,
+        y0 = y0,
+        x1 = ex,
+        y1 = ey,
+        radius = trace_r,
+        with = with_list,
+        ignore = ignore_list,
+      })
+      if ok and t then
+        if t.starts_solid then
+          local handled_overlap = false
+          if wa.world.collides then
+            local ok_c, hit_c, ov_obj = pcall(wa.world.collides, {
+              x = x0,
+              y = y0,
+              radius = trace_r,
+              with = with_list,
+              ignore = ignore_list,
+            })
+            if ok_c and hit_c and ov_obj ~= nil then
+              first_target = ov_obj
+              ex, ey = x0, y0
+              hit_terrain = false
+              handled_overlap = true
+            end
+          end
+          if not handled_overlap and t.hit and t.obj ~= nil then
+            first_target = t.obj
+            hit_terrain = false
+            if t.obj.x ~= nil and t.obj.y ~= nil then
+              local along = math.max(0, math.min(max_len, (t.obj.x - x0) * dx + (t.obj.y - y0) * dy))
+              ex = x0 + dx * along
+              ey = y0 + dy * along
+            elseif t.x ~= nil and t.y ~= nil then
+              ex, ey = t.x, t.y
+            else
+              ex, ey = x0, y0
+            end
+          elseif not handled_overlap and not has_land_trace then
+            ex, ey = x0, y0
+            hit_terrain = true
+          end
+        elseif t.hit and t.obj ~= nil then
+          first_target = t.obj
+          hit_terrain = false
+          if t.obj.x ~= nil and t.obj.y ~= nil then
+            local along = math.max(0, math.min(max_len, (t.obj.x - x0) * dx + (t.obj.y - y0) * dy))
+            ex = x0 + dx * along
+            ey = y0 + dy * along
+          else
+            ex = t.x ~= nil and t.x or x0
+            ey = t.y ~= nil and t.y or y0
+          end
+        elseif not has_land_trace and t.hit then
+          ex = t.x ~= nil and t.x or x0
+          ey = t.y ~= nil and t.y or y0
+          first_target = t.obj
+          hit_terrain = (t.obj == nil)
+        end
       end
     end
   elseif b.stop_on_terrain and wa.land and wa.land.trace then
@@ -2734,6 +2823,7 @@ function M.beam(ev, spec)
     on_taze_mine = type(spec.on_taze_mine) == "function" and spec.on_taze_mine or nil,
     cut = cut_rad,
     cut_shape = cut_shape,
+    cut_interval = math.max(1, math.floor((tonumber(spec.cut_interval) or 2) + 0.5)),
     cut_enabled = cut_enabled,
     impact_radius = math.max(0, tonumber(spec.impact_radius) or 0),
     fire = type(spec.fire) == "table" and spec.fire or nil,
@@ -2752,6 +2842,10 @@ function M.beam(ev, spec)
     on_end = type(spec.on_end) == "function" and spec.on_end or nil,
     holds_worm = (not owned_by_seq) and owner_id ~= nil and (buffer + grow + hold > 0),
     last_cut_frame = nil,
+    last_cut_x = nil,
+    last_cut_y = nil,
+    last_cut_dx = nil,
+    last_cut_dy = nil,
     impact_fired = false,
     log = spec.log == true,
     hit = {},
@@ -3001,6 +3095,9 @@ function M.beam(ev, spec)
         if b.head + 2 >= b.len then
           if b.cut_enabled and (b.hit_terrain or not b.stop_on_terrain) then
             beam_apply_cut(b, cur)
+          else
+            b.last_cut_x = nil
+            b.last_cut_y = nil
           end
           beam_fire_impact(b)
         end
