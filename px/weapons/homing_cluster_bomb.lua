@@ -59,10 +59,16 @@ weapon.missile_sprite = {
 }
 
 local clustlets = {} -- missile id -> its homing state
-local bursts = {}
 local shooter, target
 local launching = false -- a burst now is a clustlet's, bursting as WA builds it
 
+local function nudge(lo, hi)
+  return wa.random(math.floor(lo * 65536), math.floor(hi * 65536)) / 65536
+end
+
+-- Launched as the bomb bursts, while it still counts as the team's missile:
+-- WA keeps the target's X up until the team's last missile is gone, and WA's
+-- blast doesn't push them.
 local function on_explode(ev)
   local id = ev.missile
   if not id then return end
@@ -70,11 +76,29 @@ local function on_explode(ev)
     clustlets[id] = nil
     return
   end
-  bursts[#bursts + 1] = { x = ev.x, y = ev.y - LIFT }
-end
-
-local function nudge(lo, hi)
-  return wa.random(math.floor(lo * 65536), math.floor(hi * 65536)) / 65536
+  local owner = shooter or ev.worm
+  local x, y = ev.x, ev.y - LIFT
+  for i = 1, CLUSTLETS do
+    local deg = -90 - FAN / 2 + (i - 1) * FAN / (CLUSTLETS - 1)
+    local rad = deg * math.pi / 180
+    local vx, vy = SPEED * wa.math.cos(rad), SPEED * wa.math.sin(rad)
+    if i == MIDDLE then
+      vx, vy = vx + nudge(-0.3, 0.3), vy + nudge(-1.7, 1.7)
+    else
+      vx, vy = vx + nudge(-1.8, 1.8), vy + nudge(-1.7, 1.7)
+    end
+    launching = true
+    local ok, clustlet = pcall(wa.weapons.launch, {
+      weapon = "px.homing_cluster_bomb", owner = owner, x = x, y = y, vx = vx, vy = vy,
+      missile = CLUSTLET,
+    })
+    launching = false
+    if ok and clustlet then
+      clustlets[clustlet] = homing.new({ x = target and target.x, y = target and target.y,
+        speed = HOME.speed, turn = HOME.turn, delay = HOME.delay, frames = HOME.frames,
+        sound = HOME.sound, owner = owner })
+    end
+  end
 end
 
 function weapon.definition()
@@ -98,7 +122,7 @@ function weapon.definition()
 end
 
 function weapon.setup()
-  clustlets, bursts, shooter, target, launching = {}, {}, nil, nil, false
+  clustlets, shooter, target, launching = {}, nil, nil, false
 
   wa.on.missile_frame(function(m)
     local h = m.phase == "post" and clustlets[m.id]
@@ -110,40 +134,11 @@ function weapon.setup()
   end)
 
   wa.on.worm_message(function(worm, msg)
-    if msg == wa.msg.FIRE_WEAPON and worm.weapon == "px.homing_cluster_bomb" then
-      shooter = worm
-      local t = worm.target
-      target = t and { x = t.x, y = t.y } or nil
-      return
-    end
-    if msg ~= wa.msg.FRAME_FINISH or #bursts == 0 then return end
-    local owner = shooter or worm
-    local list = bursts
-    bursts = {}
-    for _, p in ipairs(list) do
-      for i = 1, CLUSTLETS do
-        local deg = -90 - FAN / 2 + (i - 1) * FAN / (CLUSTLETS - 1)
-        local rad = deg * math.pi / 180
-        local vx, vy = SPEED * wa.math.cos(rad), SPEED * wa.math.sin(rad)
-        if i == MIDDLE then
-          vx, vy = vx + nudge(-0.3, 0.3), vy + nudge(-1.7, 1.7)
-        else
-          vx, vy = vx + nudge(-1.8, 1.8), vy + nudge(-1.7, 1.7)
-        end
-        launching = true
-        local ok, id = pcall(wa.weapons.launch, {
-          weapon = "px.homing_cluster_bomb", owner = owner, x = p.x, y = p.y, vx = vx, vy = vy,
-          missile = CLUSTLET,
-        })
-        launching = false
-        if ok and id then
-          clustlets[id] = homing.new({ x = target and target.x, y = target and target.y,
-            speed = HOME.speed, turn = HOME.turn, delay = HOME.delay, frames = HOME.frames,
-            sound = HOME.sound, owner = owner })
-        end
-      end
-    end
-  end, { msgs = { wa.msg.FIRE_WEAPON, wa.msg.FRAME_FINISH } })
+    if msg ~= wa.msg.FIRE_WEAPON or worm.weapon ~= "px.homing_cluster_bomb" then return end
+    shooter = worm
+    local t = worm.target
+    target = t and { x = t.x, y = t.y } or nil
+  end, { msgs = { wa.msg.FIRE_WEAPON } })
 end
 
 return weapon

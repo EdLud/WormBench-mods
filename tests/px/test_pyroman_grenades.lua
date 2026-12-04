@@ -142,8 +142,9 @@ assert(#fires == 2, "and starts its fire")
 print("Homing Digger passed")
 
 -- Homing Cluster Bomb: five clustlets fanned up from 20 pixels above the
--- blast; after 40 frames, with sound 44 three frames before, they turn 0.15 of
--- the way to the click every other frame; theirs throw no more.
+-- blast, launched as the bomb bursts; after 40 frames, with sound 44 three
+-- frames before, they turn 0.15 of the way to the click every other frame;
+-- theirs throw no more.
 reset()
 local hc_frame
 wa.on.missile_frame = function(f) hc_frame = f end
@@ -155,8 +156,9 @@ hcb.setup()
 shooter.target = { x = 400, y = 100 }
 fire("px.homing_cluster_bomb")
 def.on_explode({ missile = 0x100, x = 200, y = 100 })
+assert(#launched == 5, "five clustlets, while the bomb still counts as the team's missile")
 hook(shooter, FINISH)
-assert(#launched == 5, "five clustlets")
+assert(#launched == 5, "and none more at the frame's end")
 for i, c in ipairs(launched) do
   assert(c.y == 80 and c.missile.action == "none" and c.missile.fuse == 6000 and c.missile.explosion.power == 20)
   assert(c.vy < -8, "fanned about straight up")
