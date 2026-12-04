@@ -1,5 +1,5 @@
 -- Map shapes: the circle, rectangle or outline a map object covers (wa.map), for the kinds that take a shape
--- (zones, dark spots). Where it is, whether a point is in it, and drawing it as a soft field.
+-- (zones, dark spots). Where it is, whether a point is in it, and drawing it with a soft edge.
 --
 -- A kind with a shape declares a `shape` choice ("circle", "rectangle", "outline") and the field each uses:
 -- `radius` (a radius), `size` (an area) and `outline` (a path). The map app shows only the one in use.
@@ -14,9 +14,9 @@
 local M = {}
 
 local ART = "wf-lib/px/sprites/map_shapes/"
-M.FIELD = ART .. "field.png" -- white, its outer quarter fading: a rectangle's field
-M.DISC = ART .. "disc.png" -- white, its outer sixth fading: a circle's field
-local FEATHER = 12 -- an outline's soft edge, pixels
+M.FIELD = ART .. "field.png" -- white, its outer quarter fading: the fill and the soft edge
+local FEATHER = 12 -- the soft edge, pixels: inside a rectangle or circle, outside an outline
+local ROUND = 64 -- a circle's sides
 
 -- Whether (x, y) is in the polygon `poly` (a list of { x, y }): even-odd, a ray to the right.
 function M.in_polygon(poly, x, y)
@@ -123,7 +123,45 @@ function M.inside(s, x, y)
 end
 
 function M.load_art()
-  wa.assets.load({ sprites = { M.FIELD, M.DISC } })
+  wa.assets.load({ sprites = { M.FIELD } })
+end
+
+-- A convex shape's fill and its soft edge inside it, in brush:quads' lists of ten numbers, for one colour:
+-- `outer` the shape's corners in order and `inner` the same corners `FEATHER` in. The fill is a fan over
+-- the inner corners, the edge a strip from each outer side to its inner one.
+local function inset_lists(outer, inner, colour)
+  local fill, edge = {}, {}
+  for i = 2, #inner - 1 do
+    local a, b, c = inner[1], inner[i], inner[i + 1]
+    for _, n in ipairs({ a.x, a.y, b.x, b.y, c.x, c.y, c.x, c.y, 0, colour }) do fill[#fill + 1] = n end
+  end
+  for i = 1, #outer do
+    local j = i % #outer + 1
+    local p, q, pi, qi = outer[i], outer[j], inner[i], inner[j]
+    for _, n in ipairs({ p.x, p.y, q.x, q.y, qi.x, qi.y, pi.x, pi.y, 0, colour }) do edge[#edge + 1] = n end
+  end
+  return fill, edge
+end
+
+-- A rectangle's or circle's corners and the same corners in by the soft edge (less on one too small for it).
+local function insets(s)
+  if s.kind == "rect" then
+    local f = math.min(FEATHER, s.w / 2, s.h / 2)
+    local function corners(d)
+      return { { x = s.x1 + d, y = s.y1 + d }, { x = s.x2 - d, y = s.y1 + d },
+        { x = s.x2 - d, y = s.y2 - d }, { x = s.x1 + d, y = s.y2 - d } }
+    end
+    return corners(0), corners(f)
+  end
+  local inner_r = s.r - math.min(FEATHER, s.r)
+  local outer, inner = {}, {}
+  for i = 1, ROUND do
+    local a = (i - 1) * 2 * math.pi / ROUND
+    local c, n = math.cos(a), math.sin(a)
+    outer[i] = { x = s.cx + c * s.r, y = s.cy + n * s.r }
+    inner[i] = { x = s.cx + c * inner_r, y = s.cy + n * inner_r }
+  end
+  return outer, inner
 end
 
 -- An outline's fill (its triangles, as quads whose last corner repeats the third) and its soft edge (a strip
@@ -151,35 +189,33 @@ local function outline_lists(poly, colour)
   return fill, edge
 end
 
--- A function drawing shapes as soft fields at `depth` (`blend`, "alpha" when left out): paint(s, 0xAARRGGBB).
+-- A function drawing shapes with a soft edge at `depth` (`blend`, "alpha" when left out): paint(s, 0xAARRGGBB).
 -- Inside wa.on.draw only; its brushes are made at its first call.
 function M.painter(depth, blend)
   blend = blend or "alpha"
-  local field, disc, fill, edge
+  local fill, edge
   local cache = setmetatable({}, { __mode = "k" }) -- shape -> { colour, fill, edge }: drawing only
   return function(s, colour)
-    if not field then
-      field = wa.draw.brush({ sprite = M.FIELD, blend = blend, depth = depth })
-      disc = wa.draw.brush({ sprite = M.DISC, blend = blend, depth = depth })
-      -- The field sheet's solid middle for an outline's fill; its fading top quarter for the edge,
-      -- the strip's outer side at its clear top row.
+    if not fill then
+      -- The field sheet's solid middle for the fill; its fading top quarter for the edge, each strip's
+      -- outer side at its clear top row.
       fill = wa.draw.brush({ sprite = M.FIELD, blend = blend, depth = depth, uv = { 0.45, 0.45, 0.55, 0.55 } })
       edge = wa.draw.brush({ sprite = M.FIELD, blend = blend, depth = depth, uv = { 0.45, 0, 0.55, 0.25 } })
     end
-    if s.kind == "rect" then
-      field:box(s.cx, s.cy, s.w, s.h, 0, 0, colour)
-    elseif s.kind == "circle" then
-      disc:box(s.cx, s.cy, s.r * 2, s.r * 2, 0, 0, colour)
-    else
-      local c = cache[s]
-      if not c or c.colour ~= colour then
-        local f, e = outline_lists(s.poly, colour)
-        c = { colour = colour, fill = f, edge = e }
-        cache[s] = c
+    local c = cache[s]
+    if not c or c.colour ~= colour then
+      local f, e
+      if s.kind == "poly" then
+        f, e = outline_lists(s.poly, colour)
+      else
+        local outer, inner = insets(s)
+        f, e = inset_lists(outer, inner, colour)
       end
-      fill:quads(c.fill)
-      edge:quads(c.edge)
+      c = { colour = colour, fill = f, edge = e }
+      cache[s] = c
     end
+    fill:quads(c.fill)
+    edge:quads(c.edge)
   end
 end
 
