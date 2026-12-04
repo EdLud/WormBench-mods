@@ -1,6 +1,7 @@
 -- Map zones: areas a map's layer places (wa.map) that change how things move in them.
 --
--- - A low gravity zone (px.gravity_zone) takes part of the world's gravity away: a blue field with rising motes.
+-- - A gravity zone (px.gravity_zone) keeps a share of the world's gravity: less makes things float, more pulls
+--   them down harder. A blue field whose motes rise when it's lighter than the world and fall when it's heavier.
 -- - A wind zone (px.wind_zone) pushes along its direction: drawn with the Helicopter's dash streaks. Its air also
 --   reaches the vehicles and bowling balls that read the Fans' (lib/airflow).
 --
@@ -227,9 +228,13 @@ function M.install(gravity, wind, heli)
         field:box(z.cx, z.cy, z.w, z.h, 0, 0, (0x38 << 24) | GRAVITY_TINT)
       end
       local n = math.max(6, math.min(120, math.floor(z.w * z.h / 6000)))
+      -- Rising when lighter than the world, falling when heavier, faster the further from it.
+      local pull = z.keep - 1
+      local drift = math.max(0.2, math.min(3, math.abs(pull) * 2))
       for k = 1, n do
-        local speed = 0.15 + 0.35 * hash(k, i)
-        local y = z.y2 - (hash(k, i + 7) * z.h + now * speed) % z.h
+        local speed = (0.15 + 0.35 * hash(k, i)) * drift
+        local travel = (hash(k, i + 7) * z.h + now * speed) % z.h
+        local y = pull > 0 and z.y1 + travel or z.y2 - travel
         local x = z.x1 + hash(k, i + 13) * z.w + 4 * math.sin(now * 0.02 + k)
         local fade = math.min(1, (z.y2 - y) / 40, (y - z.y1) / 40)
         if fade > 0 and (not z.poly or in_polygon(z.poly, x, y)) then

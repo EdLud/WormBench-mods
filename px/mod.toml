@@ -1339,9 +1339,9 @@ params = [
 
 [[components.map_objects]]
 id = "px.gravity_zone"
-label = "Low gravity zone"
+label = "Gravity zone"
 category = "Zones"
-description = "A blue area where worms in the air, missiles and mines fall slower."
+description = "A blue area where worms in the air, missiles and mines fall slower, or faster when its gravity is above 100%."
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 300], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make, to follow a cavern." },

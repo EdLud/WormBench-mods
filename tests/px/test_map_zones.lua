@@ -1,4 +1,4 @@
--- Map zones (lib/map_zones.lua) against a mocked WA: low gravity and wind push what's in the air inside them.
+-- Map zones (lib/map_zones.lua) against a mocked WA: gravity and wind zones push what's in the air inside them.
 --
 --   lua mods/tests/px/test_map_zones.lua        (from the engine repo root)
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
@@ -42,7 +42,12 @@ check("worms, missiles and mines only", table.concat(kinds, ",") == "worm,missil
 local function worm(x, y, state) return { kind = "worm", x = x, y = y, vx = 1, vy = 0, state = state } end
 local w = worm(200, 200, "falling")
 move(w)
-check("a falling worm in low gravity loses 70% of gravity", near(w.vy, -G * 0.7) and w.vx == 1, w.vy)
+check("a falling worm in a 30% gravity zone loses 70% of gravity", near(w.vy, -G * 0.7) and w.vx == 1, w.vy)
+local first = move -- installing another set registers its own hook
+local heavy = require("lib/map_zones").install({ { params = { size = area(200, 200, 200, 200), gravity_pct = 200 } } }, {}, false)
+move = first
+local hx, hy = require("lib/map_zones").accel(heavy[1], G)
+check("a 200% gravity zone pulls down as hard again", hx == 0 and near(hy, G), hy)
 local s = worm(200, 200, "standing")
 move(s)
 check("a standing worm stays put", s.vy == 0)
