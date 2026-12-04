@@ -17,6 +17,9 @@ local SHIELDS_MAX = 32
 local WOOSH = "sounds/shield_gun/shield_woosh.wav"
 
 local BOX = 55 -- Project X frees what is within 55 px each way of the burst
+-- No land is above the map's top row, so a shield crossing it is cut off there: it goes
+-- down until it fits, its middle 50 px (its half) below the top. Project X's was cut off.
+local HALF = 50
 local HOLE = 8 -- each of the four holes around a covered mine, crate or drum
 local PIXEL = ART .. "pixel.png" -- a one-pixel cut
 
@@ -76,7 +79,7 @@ local function worm_air(w, out)
 end
 
 local function raise(ev)
-  local x, y = ev.x // 1, ev.y // 1
+  local x, y = ev.x // 1, math.max(ev.y // 1, HALF)
   local near = { near = { x, y, BOX * 1.5 } }
   local function covered(obj)
     return math.abs(obj.x - x) <= BOX and math.abs(obj.y - y) <= BOX
