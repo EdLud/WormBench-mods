@@ -563,8 +563,11 @@ params = [
 id = "core.darkness"
 label = "Dark spot"
 category = "Light"
-description = "A dark circle, with or without the fog of war."
+description = "A dark circle, rectangle or outline, with or without the fog of war."
 params = [
+  { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "circle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make. A circle darkens through the fog of war's own shading; the others are drawn dark over the area." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
+  { key = "size", type = "area", label = "Size", default = [300, 200], min = 20, max = 20000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the dark spot's place: Map Studio drags them." },
   { key = "strength", type = "int", label = "Darkness", min = 0, max = 255, default = 200 },
 ]

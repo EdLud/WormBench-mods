@@ -3,6 +3,8 @@
 --   lua mods/tests/px/test_map_zones.lua        (from the engine repo root)
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
 package.path = root .. "?.lua;" .. package.path
+-- wf.sdk's shapes, as the bundle loader gives px.ports them.
+package.preload["wf-lib/map_shapes"] = function() return dofile(root .. "../sdk/map_shapes.lua") end
 
 local failed = 0
 local function check(name, ok, detail)
@@ -36,7 +38,8 @@ package.loaded["lib/airflow"] = nil
 local airflow = require("lib/airflow")
 local zones = require("lib/map_zones").install(gravity, wind, false)
 check("two zones", #zones == 2)
-check("the field, mote and streak art load", #loads == 2 and loads[2].sprites[1] == "sprites/helicopter/dash_line.png")
+check("the shapes', the mote's and the streak's art load", #loads == 3 and loads[1].sprites[1] == "wf-lib/px/sprites/map_shapes/field.png"
+  and loads[2].sprites[1] == "sprites/map_zones/mote.png" and loads[3].sprites[1] == "sprites/helicopter/dash_line.png")
 check("worms, missiles and mines only", table.concat(kinds, ",") == "worm,missile,mine")
 
 local function worm(x, y, state) return { kind = "worm", x = x, y = y, vx = 1, vy = 0, state = state } end
@@ -84,6 +87,8 @@ check("the triangles cover the L exactly", covered == 100 * 40 + 40 * 60, covere
 local reversed = {}
 for i = #L, 1, -1 do reversed[#reversed + 1] = L[i] end
 check("an anticlockwise outline cuts the same", #zz.triangles(reversed) == 4)
+local round = zz.install({ { name = "Round", x = 50, y = 50, params = { size = area(50, 50, 10, 10), radius = 30, gravity_pct = 0, shape = "circle", outline = L } } }, {}, false)[1]
+check("a circle zone is its radius round its place", zz.inside(round, 50 + 29, 50) and not zz.inside(round, 50 + 22, 50 + 22))
 local short = zz.install({ { name = "Short", params = { size = area(50, 50, 10, 10), gravity_pct = 0, shape = "outline", outline = { L[1], L[2] } } } }, {}, false)[1]
 check("fewer than 3 corners falls back to the rectangle", not short.poly and short.x1 == 45)
 
