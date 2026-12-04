@@ -1485,6 +1485,23 @@ do
   missile.dx, mine.dx = 0, 0
   magnet_frame(attract)
   check("and caught again from the next turn", missile.dx ~= 0 and mine.dx ~= 0)
+  -- A retreat that runs out counts as the turn's end: with damage to show,
+  -- WA waits for the world to settle before its turn end, and a grenade held
+  -- against land never settles (online, 2026-12-04 16.58.44).
+  M.retreat = 5000
+  M.turn_retreat({ worm = other, active = other })
+  M.game_frame()
+  M.retreat = 0
+  M.game_frame()
+  for _ = 1, 299 do magnet_frame(attract) end
+  missile.dx, mine.dx = 0, 0
+  magnet_frame(attract)
+  check("still held 300 frames after the retreat runs out", missile.dx ~= 0 and mine.dx ~= 0)
+  missile.dx, mine.dx = 0, 0
+  magnet_frame(attract)
+  check("let go after that, without a turn end", missile.dx == 0 and mine.dx == 0)
+  M.turn_end({ worm = other })
+  M.turn_start({ worm = w, active = w })
   -- A blast hurts it less the further off (PX's TakeExplosionDamage).
   local function blast(m, damage, dist)
     m.hit(m, { kind = "blast", damage = damage, x = m.x + dist, y = m.y, vx = 0, vy = 0 })
