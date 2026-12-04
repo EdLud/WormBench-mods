@@ -1,6 +1,6 @@
 id = "wfws.pxextraweapons"
 name = "PX Extra Weapons"
-version = "0.1.1"
+version = "0.1.2"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -81,7 +81,7 @@ id = "wfws.pxextraweapons.ghost_grenade"
 type = "weapon"
 name = "Ghost Grenade"
 authors = ["0rang3", "reddaz"]
-description = "Ghost Grenade from Project X."
+description = "Flies through land and worms alike. Press Space again to set it off where it is, or it goes off by itself after 20 seconds. Its blast leaves the land whole. Ghost Grenade from Project X."
 entry = "weapons/ghost_grenade.lua"
 icon = "sprites/ghost_grenade/icon.png"
 default_position = { row = "F9", column = 2 }

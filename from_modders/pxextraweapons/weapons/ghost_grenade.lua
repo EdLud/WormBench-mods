@@ -12,6 +12,9 @@ return {
 
   install = function(ctx)
     fx.install{ trail = false, depth = { burst = wa.depth.FRONT } }
+    -- Project X's record sets it off on Space while it flies (explode_on_space); it
+    -- meets nothing but water, so a player who doesn't know loses it off the map.
+    require("wf-lib/tooltip").hint(ctx.id, function() return "Space: throw\nSpace again: set it off" end)
     wa.weapons.replace{
       name = "Ghost Grenade",
       wep = "weps/ghost_grenade/Ghost_Grenade_WEAPON.wep",
