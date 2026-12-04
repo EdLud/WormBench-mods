@@ -133,6 +133,20 @@ check("less lift higher up", airflow.lift(v.x, v.y - 150) < airflow.lift(v.x, v.
 check("no lift beyond 3 * 64 px", airflow.lift(v.x, v.y - 3 * 64 - 20) == 0)
 check("no lift beside the column", airflow.lift(v.x + 20, v.y - 40) == 0)
 check("flames are pushed every frame", repels > 0)
+local para = worm(3, 1, 1)
+para.x, para.y, para.turn, para.state = v.x, v.y - 40, false, "parachuting"
+local glider = worm(4, 1, 1)
+glider.x, glider.y, glider.turn, glider.state, glider.taken = v.x, v.y - 40, false, "parachuting", true
+local walker = worm(5, 1, 1)
+walker.x, walker.y, walker.turn, walker.state = v.x, v.y - 40, false, "jumping"
+frames(1)
+check("a worm on a parachute above it rises", near(para.vy, -airflow.lift(para.x, para.y)), para.vy)
+check("a worm a vehicle has taken is lifted by its vehicle, not twice", glider.vy == 0, glider.vy)
+check("a worm off a parachute isn't lifted", walker.vy == 0, walker.vy)
+para.x = v.x + 20; para.vy = 0
+frames(1)
+check("a parachute beside the column isn't lifted", para.vy == 0, para.vy)
+for _ = 1, 3 do table.remove(worms) end
 
 print("damage and the grate")
 v.on.hit(v, { kind = "blast", damage = 8 })

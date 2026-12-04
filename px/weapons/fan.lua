@@ -1,5 +1,6 @@
 -- Fan: a placed fan that blows for a few turns. On its side it adds to the
--- wind; upright it lifts Hang-Gliders, Hot Air Balloons and flames. Knock its
+-- wind; upright it lifts worms on a parachute, Hang-Gliders, Hot Air Balloons
+-- and flames. Knock its
 -- grate off and its blades hit whatever stands in front of them.
 
 local weapon = {}
@@ -355,8 +356,27 @@ function weapon.setup()
     written, contributed = total, sum ~= 0
   end
 
+  -- An upright fan's rising air lifts a worm on a parachute (the stock
+  -- Parachute, the Umbrella, Wings), as PX's lifts anything parachuting.
+  -- A worm a pack has taken (the Hang-Glider, the Hot Air Balloon) is lifted
+  -- by its vehicle, from the same column.
+  local function lift_parachutes(f)
+    local s = f.source
+    local half = s.reach / 2
+    local near = { s.x, s.y - half, half + s.half_width + 1 }
+    for _, w in ipairs(wa.worms.all { near = near }) do
+      if w.state == "parachuting" and not w.taken then
+        local lift = airflow.strength(s, w.x, w.y)
+        if lift > 0 then w.vy = w.vy - lift end
+      end
+    end
+  end
+
   wa.on.frame(function()
     update_wind()
+    for _, f in ipairs(fans) do
+      if f.vertical and active(f) then lift_parachutes(f) end
+    end
     -- Upright fans throw flames upward: the stock flame push spreads them
     -- out from the blades, standing in for a column of rising air.
     for _, f in ipairs(fans) do

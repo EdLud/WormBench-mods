@@ -1,6 +1,7 @@
 -- The air the Fans blow: a column along each running fan's airflow. Upright
 -- fans lift the pack vehicles where their worm is (the Hang-Glider and the
--- Hot Air Balloon); every running fan pushes bowling balls along its flow.
+-- Hot Air Balloon) and, from the Fan itself, worms on a parachute; every
+-- running fan pushes bowling balls along its flow.
 
 local airflow = {}
 
@@ -22,7 +23,7 @@ end
 
 -- The push of one column at (x, y): full at its foot, fading with the
 -- square of the distance to nothing at its reach.
-local function strength(s, x, y)
+function airflow.strength(s, x, y)
   if not s.on then return 0 end
   local ox, oy = x - s.x, y - s.y
   local along = ox * s.dx + oy * s.dy
@@ -36,7 +37,7 @@ end
 function airflow.lift(x, y)
   local lift = 0
   for _, s in ipairs(sources) do
-    if s.dy < 0 then lift = lift + strength(s, x, y) end
+    if s.dy < 0 then lift = lift + airflow.strength(s, x, y) end
   end
   return lift
 end
@@ -45,7 +46,7 @@ end
 function airflow.push(x, y)
   local fx, fy = 0, 0
   for _, s in ipairs(sources) do
-    local f = strength(s, x, y)
+    local f = airflow.strength(s, x, y)
     if f > 0 then fx, fy = fx + f * s.dx, fy + f * s.dy end
   end
   return fx, fy
