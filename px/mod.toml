@@ -1015,24 +1015,6 @@ label = "Defenders' team"
 description = "WA team colour that owns both kings."
 
 [[components.options]]
-key = "king_width"
-type = "int"
-min = 1
-max = 200
-default = 30
-label = "King width (px)"
-description = "Width of the box whose land is the king. Project X's small king art is 20 wide, the big one 40."
-
-[[components.options]]
-key = "king_height"
-type = "int"
-min = 1
-max = 200
-default = 40
-label = "King height (px)"
-description = "Height of the box whose land is the king. Project X's small king art is 40 high, the big one 80."
-
-[[components.options]]
 key = "king1_x"
 type = "int"
 min = 0
