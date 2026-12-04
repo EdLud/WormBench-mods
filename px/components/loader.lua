@@ -84,6 +84,7 @@ local ORDER = {
   "weapons/auto_ballista",
   "weapons/kamikaze_rocket",
   "weapons/weapon_crate",
+  "weapons/weap_util_crate",
   "weapons/random_trap_crate",
   "weapons/mine_reveal",
   "weapons/portal_gun",

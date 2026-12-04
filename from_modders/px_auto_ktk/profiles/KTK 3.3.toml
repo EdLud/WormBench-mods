@@ -802,6 +802,17 @@ crate_pct = 0
 row = "F11"
 column = 5
 
+[weapon_settings."px.weap_util_crate"]
+# Weap/Util Crate, PX slot skip_go
+ammo = 1
+delay = 0
+after_use = "continue"
+crate_pct = 0
+
+[weapons."px.weap_util_crate"]
+row = "F12"
+column = 2
+
 [weapon_settings."px.sacrifice"]
 # Sacrifice, PX slot surrender
 ammo = 0
@@ -812,7 +823,7 @@ crate_pct = 6.0976
 
 [weapons."px.sacrifice"]
 row = "F12"
-column = 2
+column = 3
 
 [weapon_settings."px.shield_gun"]
 # Shield Gun, PX slot freeze
@@ -826,7 +837,7 @@ remembered = true
 
 [weapons."px.shield_gun"]
 row = "F12"
-column = 3
+column = 4
 
 [weapon_settings."px.lightning_strike"]
 # Lightning Strike, PX slot magic_bullet

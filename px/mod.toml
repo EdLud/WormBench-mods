@@ -2538,6 +2538,17 @@ icon = "sprites/weapon_crate/icon.png"
 default_position = { row = "F12", column = 4 }
 
 [[components]]
+id = "px.weap_util_crate"
+type = "weapon"
+name = "Weap/Util Crate"
+authors = ["StepS", "rafa``2"]
+credits = "with 0rang3"
+description = "Place a crate in front of the worm, a weapon or a utility crate at even odds."
+entry = "components/weapon.lua"
+icon = "sprites/weap_util_crate/icon.png"
+default_position = { row = "F12", column = 7 }
+
+[[components]]
 id = "px.helicopter"
 type = "weapon"
 name = "Helicopter"

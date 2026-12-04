@@ -91,6 +91,7 @@ return {
   ["px.thumper_nade_strike"] = "weapons/thumper_nade_strike",
   ["px.valyrian_fire"] = "weapons/valyrian_fire",
   ["px.weapon_crate"] = "weapons/weapon_crate",
+  ["px.weap_util_crate"] = "weapons/weap_util_crate",
   ["px.wind_changer"] = "weapons/wind_changer",
   ["px.windy_cluster"] = "weapons/windy_cluster",
   ["px.bible_launcher"] = "weapons/bible_launcher",
