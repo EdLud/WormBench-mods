@@ -517,7 +517,8 @@ function weapon.setup()
     if worm.turn then frame(worm) end
   end, { msgs = { wa.msg.FRAME_FINISH } })
   wa.on.worm_message(function(worm)
-    if worm.turn and worm.weapon == ID then return press(worm) end
+    -- In a rope chain, Space throws the rope again, whatever is selected.
+    if worm.turn and worm.weapon == ID and not require("lib/tool_fire")(worm) then return press(worm) end
   end, { msgs = { wa.msg.FIRE_WEAPON } })
   wa.on.turn_end(function()
     for _, s in pairs(states) do

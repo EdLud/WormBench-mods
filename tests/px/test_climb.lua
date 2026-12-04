@@ -204,6 +204,7 @@ step()
 check(worm.taken, "gripping")
 check(send(wa.msg.FIRE_WEAPON) == "eat" and worm.held == 2 and not tray["px.climb 1"] and not worm.taken,
   "Space again: off for free, its icon gone, the worm let go")
+worm.state = "standing" -- Space sends no fire in mid-air, but in a rope chain
 send(wa.msg.FIRE_WEAPON)
 step()
 check(worm.taken, "on again: gripping")

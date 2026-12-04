@@ -67,6 +67,7 @@ function weapon.setup()
   local held = {}
   wa.on.worm_message(function(worm, msg)
     local h = held[worm.id]
+    if msg == wa.msg.FIRE_WEAPON and require("lib/tool_fire")(worm) then return end -- the rope thrown again
     if msg == wa.msg.FIRE_WEAPON and h then h.firing = true end
     if msg == wa.msg.FIRE_WEAPON and worm.weapon == "px.sniper_rifle"
         and worm:ammo("px.sniper_rifle") ~= 0 then
