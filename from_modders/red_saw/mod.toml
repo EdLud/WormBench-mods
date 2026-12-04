@@ -89,6 +89,15 @@ params = [
   { key = "behind", type = "bool", label = "Behind the land", default = false, description = "Drawn behind the land rather than in front of it." },
 ]
 
+# Map Studio draws a saw as lib/saw.lua does before it's hit anything: the hub, then the blade.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/saw/sawsheet.png", frame = 3, size = [220, 220], scale = "size", behind = "behind", when = { electric = false } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 0, size = [220, 220], scale = "size", behind = "behind", when = { electric = false } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 8, size = [220, 220], scale = "size", behind = "behind", when = { electric = true } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 5, size = [220, 220], scale = "size", behind = "behind", when = { electric = true } },
+]
+
 [sprites."sprites/saw/sawsheet.png"]
 frames = 11
 fps = 15

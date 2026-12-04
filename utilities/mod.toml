@@ -559,6 +559,10 @@ params = [
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
 ]
 
+# Map Studio has no fog of war: it shows a light as a glow over its circle.
+[components.map_objects.preview]
+layers = [{ glow = 0x70FFF3D0 }]
+
 [[components.map_objects]]
 id = "core.darkness"
 label = "Dark spot"
@@ -571,3 +575,6 @@ params = [
   { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the dark spot's place: Map Studio drags them." },
   { key = "strength", type = "int", label = "Darkness", min = 0, max = 255, default = 200 },
 ]
+
+[components.map_objects.preview]
+layers = [{ fill = 0xFF000000, alpha = "strength" }]
