@@ -1,4 +1,4 @@
-id = "wfws.pxextraweapons"
+id = "px.extra_weapons"
 name = "PX Extra Weapons"
 version = "0.1.3"
 author = "Project X authors"
@@ -8,7 +8,7 @@ dependencies = ["wf.sdk", "wfws.sdk"]
 mod_icon = "sprites/pxextraweapons/icon.png"
 
 [[components]]
-id = "wfws.pxextraweapons.gravnade"
+id = "px.extra_weapons.gravnade"
 type = "weapon"
 name = "GravNade"
 authors = ["_Kilburn"]
@@ -18,7 +18,7 @@ icon = "sprites/gravnade/icon.png"
 default_position = { row = "F2", column = 1 }
 
 [[components]]
-id = "wfws.pxextraweapons.windnade"
+id = "px.extra_weapons.windnade"
 type = "weapon"
 name = "WindNade"
 authors = ["_Kilburn"]
@@ -28,7 +28,7 @@ icon = "sprites/windnade/icon.png"
 default_position = { row = "F2", column = 2 }
 
 [[components]]
-id = "wfws.pxextraweapons.fiery_grenade"
+id = "px.extra_weapons.fiery_grenade"
 type = "weapon"
 name = "Fiery Grenade"
 authors = ["Twicken"]
@@ -42,7 +42,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.hand_grenade"
+id = "px.extra_weapons.hand_grenade"
 type = "weapon"
 name = "Hand Grenade"
 authors = ["PyroMan"]
@@ -56,7 +56,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.cluster_frag"
+id = "px.extra_weapons.cluster_frag"
 type = "weapon"
 name = "Cluster Frag"
 authors = ["Curtis"]
@@ -80,7 +80,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.ghost_grenade"
+id = "px.extra_weapons.ghost_grenade"
 type = "weapon"
 name = "Ghost Grenade"
 authors = ["0rang3", "reddaz"]
@@ -94,7 +94,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.ether_balloon"
+id = "px.extra_weapons.ether_balloon"
 type = "weapon"
 name = "Ether Balloon"
 authors = ["Curtis"]
@@ -114,7 +114,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.explosive_arrow"
+id = "px.extra_weapons.explosive_arrow"
 type = "weapon"
 name = "Explosive Arrow"
 authors = ["Curtis"]
@@ -133,7 +133,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.fire-bolt"
+id = "px.extra_weapons.fire-bolt"
 type = "weapon"
 name = "Fire-Bolt"
 authors = ["Curtis"]
@@ -158,7 +158,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.homing_arrow"
+id = "px.extra_weapons.homing_arrow"
 type = "weapon"
 name = "Homing Arrow"
 authors = ["Curtis"]
@@ -178,7 +178,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.windy_arrow"
+id = "px.extra_weapons.windy_arrow"
 type = "weapon"
 name = "Windy Arrow"
 authors = ["Curtis"]
@@ -198,7 +198,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.rebounder"
+id = "px.extra_weapons.rebounder"
 type = "weapon"
 name = "Rebounder"
 authors = ["Curtis"]
@@ -218,7 +218,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.pigeon_cannon"
+id = "px.extra_weapons.pigeon_cannon"
 type = "weapon"
 name = "Pigeon Cannon"
 authors = ["Curtis"]
@@ -243,7 +243,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.staff_of_jolting"
+id = "px.extra_weapons.staff_of_jolting"
 type = "weapon"
 name = "Staff of Jolting"
 authors = ["Curtis"]
@@ -278,7 +278,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.crate_collector"
+id = "px.extra_weapons.crate_collector"
 type = "weapon"
 name = "Crate Collector"
 authors = ["0rang3"]
@@ -298,7 +298,7 @@ fps = 24
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.remote_roller_strike"
+id = "px.extra_weapons.remote_roller_strike"
 type = "weapon"
 name = "Remote Roller Strike"
 authors = ["Curtis"]
@@ -327,7 +327,7 @@ fps = 32
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.arrow_strike"
+id = "px.extra_weapons.arrow_strike"
 type = "weapon"
 name = "Exp. Arrow Strike"
 authors = ["Curtis"]
@@ -342,7 +342,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "wfws.pxextraweapons.multi-bolt_strike"
+id = "px.extra_weapons.multi-bolt_strike"
 type = "weapon"
 name = "Multi-Bolt Strike"
 authors = ["Curtis"]
