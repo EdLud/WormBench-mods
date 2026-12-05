@@ -71,6 +71,33 @@ max = 100
 label = "Electric saw chance (%)"
 description = "Chance that a map saw is electric, in percent."
 
+[[components]]
+id = "px.saw_map"
+type = "feature"
+name = "Map saws"
+description = "Places the saws a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+entry = "weapons/saw_map.lua"
+
+[[components.map_objects]]
+id = "px.saw"
+label = "Saw"
+category = "Hazards"
+description = "A stationary, invincible spinning blade, as Random saws places, belonging to no team."
+params = [
+  { key = "size", type = "int", label = "Size (%)", min = 10, max = 100, default = 40, description = "Art and collision scale; 50% is the size of the Project X saw." },
+  { key = "electric", type = "bool", label = "Electric", default = false },
+  { key = "behind", type = "bool", label = "Behind the land", default = false, description = "Drawn behind the land rather than in front of it." },
+]
+
+# Map Studio draws a saw as lib/saw.lua does before it's hit anything: the hub, then the blade.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/saw/sawsheet.png", frame = 3, size = [220, 220], scale = "size", behind = "behind", when = { electric = false } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 0, size = [220, 220], scale = "size", behind = "behind", when = { electric = false } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 8, size = [220, 220], scale = "size", behind = "behind", when = { electric = true } },
+  { sprite = "sprites/saw/sawsheet.png", frame = 5, size = [220, 220], scale = "size", behind = "behind", when = { electric = true } },
+]
+
 [sprites."sprites/saw/sawsheet.png"]
 frames = 11
 fps = 15

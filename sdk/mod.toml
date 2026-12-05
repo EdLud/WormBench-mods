@@ -21,6 +21,7 @@ replaces = ["effects.sdk"]
 "wf-lib/effects/trail" = "effects/trail.lua"
 "wf-lib/effects/px_effects" = "effects/px_effects.lua"
 "wf-lib/effects/custom_explosion" = "effects/custom_explosion.lua"
+"wf-lib/map_shapes" = "map_shapes.lua"
 
 [sprites."sprites/px_hold/aim.png"]
 fps = 15

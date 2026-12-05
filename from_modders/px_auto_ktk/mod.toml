@@ -4,7 +4,7 @@
 # px.ports' ktk.control); the automatic placement is this port's own.
 id = "px.auto_ktk"
 name = "[ALPHA] Auto KTK"
-version = "0.0.04"
+version = "0.0.05"
 author = "reddaz"
 api_version = 5
 format_version = 2
@@ -73,7 +73,7 @@ min = 10
 max = 3600
 default = 300
 label = "Attack time (seconds)"
-description = "Time the attackers have; the defenders win when it runs out."
+description = "Time the attackers have, counted while their turn clock runs; the defenders win when it runs out."
 
 [[components.options]]
 key = "timer_mode"

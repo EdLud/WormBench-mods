@@ -533,3 +533,48 @@ type = "bool"
 default = true
 label = "Skim voices"
 description = "The team whose turn it is cheers each skim off the water: Amazing, Brilliant, Excellent, then Perfect."
+
+# Maps may deal: a mission map's deal gives the teams their weapons.
+[[components]]
+id = "core.map_deal"
+type = "feature"
+name = "Maps may deal"
+description = "A map that deals weapons, as a mission's map does, gives every team those weapons at the start of the match. Without this, its deal is skipped and the profile's weapons stay."
+entry = "features/map_deal.lua"
+
+# Map lights: what a map's layer puts on it to light or darken.
+[[components]]
+id = "core.map_lights"
+type = "feature"
+name = "Map lights"
+description = "Places the lights and dark spots a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+entry = "features/map_lights.lua"
+
+[[components.map_objects]]
+id = "core.light"
+label = "Light"
+category = "Light"
+description = "A circle of light in the fog of war."
+params = [
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
+]
+
+# Map Studio has no fog of war: it shows a light as a glow over its circle.
+[components.map_objects.preview]
+layers = [{ glow = 0x70FFF3D0 }]
+
+[[components.map_objects]]
+id = "core.darkness"
+label = "Dark spot"
+category = "Light"
+description = "A dark circle, rectangle or outline, with or without the fog of war."
+params = [
+  { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "circle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make. A circle darkens through the fog of war's own shading; the others are drawn dark over the area." },
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
+  { key = "size", type = "area", label = "Size", default = [300, 200], min = 20, max = 20000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the dark spot's place: Map Studio drags them." },
+  { key = "strength", type = "int", label = "Darkness", min = 0, max = 255, default = 200 },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0xFF000000, alpha = "strength" }]
