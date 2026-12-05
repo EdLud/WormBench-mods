@@ -394,10 +394,12 @@ function weapon.setup()
     end
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
-  -- over the dash bar: 4 over its top, as the tooltip sits over the utility tray
+  -- The tooltip: where every weapon's is, the engine moving it up over the dash bar's band
+  -- (wa.hud.reserve); a DLL without the band has it 4 over the dash bar's top.
+  local reserves = wa.hud and wa.hud.reserve ~= nil
   require("lib/weapon_hint").hint("px.helicopter", function()
     if dash_options().fuel > 0 then return "Helicopter\nPress Shift to dash" end
-  end, { y = -77 })
+  end, { y = not reserves and -77 or nil })
 
   if wa.on.contact then
     wa.on.contact(function(worm, other, c)
@@ -411,9 +413,11 @@ function weapon.setup()
 
   if wa.on.hud and wa.hud.rect and wa.hud.size then
     -- The dash bar in WA's wind bar's size and look: 181x17, white line, black inside,
-    -- corners notched, its right edge 9 in as the wind bar's. Its bottom is 3 over WA's
-    -- utility tray's top (53 up), so the tray has its place over the wind bar, shown or not.
-    local BAR_W, BAR_H, BAR_RIGHT, BAR_BOTTOM = 181, 17, 9, 56
+    -- corners notched, its right edge 9 in as the wind bar's. It sits right over the wind
+    -- bar in a band it reserves (wa.hud.reserve), the utility tray going up over it, 3
+    -- over the bar. A DLL without the band has its bottom 3 over the tray's top (53 up),
+    -- so the tray has its place over the wind bar, shown or not.
+    local BAR_W, BAR_H, BAR_RIGHT, BAR_BOTTOM, BAR_GAP = 181, 17, 9, 56, 3
     local INNER_W, INNER_H = BAR_W - 4, BAR_H - 4
     local BLACK, LINE = 0xFF000000, 0xFFFCFEFC -- WA's colours.img
     local function rect(x, y, w, h, color) wa.hud.rect({ x = x, y = y, w = w, h = h, color = color }) end
@@ -423,7 +427,8 @@ function weapon.setup()
       if full <= 0 then return end
       local sw, sh = wa.hud.size()
       if sw <= 0 then return end
-      local x, y = sw - BAR_RIGHT - BAR_W, sh - BAR_BOTTOM - BAR_H
+      local x = sw - BAR_RIGHT - BAR_W
+      local y = reserves and wa.hud.reserve(BAR_H + BAR_GAP) + BAR_GAP or sh - BAR_BOTTOM - BAR_H
       local line = h.dash_empty and 0xFFFF7070 or LINE
       rect(x + 1, y + 1, BAR_W - 2, BAR_H - 2, BLACK)
       rect(x + 1, y, BAR_W - 2, 1, line)

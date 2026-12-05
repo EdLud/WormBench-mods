@@ -206,13 +206,17 @@ function weapon.setup()
     return "eat"
   end, { msgs = { wa.msg.FRAME_FINISH, wa.msg.JUMP, wa.msg.JUMP_UP } })
 
+  -- The tooltip: where every weapon's is, the engine moving it up over the control bar's
+  -- band (wa.hud.reserve); a DLL without the band has it over the bar, as the Helicopter's.
+  local reserves = wa.hud and wa.hud.reserve ~= nil
   require("lib/weapon_hint").hint(ID, function()
     if link and link.phase ~= "delay" then return "Mind Control\nAlt: let go" end
-  end, { y = -77 }) -- over the control bar, as the Helicopter's over its dash bar
+  end, { y = not reserves and -77 or nil })
 
   -- The control left, of the `seconds` option: the Helicopter's dash bar (WA's wind
-  -- bar's size and look), in the controlled worm's glow.
-  local BAR_W, BAR_H, BAR_RIGHT, BAR_BOTTOM = 181, 17, 9, 56
+  -- bar's size and look), in the controlled worm's glow. Right over the wind bar in a band
+  -- it reserves, glow and all; a DLL without the band has it over the utility tray's place.
+  local BAR_W, BAR_H, BAR_RIGHT, BAR_BOTTOM, GLOW = 181, 17, 9, 56, 6
   local BLACK, LINE = 0xFF000000, 0xFFFCFEFC
   local function rect(x, y, w, h, color) wa.hud.rect({ x = x, y = y, w = w, h = h, color = color }) end
   wa.on.hud(function()
@@ -220,8 +224,9 @@ function weapon.setup()
     wa.panel.close() -- the user's team picks no weapon meanwhile, as Project X's
     local sw, sh = wa.hud.size()
     if sw <= 0 then return end
-    local x, y = sw - BAR_RIGHT - BAR_W, sh - BAR_BOTTOM - BAR_H
-    for i = 3, 1, -1 do -- the glow: purple, fading out over 6 pixels
+    local x = sw - BAR_RIGHT - BAR_W
+    local y = reserves and wa.hud.reserve(BAR_H + 2 * GLOW) + GLOW or sh - BAR_BOTTOM - BAR_H
+    for i = 3, 1, -1 do -- the glow: purple, fading out over GLOW pixels
       rect(x - 2 * i, y - 2 * i, BAR_W + 4 * i, BAR_H + 4 * i, (0x48 - 0x10 * i) * 0x1000000 + PURPLE)
     end
     rect(x + 1, y + 1, BAR_W - 2, BAR_H - 2, BLACK)
