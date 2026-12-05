@@ -10,6 +10,7 @@ local function check(name, ok, detail)
 end
 
 local actions, sounds = {}, 0
+local land_y, traces = nil, {}
 -- The utility tray: the entries open, by weapon and worm id.
 local tray = {}
 local function in_tray(w) return tray["px.anti_fall_damage " .. w.id] == true end
@@ -19,7 +20,11 @@ package.loaded["lib/weapon_hint"] = { register = function() end }
 wa = {
   msg = { FRAME_FINISH = 1, FIRE_WEAPON = 2 },
   sound = { play = function() sounds = sounds + 1 end },
-  world = { keys = function() return {} end },
+  -- Land is a floor at land_y, met by a sweep that reaches it.
+  world = { keys = function() return {} end, trace = function(t)
+    traces[#traces + 1] = t
+    if land_y and math.max(t.y0, t.y1) + t.radius >= land_y then return { hit = true } end
+  end },
   hud = { utilities = { add = function(spec)
     local k = spec.weapon .. " " .. spec.worm.id
     tray[k] = true
@@ -34,7 +39,7 @@ for name, list in pairs(on) do wa.on[name] = function(f) list[#list + 1] = f end
 local function fire(name, ...) for _, f in ipairs(on[name]) do f(...) end end
 
 local function worm()
-  local w = { id = 17, turn = true, state = "jumping", vx = 0, vy = 0, units = 0, states = {} }
+  local w = { id = 17, turn = true, state = "jumping", x = 100, y = 100, vx = 0, vy = 0, units = 0, states = {} }
   function w:set_state(s) self.state = s; self.states[#self.states + 1] = s end
   function w:ammo(_, n)
     if n == nil then return self.units end
@@ -73,6 +78,20 @@ check("a jump comes down under 8 too", w.vy == 7.9, w.vy)
 w.state, w.vx, w.vy = "after_rope", 3, 7.5
 fire("worm_message", w, wa.msg.FRAME_FINISH)
 check("a fall under the limit keeps its speed", w.vy == 7.5)
+w.state, w.vx, w.vy = "after_rope", 3, 16
+fire("worm_message", w, wa.msg.FRAME_FINISH)
+check("after the rope's release: kept fast in the air", w.vy == 16, w.vy)
+local t = traces[#traces]
+check("the sweep follows two frames of its speed", t and t.x0 == 100 and t.y0 == 100
+  and t.x1 == 106 and t.y1 == 132 and t.radius == 6)
+land_y = 135
+fire("worm_message", w, wa.msg.FRAME_FINISH)
+check("after the rope's release: under 8 with land ahead", w.vy == 7.9, w.vy)
+w.vy = 16
+land_y = 160
+fire("worm_message", w, wa.msg.FRAME_FINISH)
+check("after the rope's release: land further away is left", w.vy == 16, w.vy)
+land_y = nil
 w.state, w.vy = "roping", 20
 fire("worm_message", w, wa.msg.FRAME_FINISH)
 check("the rope is left alone", w.vy == 20)
