@@ -11,8 +11,18 @@ local SOUND = "sounds/anti_fall_damage/fall_protection.wav"
 local LIMIT = 7.9 -- pixels/frame, downward
 local GUARDED = {
   jumping = true, falling = true, jump_falling = true,
-  tumbling = true, hit = true, blasted = true, after_rope = true,
+  tumbling = true, hit = true, blasted = true,
 }
+-- After a rope's release a worm stays in control at any speed and can fire the
+-- rope again, but its first contact turns it into hit with fall damage
+-- (0x50DCBC), so it's held under 8 only once land is this close ahead.
+local AHEAD = 2 -- frames of its speed
+local RADIUS = 6 -- pixels, the worm's circle in wa.world.trace
+
+local function land_ahead(worm)
+  return wa.world.trace{ x0 = worm.x, y0 = worm.y, radius = RADIUS,
+    x1 = worm.x + worm.vx * AHEAD, y1 = worm.y + worm.vy * AHEAD } ~= nil
+end
 
 local weapon = {
   defaults = { crate = { type = "utility" }, instant_use = "auto_use" },
@@ -55,8 +65,10 @@ function weapon.setup()
     end,
   })
   wa.on.worm_message(function(worm)
-    if not worm.turn or not on[worm.id] or not GUARDED[worm.state] then return end
-    if worm.vy > LIMIT then worm.vy = LIMIT end
+    if not worm.turn or not on[worm.id] or worm.vy <= LIMIT then return end
+    if GUARDED[worm.state] or worm.state == "after_rope" and land_ahead(worm) then
+      worm.vy = LIMIT
+    end
   end, { msgs = { wa.msg.FRAME_FINISH } })
 end
 

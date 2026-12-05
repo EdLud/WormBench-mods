@@ -1090,10 +1090,24 @@ message and the restore branches never run: whenever the turn's worm with
 the utility on moves faster than 8 pixels a frame (either axis) in
 `WS_JUMP`, `WS_FLYING2`, `WS_SLIDING`, `WS_FLYING`, `WS_AFTERROPE` or
 `WS_POWERFLY`, PX sets it to `WS_IDLE`. The port changes no state: once a
-frame (`FRAME_FINISH`), in jumping, falling, jump_falling, tumbling, hit,
-blasted and after_rope, it holds the worm's downward speed at 7.9 pixels a
-frame (`worm.vy`). Its sideways and upward speed are kept. A worm walking or
-jumping off a high ledge then falls and lands as one off a low ledge. The two
+frame (`FRAME_FINISH`), in jumping, falling, jump_falling, tumbling, hit and
+blasted, it holds the worm's downward speed at 7.9 pixels a frame
+(`worm.vy`). Its sideways and upward speed are kept. A worm walking or
+jumping off a high ledge then falls and lands as one off a low ledge.
+
+After_rope, the state a worm is in after letting go of the rope, is left at
+full speed: WA keeps the worm in control there at any speed and lets it fire
+the rope again, so a cap there takes the momentum out of roping. The speed
+is held only when `wa.world.trace` (radius 6, the worm's circle) meets land
+within two frames of the worm's speed, since its first contact makes it hit
+and the landing then hurts as below. Replays of 2026-12-05 (Police, Auto-Use
+on) showed the old cap there: releases held at 7.9 for up to 52 frames each.
+With the utility off, a release that met the floor at 16.8 pixels a frame
+became tumbling, took 25 damage and got up. A worm that walks or jumps off a
+ledge holding the rope is falling or jump_falling, not after_rope, and is
+held as usual.
+
+The two
 earlier ports changed the state. Holding the worm in standing let it walk in
 mid-air and kept the Portal Gun from firing there: WA put it back into
 falling before moving it each frame, but at the frame's end, where the engine
