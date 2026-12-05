@@ -106,9 +106,11 @@ function weapon.setup()
   _G.wf_fast_aim_off[ID] = function(worm) return ladder_at(worm) ~= nil end
 
   -- Project X's damage: a blast's by its distance from the ladder's foot, a shot's
-  -- as it comes, but its own team's arrows. At 0 it bursts.
+  -- as it comes, but its own team's arrows. At 0 it bursts, once: its own blast hits
+  -- it again before it is removed (in a replay, 2026-12-05, every blast set off
+  -- the next and WA hung).
   local function hit(l, a, ev)
-    if not a.alive then return end
+    if not a.alive or l.broken then return end
     local amount
     if ev.kind == "blast" then
       local p, dx, dy = ev.power or 0, ev.x - a.x, ev.y - a.y
@@ -121,6 +123,7 @@ function weapon.setup()
     if amount <= 0 then return end
     l.health = l.health - amount
     if l.health <= 0 then
+      l.broken = true
       a:explode({ damage = BREAK_DAMAGE, id = BREAK_ID })
       a:remove()
     end

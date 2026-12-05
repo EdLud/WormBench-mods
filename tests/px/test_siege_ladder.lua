@@ -298,8 +298,17 @@ local hit = a.spec.on.hit
 hit(a, { kind = "arrow", team = 1, damage = 20, x = 120, y = 250 })
 hit(a, { kind = "bullet", team = 2, damage = 10, x = 120, y = 250 })
 check(a.alive and not a.exploded, "own team's arrows pass, another's shots wear it")
+-- WA's blast hits the ladder that set it off, still alive until a:remove (in a
+-- replay, 2026-12-05, each burst set off the next and WA hung).
+local bursts, explode = 0, a.explode
+function a:explode(e)
+  explode(self, e)
+  bursts = bursts + 1
+  if bursts < 10 then hit(self, { kind = "blast", power = e.damage, x = self.x, y = self.y + 1 }) end
+end
 hit(a, { kind = "blast", power = 30, x = 120, y = 300 - 30 }) -- 1 - 900 / 3600: 22
 check(not a.alive and a.exploded and a.exploded.damage == 25, "a blast finishes it: it bursts (PX's ExpDamage 25)")
+check(bursts == 1, "it bursts once: its own blast doesn't set it off again", bursts)
 worm.x, worm.y, worm.gravity = 118, 290, 0
 worm.state = "standing"
 step()
