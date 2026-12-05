@@ -181,6 +181,20 @@ for _, case in ipairs({ { 200, "up", 1 }, { 300, "down", -1 }, { 50, "up", 1 } }
     w.raw - start == sign * steps * 0x200 * pct // 100, (w.raw - start) / 0x200 .. " of " .. steps)
 end
 
+-- Another pack keeps a worm at WA's speed (the Siege Ladder), and gives it back.
+setup(200)
+w = worm(0x4000)
+_G.wf_fast_aim_off = { ladder = function(x) return x.on_ladder end }
+w.on_ladder = true
+frames(w, 20, "up")
+check("kept off: WA's speed", w.raw == 0x4000 + 20 * 0x200 and w.writes == 0, w.raw)
+w.on_ladder = false
+frames(w, 2, "up")
+start = w.raw
+frames(w, 10, "up")
+check("off the ladder: fast again", w.raw - start == 20 * 0x200, (w.raw - start) / 0x200)
+_G.wf_fast_aim_off = nil
+
 -- An older DLL without worm.aim_target: nothing, no error.
 setup(200)
 w = setmetatable({ id = 1, turn = true, aiming = true }, { __index = function(_, k)

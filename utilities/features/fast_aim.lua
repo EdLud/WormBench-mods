@@ -4,6 +4,18 @@ local own_time = require("wf-lib/own_time")
 
 local STEP = 180 / 128 -- WA's aim step, degrees a frame (exact in binary)
 
+-- A worm another pack keeps at WA's speed: `_G.wf_fast_aim_off[id] = function(worm)`
+-- returning true (Project X's Siege Ladder, where Shift aims). A global, since
+-- one pack's modules never reach another's.
+local function kept_off(worm)
+  local off = _G.wf_fast_aim_off
+  if not off then return false end
+  for _, f in pairs(off) do
+    if f(worm) then return true end
+  end
+  return false
+end
+
 return function(pct)
   local state = {}
   local supported -- this DLL has worm.aim_target
@@ -20,7 +32,7 @@ return function(pct)
     if not supported then return end
 
     local id = worm.id
-    if not worm.aiming or not wa.world.keys().shift then
+    if not worm.aiming or not wa.world.keys().shift or kept_off(worm) then
       state[id] = nil
       return
     end
