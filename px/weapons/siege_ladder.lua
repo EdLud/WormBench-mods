@@ -266,10 +266,15 @@ function weapon.setup()
     end
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
-  -- The ladders in their team's colour, behind the terrain (and so the worms); a climbing worm's hands
-  -- over it, mirrored facing right, hidden where the worm is.
-  local ladder_brush = wa.draw.brush{ sprite = LADDER, depth = wa.depth.TERRAIN }
-  local hands_brush = wa.draw.brush{ sprite = HANDS, depth = wa.depth.WORMS - 1 }
+  -- The ladders in their team's colour, in front of every worm and its weapon, but hidden by
+  -- the land and the sea (occluded_by); a climbing worm's hands over the ladder, mirrored
+  -- facing right, hidden where the worm is. A DLL without occluded_by (it has no
+  -- wa.hud.reserve either) draws the ladder behind the terrain, and so the worms.
+  local over = wa.hud and wa.hud.reserve and { "terrain", "water" }
+  local ladder_brush = wa.draw.brush{ sprite = LADDER, depth = over and wa.depth.FRONT - 1 or wa.depth.TERRAIN,
+    occluded_by = over or nil }
+  local hands_brush = wa.draw.brush{ sprite = HANDS, depth = over and wa.depth.FRONT - 2 or wa.depth.WORMS - 1,
+    occluded_by = over or nil }
   local quad = {}
   wa.on.draw(function()
     for _, l in ipairs(ladders) do
