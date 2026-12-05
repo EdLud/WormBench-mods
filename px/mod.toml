@@ -3470,6 +3470,19 @@ default_position = { row = "F8", column = 8 }
 [sprites."sprites/climb/claw.png"]
 frames = 6
 
+# Project X's take-out: the worm pulls its mask on (9 frames).
+[sprites."sprites/climb/climb_pick_p.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/climb/climb_pick_u.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/climb/climb_pick_d.png"]
+fps = 15
+play = "loop"
+
 [[components]]
 id = "px.siege_ladder"
 type = "weapon"
