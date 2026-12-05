@@ -21,7 +21,7 @@ weapon.record = {
     trail = {
       power = 40,
       speed = 120,
-      sprite = 250,
+      sprite = "sprites/smart_bomb/trail.png",
     },
   },
   clusters = {
@@ -37,7 +37,7 @@ weapon.record = {
       -- The Magic Bullet's homing (cluster_homing), with PX's red trail.
       homing = {
         trail = {
-          sprite = 250,
+          sprite = "sprites/smart_bomb/trail.png",
         },
       },
       trail = {
@@ -67,7 +67,6 @@ function weapon.definition()
     cluster_homing_sprite = "sprites/smart_bomb/cluster_homing.png",
     -- The clusters home as the stock Magic Bullet does: around land.
     cluster_homing = "stock.magic_bullet",
-    sprite_overrides = { wsvbd = "sprites/smart_bomb/trail.png" },
         worm_sprites = {
           weaponlnk = "sprites/smart_bomb/aim.png",
           weaponlnku = "sprites/smart_bomb/aimu.png",
@@ -89,7 +88,7 @@ function weapon.configure(ctx, spec)
     spec.cluster_homing = nil
     spec.clusters.bit.homing = {
       animation = 1, arm = 1100, kind = "lock", time = 1200,
-      trail = { power = 6, speed = 500, sprite = 250 },
+      trail = { power = 6, speed = 500, sprite = "sprites/smart_bomb/trail.png" },
     }
   end
 end

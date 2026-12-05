@@ -7,10 +7,10 @@ weapon.record = {
     animation = 2,
     countdown = 3000,
     dig = {
-      dive_sprite = 245,
-      sprite_1 = 246,
-      sprite_2 = 247,
-      sprite_3 = 248,
+      dive_sprite = "sprites/gravler/gravlerdive.png",
+      sprite_1 = "sprites/gravler/gravlerdiga.png",
+      sprite_2 = "sprites/gravler/gravlerdigb.png",
+      sprite_3 = "sprites/gravler/gravlerdigc.png",
     },
     ends_on_contact = {
       donor_cards = true,
@@ -23,7 +23,7 @@ weapon.record = {
     fuse = 5000,
     gravity_pct = 90,
     random_motion = 12,
-    sprite = 245,
+    sprite = "sprites/gravler/gravlerdive.png",
     trail = {
       power = 0,
       speed = 0,
@@ -42,12 +42,6 @@ function weapon.definition()
     copy_from = "stock.mole_squadron",
     name = "Gravler Strike",
     panel_icon = "sprites/gravler/gravlerst_ico.png",
-    sprite_overrides = {
-          wsvr = "sprites/gravler/gravlerdive.png", -- 245
-          wsvru = "sprites/gravler/gravlerdiga.png", -- 246
-          wsvrd = "sprites/gravler/gravlerdigb.png", -- 247
-          wsvb = "sprites/gravler/gravlerdigc.png", -- 248
-        },
   })
 end
 

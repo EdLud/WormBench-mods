@@ -3481,7 +3481,7 @@ do
     if r.weapon == "mortar" then spec = r end
   end
   check("homing bits draw the trail's red circles, not WA's green gas, on the generated record",
-    spec and spec.clusters.bit.homing.trail.sprite == 250 and spec.cluster_homing == "stock.magic_bullet"
+    spec and spec.clusters.bit.homing.trail.sprite == "sprites/smart_bomb/trail.png" and spec.cluster_homing == "stock.magic_bullet"
       and spec.clusters.count == 7)
 end
 
@@ -6072,7 +6072,8 @@ do
     local spec = smart.definition()
     smart.configure({ option = function(key) assert(key == "homes_like"); return case[1] end }, spec)
     check("S.M.A.R.T clusters home like " .. case[1],
-      spec.cluster_homing == case[2] and spec.clusters.bit.homing.kind == case[3] and spec.clusters.bit.homing.trail.sprite == 250)
+      spec.cluster_homing == case[2] and spec.clusters.bit.homing.kind == case[3]
+        and spec.clusters.bit.homing.trail.sprite == "sprites/smart_bomb/trail.png")
   end
   check("the S.M.A.R.T record keeps the Magic Bullet's homing", smart.record.clusters.bit.homing.kind == nil)
 
@@ -6197,8 +6198,8 @@ do
   for _, r in ipairs(replaced) do if r.weapon == "grenade" then spec = r end end
   check("the record flies with sprite 0 and the worm throws in the grenade's pose",
     spec.sprite == nil and spec.missile.sprite == 0 and spec.hold_as == "stock.grenade"
-      and (spec.sprite_overrides or {}).grenade == nil
-      and (spec.sprite_overrides or {}).wsvclnku == "sprites/sticky_bomb/bomb.png",
+      and spec.sprite_overrides == nil
+      and spec.clusters.bit.dig.sprite_1 == "sprites/sticky_bomb/bomb.png",
     tostring(spec.sprite) .. " " .. tostring(spec.hold_as))
   local owner = worm(16)
   owner.turn = true

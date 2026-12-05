@@ -285,12 +285,13 @@ frame count and playback declared in `mod.toml`.
 | shotgun | Real Shotgun | icon; five pellets per shot (`fire_repeat = 5`) |
 
 **Trails.** PX draws the last three weapons' trails by overriding stock
-sprites their records point at: the Salvation Army's `wsv*` frames (249-252),
-free here because the Ferret holds that slot. The pack does the same with
-`sprite_overrides`, for the whole match, using the trail art from PX's
-`sprite_curtis_<id>` libraries. The Gravler (245-248), Ghost Sheep (156/157)
-and Mortar Strike (260, 466) have their art on overridden stock sprites the
-same way; PX's scripts for them do nothing else.
+sprites their records point at: the Salvation Army's `wsv*` frames (249-252).
+The Gravler (245-248), Ghost Sheep (156/157) and Mortar Strike (260, 466)
+have their art on overridden stock sprites the same way; PX's scripts for
+them do nothing else. Here no stock sprite is overridden: each record names
+its own art in the field WA reads (`missile.trail.sprite`, `dig.sprite_1`,
+`homing.trail.sprite`, ...) as a pack image, from PX's `sprite_curtis_<id>`
+libraries.
 
 **Strikes** keep their bomb's art 0x14 further along than a projectile does
 (+0x74 bomb, +0x7C trail, +0x138 bits, +0x140 bits' trail). The importer and
@@ -654,11 +655,11 @@ no gravity the worm goes where the keys send it and hovers without them.
   until WA stands the worm up, and on a hard landing (see Parachute weapons)
   too. PX's two slope variants of the fold were never used and are left out.
 
-Flight, cluster and plane sprites and the Ghost Sheep's two flying sheets
-(`sheep_sprites`, its own record's, so WA's Aqua Sheep keeps its look) take 22
-of the 223 shared sprite slots. Worm sheets and `sprite_overrides` (the trails
-and the Gravler's frames) are drawn by the GPU renderer, in true colour, and
-take no slots.
+Flight, cluster and plane sprites, the Ghost Sheep's two flying sheets
+(`sheep_sprites`, its own record's, so WA's Aqua Sheep keeps its look) and
+the images in record fields (trails, the Gravler's and the Sticky Bomb's dig
+frames) take one of the 223 shared sprite slots each. Worm sheets are drawn by
+the GPU renderer, in true colour, and take no slots.
 
 ## Javelin
 

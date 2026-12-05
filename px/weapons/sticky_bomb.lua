@@ -35,10 +35,10 @@ weapon.record = {
       animation = 1,
       countdown = 4000,
       dig = {
-        dive_sprite = 467,
-        sprite_1 = 467,
-        sprite_2 = 467,
-        sprite_3 = 467,
+        dive_sprite = "sprites/sticky_bomb/bomb.png",
+        sprite_1 = "sprites/sticky_bomb/bomb.png",
+        sprite_2 = "sprites/sticky_bomb/bomb.png",
+        sprite_3 = "sprites/sticky_bomb/bomb.png",
       },
       ends_on_contact = {
         water = true,
@@ -80,9 +80,6 @@ function weapon.definition()
     panel_icon = "sprites/sticky_bomb/sbico.png",
     hold_as = "stock.grenade",
     cluster_sprite = "sprites/sticky_bomb/bomb.png",
-        sprite_overrides = {
-          wsvclnku = "sprites/sticky_bomb/bomb.png", -- 467
-        },
     worm_sprites = PX_POSTURE,
         sprites = { "sprites/px_hold/sticky_bomb.png", "sprites/sticky_bomb/bomb.png" },
     params = { gpu_prefix = "sprites/" },
