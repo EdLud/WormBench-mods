@@ -73,7 +73,7 @@ function weapon.setup()
   local function tick()
     network:tick()
     effects:tick(wa.world.gravity())
-    for _, group in ipairs(wa.sorted(network.pairs)) do
+    for _, group in ipairs(network:groups()) do
       local pair = network.pairs[group]
       if pair.active and pair[1] and pair[2] and network.age % 500 ~= 0 then
         for colour = 1,2 do effects:ambient(pair[colour]) end

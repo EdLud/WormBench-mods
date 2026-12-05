@@ -20,31 +20,42 @@ local function inside(p, x, y)
   return x > p.x - p.w / 2 and x < p.x + p.w / 2
      and y > p.y - p.h / 2 and y < p.y + p.h / 2
 end
+-- The part lo..hi of the move still inside the box along one axis, or nil once none is.
+local function slab(lo, hi, a, v, centre, size)
+  local left, right = centre - size / 2, centre + size / 2
+  if v == 0 then
+    if a <= left or a >= right then return nil end
+    return lo, hi
+  end
+  local t0, t1 = (left - a) / v, (right - a) / v
+  if t0 > t1 then t0, t1 = t1, t0 end
+  lo, hi = math.max(lo, t0), math.min(hi, t1)
+  if lo >= hi then return nil end
+  return lo, hi
+end
 local function crossing(p, x, y, vx, vy)
   if inside(p, x, y) then return 0 end
-  local lo, hi = 0, 1
-  for _, axis in ipairs({ {x, vx, p.x, p.w}, {y, vy, p.y, p.h} }) do
-    local a, v, centre, size = table.unpack(axis)
-    local left, right = centre - size / 2, centre + size / 2
-    if v == 0 then
-      if a <= left or a >= right then return nil end
-    else
-      local t0, t1 = (left - a) / v, (right - a) / v
-      if t0 > t1 then t0, t1 = t1, t0 end
-      lo, hi = math.max(lo, t0), math.min(hi, t1)
-      if lo >= hi then return nil end
-    end
-  end
+  local lo, hi = slab(0, 1, x, vx, p.x, p.w)
+  if not lo then return nil end
+  lo = slab(lo, hi, y, vy, p.y, p.h)
+  if not lo then return nil end
   return lo < 1 and lo or nil
 end
+-- "kind:id", made once a body: every body is looked up every frame it moves.
+local keys = {}
 local function identity(body)
   local kind = body.kind or "worm"
-  return kind .. ":" .. tostring(body.id)
+  local by_id = keys[kind]
+  if not by_id then by_id = {}; keys[kind] = by_id end
+  local id = body.id
+  local key = by_id[id]
+  if not key then key = kind .. ":" .. tostring(id); by_id[id] = key end
+  return key
 end
 
 function Network.new(options)
   options = options or {}
-  return setmetatable({ pairs = {}, last_exit = {}, age = 0,
+  return setmetatable({ pairs = {}, order = {}, last_exit = {}, age = 0,
     width = (options.width or 40), height = (options.height or 50),
     offset = (options.offset or 10),
     velocity = options.velocity or default_velocity,
@@ -74,9 +85,17 @@ function Network:place(group, colour, x, y, nx, ny, team_colour)
     p.exit_y = trunc(p.y + OFFSET[dir][2] * p.h / 6)
   end
   pair[colour] = p
-  self.pairs[group] = pair
+  if not self.pairs[group] then
+    self.pairs[group] = pair
+    local order = self.order
+    order[#order + 1] = group
+    table.sort(order)
+  end
   return p, fresh
 end
+
+-- The groups with a pair, in order: wa.sorted(self.pairs), kept as pairs are placed.
+function Network:groups() return self.order end
 
 function Network:active(group, on)
   local pair = self.pairs[group]
@@ -84,19 +103,19 @@ function Network:active(group, on)
 end
 -- The EMP: the pairs there are now stop carrying anything (true) until electronics come back (false).
 function Network:emp(off)
-  for _, group in ipairs(wa.sorted(self.pairs)) do
+  for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
     if off then pair.emp = true else pair.emp = nil end
   end
 end
 function Network:turn_start()
-  for _, group in ipairs(wa.sorted(self.pairs)) do
+  for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
     pair.active, pair.ended_at = true, nil
   end
 end
 function Network:turn_end()
-  for _, group in ipairs(wa.sorted(self.pairs)) do
+  for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
     pair.ended_at = self.age
     if self.grace == 0 then pair.active = false end
@@ -104,7 +123,7 @@ function Network:turn_end()
 end
 function Network:tick()
   self.age = self.age + 1
-  for _, group in ipairs(wa.sorted(self.pairs)) do
+  for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
     if pair.ended_at and self.age - pair.ended_at > self.grace then pair.active = false end
   end
@@ -120,7 +139,7 @@ function Network:move(body)
     self.last_exit[key] = nil
   end
   local entry, exit, best
-  for _, group in ipairs(wa.sorted(self.pairs)) do
+  for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
     if pair.active and not pair.emp and pair[1] and pair[2] then
       for colour = 1, 2 do

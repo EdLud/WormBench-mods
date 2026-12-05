@@ -192,12 +192,40 @@ do
   mock(function(_, y) return y <= 40 or (y >= 200 and y <= 220) or y > 300 end)
   local ground = require("lib/hazard_spot").ground()
   local at = {}
-  for _, p in ipairs(ground) do
-    if p[1] == 500 then at[#at + 1] = p[2] end
+  for k = 1, #ground, 2 do
+    if ground[k] == 500 then at[#at + 1] = ground[k + 1] end
   end
   check("two surfaces in a column, top to bottom", #at == 2 and at[1] == 199 and at[2] == 300,
     table.concat(at, ","))
-  check("columns 5 px apart, the box inside the map", ground[1][1] == 25 and ground[#ground][1] == 975)
+  check("columns 5 px apart, the box inside the map", ground[1] == 25 and ground[#ground - 1] == 975)
+
+  -- After 1.0.0 the DLL gives a column's runs of land in one call: the same points as the traces,
+  -- over land that starts at the top, runs to the water and leaves one-row gaps.
+  local function column(x, y0, y1)
+    local runs, top = {}, nil
+    for y = math.floor(y0), math.floor(y1) do
+      if wa.land.solid(x, y) then top = top or y
+      elseif top then runs[#runs + 1] = top; runs[#runs + 1] = y - 1; top = nil end
+    end
+    if top then runs[#runs + 1] = top; runs[#runs + 1] = math.floor(y1) end
+    return runs
+  end
+  for _, land in ipairs({
+    function(_, y) return y <= 40 or (y >= 200 and y <= 220) or y > 300 end,
+    function(x, y) return y < 3 or (y >= 100 and y <= 100) or (y >= 102 and y < 140 and x % 7 ~= 0) or y >= 555 end,
+    function(x, y) return (y + x // 5) % 23 < 4 and y > 48 end,
+  }) do
+    mock(land)
+    local by_trace = require("lib/hazard_spot").ground()
+    wa.land.column = column
+    local by_column = require("lib/hazard_spot").ground()
+    wa.land.column = nil
+    local same = #by_trace == #by_column and #by_trace > 0
+    for i = 1, #by_trace do
+      same = same and by_trace[i] == by_column[i] and math.type(by_trace[i]) == math.type(by_column[i])
+    end
+    check("wa.land.column finds the traces' ground points", same, #by_trace .. " vs " .. #by_column)
+  end
 end
 
 print("Hazardous Sentries: a 50 by 50 box, clear of land, worms and each other")
@@ -207,7 +235,7 @@ do
   local spot = require("lib/hazard_spot")
   local ground = spot.ground()
   local index_of = {}
-  for i, p in ipairs(ground) do index_of[p[1]] = i end
+  for k = 1, #ground, 2 do index_of[ground[k]] = (k + 1) // 2 end
   check("no ground in the pillar", index_of[600] == nil and index_of[615] == nil)
   local taken = {}
   M.rng = function() return index_of[590] end
@@ -220,7 +248,7 @@ do
   M.rng = function() return index_of[760] end
   x = spot.find(ground, taken)
   check("75 px from a worm", x == 875, tostring(x))
-  check("one random pick of where to start, for each", #M.picks == 3 and M.picks[1][1] == 1 and M.picks[1][2] == #ground)
+  check("one random pick of where to start, for each", #M.picks == 3 and M.picks[1][1] == 1 and M.picks[1][2] == #ground // 2)
   M.rng = function() return 1 end
   local full = {}
   for i = 1, 40 do full[i] = { (i - 1) * 25, 275 } end

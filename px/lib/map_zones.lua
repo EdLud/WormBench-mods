@@ -56,6 +56,15 @@ local function zone(o, kind)
     z.len = math.abs(z.w * z.dx) + math.abs(z.h * z.dy)
     z.across = math.abs(z.w * z.dy) + math.abs(z.h * z.dx)
   end
+  -- How far its drawing reaches past its centre on each axis: the motes wobble 4 px sideways and are up to 11 px
+  -- wide; a streak runs along the wind over `len` and across it over `across`, waving 6 px past it.
+  if kind == "gravity" then
+    z.reach_x, z.reach_y = z.w / 2 + 10, z.h / 2 + 10
+  else
+    local ax, ay = math.abs(z.dx), math.abs(z.dy)
+    local side = z.across / 2 + 8
+    z.reach_x, z.reach_y = ax * z.len / 2 + ay * side, ay * z.len / 2 + ax * side
+  end
   return z
 end
 
@@ -175,9 +184,16 @@ function M.install(gravity, wind, heli)
 
     wa.on.draw(function()
       if not mote and #gravity > 0 then mote = wa.draw.brush({ sprite = MOTE, blend = "add", depth = DEPTH }) end
+      -- Only the zones the screen shows: a map can have many, most of them out of sight.
+      local v = wa.world.view()
+      if v.w <= 0 or v.h <= 0 then return end
+      local zoom = v.zoom > 0 and v.zoom or 1
+      local hw, hh = v.w / zoom / 2, v.h / zoom / 2
       local now = wa.world.frame() + wa.draw.fraction()
       for i, z in ipairs(zones) do
-        if z.kind == "gravity" then draw_gravity(z, i, now) else draw_wind(z, i, now) end
+        if math.abs(z.cx - v.cx) < hw + z.reach_x and math.abs(z.cy - v.cy) < hh + z.reach_y then
+          if z.kind == "gravity" then draw_gravity(z, i, now) else draw_wind(z, i, now) end
+        end
       end
     end)
   end

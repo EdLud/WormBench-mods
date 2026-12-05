@@ -372,12 +372,16 @@ end
 local BRUSHES = {}
 local SMOKE_BUF = {}
 
+-- By component, then sheet, then depth: no key to build for each box drawn.
 local function get_brush(mod, sprite, depth)
-  local key = (mod or "") .. "|" .. sprite .. "|" .. tostring(depth or 0)
-  local brush = BRUSHES[key]
+  local by_mod = BRUSHES[mod or ""]
+  if not by_mod then by_mod = {}; BRUSHES[mod or ""] = by_mod end
+  local by_sheet = by_mod[sprite]
+  if not by_sheet then by_sheet = {}; by_mod[sprite] = by_sheet end
+  local brush = by_sheet[depth or 0]
   if not brush then
     brush = wa.draw.brush{ sprite = sprite, blend = "add", depth = depth }
-    BRUSHES[key] = brush
+    by_sheet[depth or 0] = brush
   end
   return brush
 end
@@ -649,12 +653,23 @@ local function update_ring(st)
   if st.age % 2 == 0 then fill_ring_noise(st) end
 end
 
+-- This draw's screen in the world (left, top, right, bottom), nil when the view is unknown.
+local view_l, view_t, view_r, view_b
+
 local function draw_ring(st)
   if st.done then return end
   local n = st.segments
   local ex, ey = 1, 1
   if st.ellipse then
     ex, ey = st.ellipse[1] or st.ellipse.x or 1, st.ellipse[2] or st.ellipse.y or 1
+  end
+  if view_l then
+    -- Its farthest point: the radius and its noise, the ellipse's longer side, a star's tips, the widest ribbon.
+    local reach = (st.radius + st.noise) * math.max(1, math.abs(ex), math.abs(ey)) * 1.34
+      + math.max(st.core_w, st.glow_w)
+    if st.x + reach < view_l or st.x - reach > view_r or st.y + reach < view_t or st.y - reach > view_b then
+      return
+    end
   end
   local cr, cg, cb = colour_of(st, st.age)
   local cos_rot, sin_rot = wa.math.cos(st.angle), wa.math.sin(st.angle)
@@ -794,23 +809,35 @@ end
 -- to draw another mod's spark under this mod's sprite claim, and the engine
 -- refused the quad (`sprite ... is not installed`). The effect lists stay
 -- shared, because the driver that ticks them is shared too.
-draw = function(mod)
-  if mod == nil then mod = wa._mod or "" end
-  local function mine(item) return item.mod == mod end
-  local function safe(fn, item)
-    local ok, err = pcall(fn, item)
-    if not ok and not draw_warned then
-      draw_warned = true
-      if wa.log then wa.log("px_effects draw: " .. tostring(err)) end
+local function draw_each(list, fn, mod)
+  for _, item in ipairs(list) do
+    if item.mod == mod then
+      local ok, err = pcall(fn, item)
+      if not ok and not draw_warned then
+        draw_warned = true
+        if wa.log then wa.log("px_effects draw: " .. tostring(err)) end
+      end
     end
   end
-  for _, sm in ipairs(smokes) do if mine(sm) then safe(draw_smoke, sm) end end
-  for _, e in ipairs(emitters) do if mine(e) then safe(draw_emitter, e) end end
-  for _, a in ipairs(arcs) do if mine(a) then safe(draw_arc, a) end end
-  for _, b in ipairs(bursts) do if mine(b) then safe(draw_burst, b) end end
-  for _, s in ipairs(sparks) do if mine(s) then safe(draw_spark, s) end end
-  for _, g in ipairs(glows) do if mine(g) then safe(draw_glow, g) end end
-  for _, r in ipairs(rings) do if mine(r) then safe(draw_ring, r) end end
+end
+
+draw = function(mod)
+  if mod == nil then mod = wa._mod or "" end
+  local v = wa.world.view and wa.world.view()
+  if v and v.w > 0 and v.h > 0 then
+    local zoom = v.zoom > 0 and v.zoom or 1
+    local hw, hh = v.w / zoom / 2, v.h / zoom / 2
+    view_l, view_t, view_r, view_b = v.cx - hw, v.cy - hh, v.cx + hw, v.cy + hh
+  else
+    view_l = nil
+  end
+  draw_each(smokes, draw_smoke, mod)
+  draw_each(emitters, draw_emitter, mod)
+  draw_each(arcs, draw_arc, mod)
+  draw_each(bursts, draw_burst, mod)
+  draw_each(sparks, draw_spark, mod)
+  draw_each(glows, draw_glow, mod)
+  draw_each(rings, draw_ring, mod)
 end
 
 ensure_driver = function(owner)

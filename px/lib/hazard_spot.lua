@@ -7,20 +7,42 @@ local HALF, BOX = 25, 50 -- the box: x - 25 .. x + 24 and y - 49 .. y, its botto
 local WORM_GAP, HAZARD_GAP = 75, 100 -- pixels from the box's centre to a worm and to another hazard
 local BODIES = { "terrain", "worms", "crates", "oil", "mines", "graves", "missiles", "actors" }
 
--- Every ground point above the water, top to bottom in each column: the last free row above land.
+-- Every ground point above the water, top to bottom in each column: the last free row above land,
+-- as one flat list { x1, g1, x2, g2, ... }. A big map has tens of thousands: a table each left that
+-- many for Lua's collector to sweep after the first turn.
+-- The DLLs after 1.0.0 give a column's land in one call (wa.land.column); 1.0.0 takes a trace a
+-- surface, tens of thousands on a big rope race map, so they share one argument. Both find the
+-- same points: the row over each stretch of land met going down from the top, not one the
+-- column starts in.
+local DOWN = { x0 = 0, y0 = 0, x1 = 0, y1 = 0, with = { "terrain" } }
+local function add(out, x, g, water)
+  if g >= BOX - 1 and g + 2 < water then
+    local n = #out
+    out[n + 1], out[n + 2] = x, g
+  end
+end
 function spot.ground()
   local size = wa.world.size()
   local water = wa.world.water()
+  local column = wa.land.column
   local out = {}
   for x = HALF, size.w - HALF, STEP do
-    local y = 0
-    while y < water do
-      -- one that starts in land comes free first, so each trace finds the next surface down
-      local hit = wa.world.trace({ x0 = x, y0 = y, x1 = x, y1 = water, with = { "terrain" } })
-      if not hit or not hit.hit then break end
-      local g = math.floor(hit.y)
-      if g >= BOX - 1 and g + 2 < water then out[#out + 1] = { x, g } end
-      y = g + 1
+    if column then
+      local runs = column(x, 0, water)
+      for i = 1, #runs, 2 do
+        if runs[i] > 0 then add(out, x, runs[i] - 1, water) end
+      end
+    else
+      local y = 0
+      while y < water do
+        -- one that starts in land comes free first, so each trace finds the next surface down
+        DOWN.x0, DOWN.y0, DOWN.x1, DOWN.y1 = x, y, x, water
+        local hit = wa.world.trace(DOWN)
+        if not hit or not hit.hit then break end
+        local g = math.floor(hit.y)
+        add(out, x, g, water)
+        y = g + 1
+      end
     end
   end
   return out
@@ -42,10 +64,13 @@ function spot.count(density)
   return (density * isqrt(size.w * size.h) + 3750) // 7500
 end
 
+-- A numeric loop, not ipairs: a big map's search tries tens of thousands of ground points.
 local function far(x, y, points, gap)
-  for _, p in ipairs(points) do
+  local gap2 = gap * gap
+  for i = 1, #points do
+    local p = points[i]
     local dx, dy = p[1] - x, p[2] - y
-    if dx * dx + dy * dy < gap * gap then return false end
+    if dx * dx + dy * dy < gap2 then return false end
   end
   return true
 end
@@ -60,9 +85,9 @@ local function box_clear(x, g)
 end
 
 -- The ground point x, y for the next hazard, scanned from a random one, or nil when none fits.
--- `taken` holds the hazards placed so far; the one found is added to it.
+-- `ground` is spot.ground()'s list; `taken` holds the hazards placed so far, the one found added.
 function spot.find(ground, taken)
-  local n = #ground
+  local n = #ground // 2
   if n == 0 then return nil end
   local worms = {}
   for _, w in ipairs(wa.worms.all()) do
@@ -70,8 +95,8 @@ function spot.find(ground, taken)
   end
   local first = wa.random(1, n)
   for i = 0, n - 1 do
-    local p = ground[(first - 1 + i) % n + 1]
-    local x, g = p[1], p[2]
+    local k = 2 * ((first - 1 + i) % n)
+    local x, g = ground[k + 1], ground[k + 2]
     local cy = g - HALF
     if far(x, cy, worms, WORM_GAP) and far(x, cy, taken, HAZARD_GAP) and box_clear(x, g) then
       taken[#taken + 1] = { x, cy }

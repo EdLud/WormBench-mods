@@ -254,10 +254,25 @@ local function missile_push(s, m, now)
 end
 
 local near_works
+local NEAR = { near = { 0, 0, 0 } } -- one argument, refilled for each query
 local function near(list, s, reach)
-  if near_works == nil then near_works = pcall(list.all, { near = { 0, 0, 0 } }) end
-  if near_works then return list.all({ near = { s.x, s.y, reach + 1 } }) end
+  if near_works == nil then near_works = pcall(list.all, NEAR) end
+  if near_works then
+    local n = NEAR.near
+    n[1], n[2], n[3] = s.x, s.y, reach + 1
+    return list.all(NEAR)
+  end
   return list.all()
+end
+
+local function objects(s, now, list, kind, radius, damage, factor, cooldown)
+  for _, obj in ipairs(list) do
+    local dx, dy = obj.x - s.x, obj.y - s.y
+    local reach = s.radius + radius
+    if dx * dx + dy * dy <= reach * reach then
+      object_hit(s, obj, kind, damage, factor, cooldown, now)
+    end
+  end
 end
 
 local function process(s, now)
@@ -276,18 +291,9 @@ local function process(s, now)
     end
   end
 
-  local function objects(list, kind, radius, damage, factor, cooldown)
-    for _, obj in ipairs(list) do
-      local dx, dy = obj.x - s.x, obj.y - s.y
-      local reach = s.radius + radius
-      if dx * dx + dy * dy <= reach * reach then
-        object_hit(s, obj, kind, damage, factor, cooldown, now)
-      end
-    end
-  end
-  objects(near(wa.crates, s, s.radius + OBJECT_RADIUS.crate), "crate", OBJECT_RADIUS.crate, 5, 0.77, 1)
-  objects(near(wa.mines, s, s.radius + OBJECT_RADIUS.mine), "mine", OBJECT_RADIUS.mine, 15, 0.85, 5)
-  objects(near(wa.oil, s, s.radius + OBJECT_RADIUS.oil), "oil", OBJECT_RADIUS.oil, 20, 0.87, 1)
+  objects(s, now, near(wa.crates, s, s.radius + OBJECT_RADIUS.crate), "crate", OBJECT_RADIUS.crate, 5, 0.77, 1)
+  objects(s, now, near(wa.mines, s, s.radius + OBJECT_RADIUS.mine), "mine", OBJECT_RADIUS.mine, 15, 0.85, 5)
+  objects(s, now, near(wa.oil, s, s.radius + OBJECT_RADIUS.oil), "oil", OBJECT_RADIUS.oil, 20, 0.87, 1)
 
   local frames = {}
   for _, m in ipairs(near(wa.missiles, s, s.radius + MISSILE_RADIUS)) do
@@ -338,40 +344,56 @@ local function spawn_controller(s)
   return a
 end
 
-local QUAD = { blend = "alpha", points = { {}, {}, {}, {} } }
-local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
-local function draw_layer(s, sheet, frame, depth, colour, angle)
-  local half = 110 * s.size
-  local c = wa.math.cos(angle)
-  local sn = wa.math.sin(angle)
-  local p = QUAD.points
-  for i = 1, 4 do
-    local ox, oy = CORNERS[i][1] * half, CORNERS[i][2] * half
-    p[i].x = s.x + ox * c - oy * sn
-    p[i].y = s.y + ox * sn + oy * c
+-- The sheet's boxes by depth, a brush each, drawn as one list a frame (7 numbers a box).
+local layers, layer_list = {}, {}
+local function layer(depth)
+  local l = layers[depth]
+  if not l then
+    l = { brush = wa.draw.brush{ sprite = SHEET, blend = "alpha", depth = depth }, list = {}, n = 0 }
+    layers[depth] = l
+    layer_list[#layer_list + 1] = l
   end
-  QUAD.sprite, QUAD.frame, QUAD.depth, QUAD.color = sheet, frame, depth, colour
-  wa.draw.quad(QUAD)
+  return l
+end
+
+local function draw_layer(s, frame, depth, colour, angle)
+  local l = layer(depth)
+  local list, k, size = l.list, l.n * 7, 220 * s.size
+  list[k + 1], list[k + 2], list[k + 3], list[k + 4] = s.x, s.y, size, size
+  list[k + 5], list[k + 6], list[k + 7] = angle, frame, colour
+  l.n = l.n + 1
 end
 
 local function draw()
+  -- Only the saws the screen shows.
+  local v = wa.world.view()
+  if v.w <= 0 or v.h <= 0 then return end
+  local zoom = v.zoom > 0 and v.zoom or 1
+  local hw, hh = v.w / zoom / 2, v.h / zoom / 2
   for _, s in ipairs(saws) do
-    local tc = s.times_collided
-    local inner = s.electric and 8 or (tc > 14 and 4 or 3)
-    local outer
-    if s.electric then
-      outer = tc >= 14 and 7 or (tc >= 7 and 6 or 5)
-    else
-      outer = tc >= 14 and 2 or (tc >= 7 and 1 or 0)
+    local reach = 156 * s.size -- the sheet's half, turned 45 degrees
+    if math.abs(s.x - v.cx) < hw + reach and math.abs(s.y - v.cy) < hh + reach then
+      local tc = s.times_collided
+      local inner = s.electric and 8 or (tc > 14 and 4 or 3)
+      local outer
+      if s.electric then
+        outer = tc >= 14 and 7 or (tc >= 7 and 6 or 5)
+      else
+        outer = tc >= 14 and 2 or (tc >= 7 and 1 or 0)
+      end
+      local depth = s.depth
+      draw_layer(s, inner, depth, 0xFFFFFFFF, 0)
+      draw_layer(s, outer, depth + 1, 0xFFFFFFFF, s.angle)
+      local colour = s.team ~= nil and TEAM_COLOUR[s.team] or nil
+      if colour and (tc < 7 or tc >= 8) then
+        local outline = tc < 7 and 9 or 10
+        draw_layer(s, outline, depth + 2, colour, s.angle)
+      end
     end
-    local depth = s.depth
-    draw_layer(s, SHEET, inner, depth, 0xFFFFFFFF, 0)
-    draw_layer(s, SHEET, outer, depth + 1, 0xFFFFFFFF, s.angle)
-    local colour = s.team ~= nil and TEAM_COLOUR[s.team] or nil
-    if colour and (tc < 7 or tc >= 8) then
-      local outline = tc < 7 and 9 or 10
-      draw_layer(s, SHEET, outline, depth + 2, colour, s.angle)
-    end
+  end
+  for _, l in ipairs(layer_list) do
+    if l.n > 0 then l.brush:boxes(l.list, l.n) end
+    l.n = 0
   end
 end
 

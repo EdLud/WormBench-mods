@@ -120,6 +120,37 @@ check("a circle zone is its radius round its place", zz.inside(round, 50 + 29, 5
 local short = zz.install({ { name = "Short", params = { size = area(50, 50, 10, 10), gravity_pct = 0, shape = "outline", outline = { L[1], L[2] } } } }, {}, false)[1]
 check("fewer than 3 corners falls back to the rectangle", not short.poly and short.x1 == 45)
 
+-- Drawing: only the zones the screen shows draw anything, a big map's others nothing.
+do
+  local draws, drawn = {}, {}
+  local view = { cx = 600, cy = 200, w = 640, h = 480, zoom = 1 }
+  wa.on.draw = function(f) draws[#draws + 1] = f end
+  wa.world.view = function() return view end
+  wa.world.frame = function() return 100 end
+  wa.draw = { fraction = function() return 0 end }
+  dofile(root .. "../tests/brush_mock.lua")(wa)
+  wa.draw.quad = function(q) drawn[#drawn + 1] = q.sprite end
+  wa.draw.ribbon = function(r) drawn[#drawn + 1] = r.sprite end
+  require("lib/map_zones").install(gravity, wind, false)
+  local function frame(cx, cy)
+    view.cx, view.cy, drawn = cx, cy, {}
+    for _, f in ipairs(draws) do f() end
+    local motes, streaks = 0, 0
+    for _, s in ipairs(drawn) do
+      if s == "sprites/map_zones/mote.png" then motes = motes + 1 end
+      if s == "sprites/helicopter/dash_line.png" then streaks = streaks + 1 end
+    end
+    return motes, streaks, #drawn
+  end
+  local motes, streaks = frame(400, 200)
+  check("both zones on screen draw motes and streaks", motes > 0 and streaks > 0, motes .. " " .. streaks)
+  motes, streaks = frame(200 - 320 - 105, 200)
+  check("the gravity zone at the screen's left edge still draws", motes > 0 and streaks == 0, motes .. " " .. streaks)
+  local _, _, total = frame(5000, 3000)
+  check("zones off screen draw nothing", total == 0, total)
+  wa.on.draw, wa.draw, wa.world.view, wa.world.frame = nil, nil, nil, nil
+end
+
 loads = {}
 check("no zones, nothing installed", require("lib/map_zones").install({}, {}, false) == nil and #loads == 0)
 require("lib/map_zones").install({}, wind, true)
