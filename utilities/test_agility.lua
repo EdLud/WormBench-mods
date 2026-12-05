@@ -57,11 +57,17 @@ w = worm({ down = true, right = true })
 handler(w)
 check("down and right whatever the gravity", close(w.vy, 0.1) and close(w.vx, 0.1), w.vx .. "," .. w.vy)
 
--- Only the turn's worm, only in the air states.
+-- The turn's worm, or one steered through worm:input (its own arrows held);
+-- only in the air states.
+gravity = 0.24
 w = worm({ up = true })
 w.turn = false
 handler(w)
-check("only the turn's worm", w.vy == 0)
+check("a worm steered through worm:input", close(w.vy, -0.1), w.vy)
+w = worm({})
+w.turn = false
+handler(w)
+check("not another worm", w.vy == 0 and w.vx == 0)
 w = worm({ up = true })
 w.state = "standing"
 handler(w)
