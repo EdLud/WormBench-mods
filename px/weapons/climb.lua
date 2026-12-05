@@ -100,7 +100,7 @@ function weapon.setup()
       icon.off_all(ID)
     end,
     hint = function()
-      return "Space: on/off\nShift: grip a wall\nUp: climb"
+      return "Shift: grip a wall\nUp: climb"
     end,
   })
   controls.setup()
