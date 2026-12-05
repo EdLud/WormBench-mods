@@ -101,6 +101,9 @@ function weapon.setup()
     end
   end
   require("lib/shared").on_ladder = function(worm) return ladder_at(worm) ~= nil end
+  -- On a ladder, Shift aims at WA's speed: Core utilities' Fast aim reads this.
+  _G.wf_fast_aim_off = _G.wf_fast_aim_off or {}
+  _G.wf_fast_aim_off[ID] = function(worm) return ladder_at(worm) ~= nil end
 
   -- Project X's damage: a blast's by its distance from the ladder's foot, a shot's
   -- as it comes, but its own team's arrows. At 0 it bursts, once: its own blast hits

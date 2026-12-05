@@ -136,11 +136,13 @@ check(top.gfx_spec and top.gfx_spec.tint == 0 and top.gfx_spec.blend == "add", "
 -- Off the ladder, nothing changes.
 step()
 check(worm.gravity == 1 and not shared.on_ladder(worm), "off the ladder: WA's gravity")
+check(not _G.wf_fast_aim_off["px.siege_ladder"](worm), "off the ladder: Fast aim works")
 
 -- On it, standing: gravity off.
 worm.x, worm.y = 118, 290
 step()
 check(shared.on_ladder(worm) and worm.gravity == 0, "on the ladder, standing: gravity off")
+check(_G.wf_fast_aim_off["px.siege_ladder"](worm), "on the ladder: Shift aims at WA's speed, Fast aim off")
 
 -- Climbing goes in strokes of the sound's 13 frames, each ending on a rung. The
 -- test ladder's rungs: 187.5 + 12k (its top 182).
