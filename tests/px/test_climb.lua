@@ -218,6 +218,18 @@ local held = worm.held
 for _, f in ipairs(starts) do f({ worm = worm }) end
 check(worm.held == held - 1 and tray["px.climb 1"], "Auto-Use: on at the turn's start, a unit spent")
 
+-- Project X's mask-on take-out and masked hold, on a DLL that has wa.hud.reserve.
+local spec = {}
+climb.configure({ data = {}, option = function() end }, spec)
+check(spec.worm_sprites == nil, "no worm sheets on a DLL without wutllnk")
+local hud = wa.hud
+wa.hud = setmetatable({ reserve = function() end }, { __index = hud })
+climb.configure({ data = {}, option = function() end }, spec)
+wa.hud = hud
+check(spec.worm_sprites and spec.worm_sprites.wutllnk == "sprites/climb/climb_pick_p.png"
+  and spec.worm_sprites.wutllnkd == "sprites/climb/climb_pick_d.png"
+  and spec.worm_sprites.weaponlnku == "sprites/climb/climb_aim_u.png", "its take-out and hold on the next DLL")
+
 if failed > 0 then
   print(failed .. " check(s) failed")
   os.exit(1)

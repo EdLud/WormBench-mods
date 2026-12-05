@@ -39,20 +39,6 @@ local weapon = {
   requires = { "lib/turn_controls" },
 }
 
--- Project X's worm: it pulls its mask on as it takes Climb out (WA's utility
--- take-out, wutllnk) and holds it masked. A DLL that knows wutllnk also has
--- wa.hud.reserve; on one without, the worm keeps WA's poses.
-function weapon.configure(_, spec)
-  if not (wa.hud and wa.hud.reserve) then return end
-  spec.worm_sprites = {
-    wutllnk = ART .. "climb_pick_p.png",
-    wutllnku = ART .. "climb_pick_u.png",
-    wutllnkd = ART .. "climb_pick_d.png",
-    weaponlnk = ART .. "climb_aim_p.png",
-    weaponlnku = ART .. "climb_aim_u.png",
-    weaponlnkd = ART .. "climb_aim_d.png",
-  }
-end
 
 -- A wall within reach on side `dir` (1 right, -1 left).
 local function wall(x, y, dir)
@@ -228,8 +214,21 @@ function weapon.setup()
   end)
 end
 
-function weapon.configure(ctx)
+function weapon.configure(ctx, spec)
   require("lib/turn_controls").configure(ID, ctx.data)
+  -- Project X's worm: it pulls its mask on as it takes Climb out (WA's utility
+  -- take-out, wutllnk) and holds it masked. A DLL that knows wutllnk also has
+  -- wa.hud.reserve; on one without, the worm keeps WA's poses.
+  if spec and wa.hud and wa.hud.reserve then
+    spec.worm_sprites = {
+      wutllnk = ART .. "climb_pick_p.png",
+      wutllnku = ART .. "climb_pick_u.png",
+      wutllnkd = ART .. "climb_pick_d.png",
+      weaponlnk = ART .. "climb_aim_p.png",
+      weaponlnku = ART .. "climb_aim_u.png",
+      weaponlnkd = ART .. "climb_aim_d.png",
+    }
+  end
 end
 
 return weapon
