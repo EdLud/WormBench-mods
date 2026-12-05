@@ -184,12 +184,21 @@ do
   emp.register("probe", function(off) switched[#switched + 1] = off end)
   local weapon = require("weapons/emp_limited")
   weapon.setup()
+  -- WA's mines, as the engine's: a counting one, a quiet one, one a pack had turned off.
+  local function mine(proximity, counting)
+    return { x = 0, y = 0, proximity = proximity, counting = counting,
+      disarm = function(self) local was = self.counting; self.counting = false; return was end }
+  end
+  mines = { mine(true, true), mine(true, false), mine(false, false) }
+  wa.mines.all = lister(mines)
   local user = worm(64, 2, 400, 400)
   user.turn, user.weapon = true, "px.emp_limited"
   step(1)
   check("emp: taking it out plays its charge-up", sounds[#sounds] and sounds[#sounds].sound:find("sndempflash"))
   weapon.definition.on_fire({ worm = user })
   check("emp: electronics go down", emp.down() and switched[1] == true)
+  check("emp: every mine stops counting, its proximity off",
+    not mines[1].counting and not mines[1].proximity and not mines[2].proximity and not mines[3].proximity)
   check("emp: with its message", messages[#messages] == "EMP! Electronics are down", messages[#messages])
   weapon.definition.on_fire({ worm = user })
   check("emp: a second one while it runs is given back", user.ammo_held == 3 and messages[#messages] == "EMP still active!",
@@ -206,6 +215,8 @@ do
     messages[#messages])
   step(150)
   check("emp: back after 10 seconds", not emp.down() and switched[2] == false, #switched)
+  check("emp: the mines it turned off sense again, not the one already off",
+    mines[1].proximity and mines[2].proximity and not mines[3].proximity and not mines[1].counting)
   check("emp: with the turn-on sound", sounds[#sounds].sound:find("empturnon"))
   weapon.definition.on_fire({ worm = user })
   run("turn_end")

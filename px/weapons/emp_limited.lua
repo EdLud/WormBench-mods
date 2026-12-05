@@ -61,8 +61,36 @@ weapon.definition = {
 
 weapon.requires = { "lib/emp" }
 
+-- WA's mines, as Project X's EMP: each stops counting, its fuse back, and its proximity goes off,
+-- so no worm sets it off; the proximity comes back on for those it turned off.
+local mines_off, reads_proximity = {}, nil
+
+local function switch_mines(off)
+  if not off then
+    for _, m in ipairs(mines_off) do
+      if m.proximity == false then m.proximity = true end -- a freed mine reads nil
+    end
+    mines_off = {}
+    return
+  end
+  for _, m in ipairs(wa.mines.all()) do
+    if reads_proximity == nil then
+      local ok, on = pcall(function() return m.proximity end)
+      reads_proximity = ok and type(on) == "boolean"
+      if not reads_proximity then wa.log("EMP Limited: this DLL can't switch a mine's proximity, so mines stay on") end
+    end
+    if not reads_proximity then return end
+    m:disarm()
+    if m.proximity then
+      m.proximity = false
+      mines_off[#mines_off + 1] = m
+    end
+  end
+end
+
 function weapon.setup()
   local selected, turn_open = nil, false
+  emp.register("mine", switch_mines)
 
   wa.on.turn_start(function()
     if turn_open then return end
