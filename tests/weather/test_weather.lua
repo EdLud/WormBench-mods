@@ -62,7 +62,7 @@ local function new_match(options, extra)
   end
   M = { frame = 0, draws = {}, turn_starts = {}, turn_ends = {}, frame_hooks = {}, spawned = {}, quads = {}, quad = {}, quad_boxes = {},
     ribbons = {}, mines = {}, oil = {}, crates = {}, worms = {}, graves = {}, sounds = {}, ambients = {}, logs = {},
-    stamps = {}, cuts = {} }
+    stamps = {}, cuts = {}, kept = {} }
   local function solid(x, y) return x < 200 and y >= 400 end
   wa = {
     depth = { BEHIND_TERRAIN = 0x180000, TERRAIN = 0x180000, FRONT = 0x10000 },
@@ -94,6 +94,29 @@ local function new_match(options, extra)
             local k = i * 10
             M.quad_boxes[#M.quad_boxes + 1] = { sprite = spec.sprite, depth = spec.depth, top = l[k + 2], bottom = l[k + 6], left = l[k + 1],
               foot = l[k + 7] }
+          end
+        end
+        -- Kept boxes, on a DLL that has them (M.keeps): held until replaced, drawn by the engine at each draw.
+        if M.keeps then
+          function brush:keep(opts)
+            local k = { list = {}, count = 0, on_land = opts and opts.on_land }
+            function k:boxes(l, count)
+              self.count = count or #l // 7
+              self.list = { table.unpack(l, 1, self.count * 7) }
+            end
+            function k:remove() self.removed = true end
+            function k.draw()
+              local shown = {}
+              for i = 0, k.count - 1 do
+                local x, y = k.list[i * 7 + 1], k.list[i * 7 + 2]
+                if not k.on_land or wa.land.solid(math.floor(x), math.floor(y)) then
+                  for j = 1, 7 do shown[#shown + 1] = k.list[i * 7 + j] end
+                end
+              end
+              if #shown > 0 then brush:boxes(shown) end
+            end
+            M.kept[#M.kept + 1] = k
+            return k
           end
         end
         return brush
@@ -196,6 +219,7 @@ local function draw()
   M.quads, M.quad, M.quad_boxes, M.ribbons = {}, {}, {}, {}
   M.drawing = true
   for _, f in ipairs(M.draws) do f() end
+  for _, k in ipairs(M.kept) do if not k.removed then k.draw() end end
   M.drawing = false
 end
 
@@ -360,7 +384,7 @@ do
   check("the cells across it show only their part above", cut > 0, cut)
   check("the rain sound loops from the start", M.ambient and M.ambient.path == "sounds/rain.wav")
   check("the sheets are loaded with the lightning's",
-    M.assets and #M.assets.sprites == 10 and #M.assets.sounds == 4, M.assets and #M.assets.sprites)
+    M.assets and #M.assets.sprites == 11 and #M.assets.sounds == 4, M.assets and #M.assets.sprites)
 
   new_match({ rain = 40 })
   frames(3)
@@ -939,7 +963,7 @@ do
   check("none stands on air", land.floating() == 0, land.floating())
 end
 
-print("snow: frost in the land and squares")
+print("snow: frost in the land, squares and the glow")
 do
   local land = settling({ snow = 100 }, nil, nil, 100)
   local settle = load_module("lib/settle")
@@ -968,17 +992,20 @@ do
   check("single pixels and 2x2 squares", squares > 0 and squares < #M.stamps, squares .. " of " .. #M.stamps)
   local frost_count = #s.frost
 
-  -- Frost whose land goes is forgotten.
+  -- Frost whose land goes is forgotten, and the glow follows.
+  local glow = load_module("lib/glow")
+  local c = 4 -- the chunk from x 512
+  local list = {}
+  local before = glow.boxes(s, c, list)
   local cut_x0, cut_x1 = 512, 640
-  local before = 0
-  for _, spot in ipairs(s.frost) do if spot.x >= cut_x0 and spot.x < cut_x1 then before = before + 1 end end
   local old_ground = ground
   wa.land.solid = function(x, y) return old_ground(x, y) and not (x >= cut_x0 and x < cut_x1) end
+  check("the glow leaves land blown away at once", glow.boxes(s, c, list) == 0)
   load_module("lib/weather").target.snow = 0
   sim_frames(2 * math.ceil(frost_count / 16))
   local left = 0
   for _, spot in ipairs(s.frost) do if spot.x >= cut_x0 and spot.x < cut_x1 then left = left + 1 end end
-  check("the simulation forgets frost whose land goes", before > 0 and left == 0, left)
+  check("and the simulation forgets that frost", before > 0 and left == 0 and #(s.chunks[c] or {}) == 0, left)
 
   -- Half and half, with the mounds, as the add-on comes: more snow than single pixels lying alone gave.
   -- The committed single pixels laid 4792 in this time over this land, held by the falls a tick.
@@ -995,16 +1022,50 @@ do
   local singles, mixed = laid(0, { { { 1 }, 100 } }), laid(50)
   check("mounds bring twice the snow or more", mixed > 2 * singles, mixed .. " vs " .. singles)
 
-  -- Nothing of the snow is drawn on the ground in front of the land: that band costs every frame.
-  settling({ snow = 100 }, nil, nil, 50)
-  turn(1)
-  sim_frames(3000)
-  draw()
-  local ground_band = 0
-  for _, q in ipairs(M.quads) do
-    if q.depth == wa.depth.TERRAIN - 1 then ground_band = ground_band + 1 end
+  -- The glow: a box on each column's top and each frost spot, drawn on the ground in front of the land, as kept boxes
+  -- the engine draws (brush:keep, a DLL after 1.0); a 1.0 DLL has none, and no glow.
+  local function glow_drawn()
+    local boxes, depth, ground_band, lefts = 0, nil, 0, {}
+    for _, q in ipairs(M.quads) do
+      if q.sprite == "sprites/glow.png" then boxes, depth = boxes + q.count, q.depth end
+      if q.depth == wa.depth.TERRAIN - 1 then ground_band = ground_band + 1 end
+    end
+    for _, b in ipairs(M.quad_boxes) do
+      if b.sprite == "sprites/glow.png" then lefts[#lefts + 1] = b.left end
+    end
+    return boxes, depth, ground_band, lefts
   end
-  check("settled snow draws nothing on the ground band", ground_band == 0, ground_band)
+  local function glowing(keeps)
+    settling({ snow = 100 }, nil, nil, 50)
+    M.keeps = keeps
+    turn(1)
+    sim_frames(3000)
+    for _ = 1, 20 do draw() end -- a few changed chunks built a frame
+    return glow_drawn()
+  end
+  local boxes, depth = glowing(true)
+  check("snow on screen glows", boxes > 100, boxes)
+  check("on the ground, in front of the land", depth == wa.depth.TERRAIN - 1, depth)
+  local built = 0
+  for _, k in ipairs(M.kept) do built = built + k.count end
+  local glow = load_module("lib/glow")
+  local real = glow.boxes
+  local rebuilt = 0
+  glow.boxes = function(...) rebuilt = rebuilt + 1; return real(...) end
+  draw()
+  glow.boxes = real
+  check("unchanged snow: no box built again, the engine draws them", rebuilt == 0 and glow_drawn() == boxes, rebuilt)
+  -- Land blown away under the glow: gone on the next frame, before the simulation's sweep notices it.
+  local old_solid = wa.land.solid
+  wa.land.solid = function(x, y) return old_solid(x, y) and not (x >= 512 and x < 640) end
+  draw()
+  local _, _, _, lefts = glow_drawn()
+  local over = 0
+  for _, left in ipairs(lefts) do if left >= 515 and left < 634 then over = over + 1 end end
+  check("the glow leaves land blown away at once", over == 0, over)
+  wa.land.solid = old_solid
+  local _, _, ground_band = glowing(false)
+  check("a 1.0 DLL: nothing on the ground band", ground_band == 0, ground_band)
 end
 
 print("snow: melting a little at each clear or rainy turn")
