@@ -46,10 +46,20 @@ check("the shapes', the mote's and the streak's art load", #loads == 3 and loads
   and loads[2].sprites[1] == "sprites/map_zones/mote.png" and loads[3].sprites[1] == "sprites/helicopter/dash_line.png")
 check("worms, missiles and mines only", table.concat(kinds, ",") == "worm,missile,mine")
 
-local function worm(x, y, state) return { kind = "worm", x = x, y = y, vx = 1, vy = 0, state = state } end
+local function worm(x, y, state) return { kind = "worm", x = x, y = y, vx = 1, vy = 0, state = state, gravity = 1 } end
 local w = worm(200, 200, "falling")
 move(w)
 check("a falling worm in a 30% gravity zone loses 70% of gravity", near(w.vy, -G * 0.7) and w.vx == 1, w.vy)
+local winged = worm(200, 200, "parachuting")
+winged.gravity = 0
+move(winged)
+check("a worm with no gravity of its own (Wings) loses none", winged.vy == 0, winged.vy)
+local heli = worm(200, 200, "jetpacking")
+heli.gravity = 0.2
+move(heli)
+check("one with a fifth of it (the Helicopter) loses 70% of its fifth", near(heli.vy, -G * 0.7 * 0.2), heli.vy)
+check("a vehicle that moves its worm itself keeps 30% there", near(require("lib/map_zones").gravity(200, 200), 0.3))
+check("and all of it outside", require("lib/map_zones").gravity(900, 900) == 1)
 local first = move -- installing another set registers its own hook
 local heavy = require("lib/map_zones").install({ { params = { size = area(200, 200, 200, 200), gravity_pct = 200 } } }, {}, false)
 local heavy_move = move
@@ -96,6 +106,11 @@ check("no air column before the first turn", airflow.push(600, 240) == 0)
 for _, f in ipairs(hooks.turn_start) do f() end
 local fx, fy = airflow.push(600, 240)
 check("the wind blows the Fans' air up through the zone", fy < 0 and math.abs(fx) < 1e-9, fy)
+check("a wind zone's column lifts no vehicle: they read the zone itself", airflow.lift(600, 240) == 0)
+local wx, wy = require("lib/map_zones").wind(600, 200)
+check("a vehicle in the wind zone feels its push", math.abs(wx) < 1e-9 and near(wy, -G * 1.5), wy)
+wx, wy = require("lib/map_zones").wind(900, 900)
+check("and nothing outside it", wx == 0 and wy == 0)
 
 -- An L-shaped outline, clockwise on screen: the cavern's bend.
 local L = { { x = 0, y = 0 }, { x = 100, y = 0 }, { x = 100, y = 40 }, { x = 40, y = 40 }, { x = 40, y = 100 }, { x = 0, y = 100 } }

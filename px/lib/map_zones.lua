@@ -2,8 +2,12 @@
 --
 -- - A gravity zone (px.gravity_zone) keeps a share of the world's gravity: less makes things float, more pulls
 --   them down harder. A blue field whose motes rise when it's lighter than the world and fall when it's heavier.
+--   A worm keeps that share of its own gravity (worm.gravity): Wings, with none, feel nothing.
 -- - A wind zone (px.wind_zone) pushes along its direction: drawn with the Helicopter's dash streaks. Its air also
---   reaches the vehicles and bowling balls that read the Fans' (lib/airflow).
+--   reaches the bowling balls that read the Fans' (lib/airflow).
+--
+-- The vehicles that take their worm and move it themselves (the Hang-Glider, the Hot Air Balloon) read both with
+-- M.gravity and M.wind, as the push on the worm never reaches them.
 --
 -- A zone is a circle, a rectangle or an outline (wf-lib/map_shapes), the outline to follow an irregular cavern.
 -- Everything it draws sits behind the land.
@@ -74,6 +78,9 @@ local function accel(z, g)
   return g * z.push * z.dx, g * z.push * z.dy
 end
 
+-- This match's gravity and wind zones, for M.gravity and M.wind.
+local gravities, winds = {}, {}
+
 -- A small hash, the same on every machine: where the i-th mote or streak sits.
 local function hash(i, salt)
   local h = (i * 2654435761 + salt * 40503) % 4294967296
@@ -86,8 +93,15 @@ end
 -- Returns the zones, nil without any.
 function M.install(gravity, wind, heli)
   local zones = {}
-  for _, o in ipairs(gravity) do zones[#zones + 1] = zone(o, "gravity") end
-  for _, o in ipairs(wind) do zones[#zones + 1] = zone(o, "wind") end
+  gravities, winds = {}, {}
+  for _, o in ipairs(gravity) do
+    zones[#zones + 1] = zone(o, "gravity")
+    gravities[#gravities + 1] = zones[#zones]
+  end
+  for _, o in ipairs(wind) do
+    zones[#zones + 1] = zone(o, "wind")
+    winds[#winds + 1] = zones[#zones]
+  end
   if #zones == 0 then return nil end
   if #gravity > 0 then
     shapes.load_art()
@@ -95,7 +109,7 @@ function M.install(gravity, wind, heli)
   end
   if #wind > 0 and not heli then wa.assets.load({ sprites = { STREAK }, gpu_prefix = HELI }) end
 
-  -- The Fans' air: a column along each wind zone, its foot at the upwind edge,
+  -- The Fans' air, for the bowling balls: a column along each wind zone, its foot at the upwind edge,
   -- from the first turn, when the world's gravity is the match's.
   local airflow, blowing = require("lib/airflow"), false
   wa.on.turn_start(function()
@@ -104,7 +118,7 @@ function M.install(gravity, wind, heli)
     for _, z in ipairs(zones) do
       if z.kind == "wind" then
         airflow.add({ x = z.cx - z.dx * z.len / 2, y = z.cy - z.dy * z.len / 2, dx = z.dx, dy = z.dy,
-          reach = z.len, half_width = z.across / 2, power = wa.world.gravity() * z.push, on = true })
+          reach = z.len, half_width = z.across / 2, power = wa.world.gravity() * z.push, on = true, zone = true })
       end
     end
   end)
@@ -117,6 +131,7 @@ function M.install(gravity, wind, heli)
     for _, z in ipairs(zones) do
       if inside(z, x, y) then
         local zx, zy = accel(z, g)
+        if z.kind == "gravity" and kind == "worm" then zy = zy * body.gravity end
         ax, ay = ax + zx, ay + zy
       end
     end
@@ -198,6 +213,31 @@ function M.install(gravity, wind, heli)
     end)
   end
   return zones
+end
+
+-- The share of gravity the gravity zones at (x, y) keep, 1 outside them: for a vehicle that takes its worm and
+-- moves it itself, to scale its own gravity by.
+function M.gravity(x, y)
+  local keep = 1
+  for _, z in ipairs(gravities) do
+    if inside(z, x, y) then keep = keep + z.keep - 1 end
+  end
+  return keep
+end
+
+-- The wind zones' push at (x, y), pixels/frame² on each axis, as a worm in the air there gets it: for such a
+-- vehicle too.
+function M.wind(x, y)
+  local ax, ay = 0, 0
+  if #winds == 0 then return ax, ay end
+  local g = wa.world.gravity()
+  for _, z in ipairs(winds) do
+    if inside(z, x, y) then
+      local zx, zy = accel(z, g)
+      ax, ay = ax + zx, ay + zy
+    end
+  end
+  return ax, ay
 end
 
 M.inside, M.accel, M.triangles = inside, accel, shapes.triangles

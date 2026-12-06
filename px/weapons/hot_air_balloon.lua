@@ -37,6 +37,7 @@ function weapon.setup()
   local own_time = require("wf-lib/own_time")
   local parachute = require("lib/parachute")
   local airflow = require("lib/airflow")
+  local map_zones = require("lib/map_zones")
   parachute.setup()
   shared.balloons = shared.balloons or {}
   local balloons = shared.balloons
@@ -154,8 +155,10 @@ function weapon.setup()
         local push = g / 2
         vx = vx + (right and push or 0) - (left and push or 0)
         vy = vy + (down and push or 0) - (up and push or 0)
-        vy = vy - g * worm.gravity
+        vy = vy - g * worm.gravity * map_zones.gravity(b.x, b.y) -- a map's gravity zone keeps its share
         vy = vy - airflow.lift(b.x, b.y) * (b.wind / 100) -- an upright Fan's rising air
+        local zx, zy = map_zones.wind(b.x, b.y) -- and its wind zone pushes
+        vx, vy = vx + zx * (b.wind / 100), vy + zy * (b.wind / 100)
         local side = wa.world.wind() >= 0 and 1 or -1
         if worm:fits(b.x + side, b.y) then
           vx = vx + wa.world.wind() * (b.wind / 100)

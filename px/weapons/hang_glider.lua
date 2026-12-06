@@ -27,6 +27,7 @@ function weapon.setup()
   local own_time = require("wf-lib/own_time")
   local parachute = require("lib/parachute")
   local airflow = require("lib/airflow")
+  local map_zones = require("lib/map_zones")
   parachute.setup()
   local STOPPERS = { { wa.worms, 6 }, { wa.mines, 4 }, { wa.crates, 10 }, { wa.oil, 9 } }
   shared.balloons = shared.balloons or {}
@@ -149,8 +150,10 @@ function weapon.setup()
       local up_x, up_y
       if f < 0 then up_x, up_y = -fwd_y, fwd_x else up_x, up_y = fwd_y, -fwd_x end
       local sx, sy = g.sx, g.sy
-      sy = sy + wa.world.gravity() * GLIDER_GRAVITY
-      sy = sy - airflow.lift(worm.x, worm.y) -- an upright Fan's rising air
+      sy = sy + wa.world.gravity() * GLIDER_GRAVITY * map_zones.gravity(g.x, g.y) -- a map's gravity zone keeps its share
+      sy = sy - airflow.lift(g.x, g.y) -- an upright Fan's rising air
+      local zx, zy = map_zones.wind(g.x, g.y) -- and its wind zone pushes
+      sx, sy = sx + zx, sy + zy
       local wind = up_x * wa.world.wind() * GLIDER_WIND
       sx, sy = sx + wind * up_x, sy + wind * up_y
       local up_vel = sx * up_x + sy * up_y

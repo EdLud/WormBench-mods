@@ -2,7 +2,8 @@
 -- fans lift the pack vehicles where their worm is (the Hang-Glider and the
 -- Hot Air Balloon) and, from the Fan itself, worms on a parachute and the
 -- missiles the wind moves; every running fan pushes bowling balls along its
--- flow.
+-- flow. A map's wind zone adds a column of its own, for the bowling balls
+-- only: the vehicles read the zone itself (lib/map_zones).
 
 local airflow = {}
 
@@ -10,7 +11,7 @@ local sources = {}
 
 -- `source` holds x, y (the column's foot, pixels), dx, dy (the way it blows:
 -- 1, 0 or -1 on each axis), reach (its length), half_width, power (the push
--- at the foot, pixels/frame²) and on.
+-- at the foot, pixels/frame²) and on; `zone` marks a map's wind zone's.
 function airflow.add(source)
   sources[#sources + 1] = source
   return source
@@ -38,7 +39,7 @@ end
 function airflow.lift(x, y)
   local lift = 0
   for _, s in ipairs(sources) do
-    if s.dy < 0 then lift = lift + airflow.strength(s, x, y) end
+    if s.dy < 0 and not s.zone then lift = lift + airflow.strength(s, x, y) end
   end
   return lift
 end

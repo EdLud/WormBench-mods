@@ -4603,6 +4603,31 @@ do
   w.taken = nil
   M.message(w, wa.msg.FRAME_FINISH)
   M.wind = 0
+  -- A map's wind zone pushes it as much as its Wind says.
+  local zones = require("lib/map_zones")
+  local real_wind = zones.wind
+  zones.wind = function() return 0.25, 0 end
+  w.vx = 0
+  check("up again", up_again())
+  vx = require("lib/shared").balloons[w.id].vx
+  check("a wind zone at Wind 200%: twice its push on the first step", near(vx, 2 * 0.25 * 0.79998779296875), tostring(vx))
+  w.taken = nil
+  M.message(w, wa.msg.FRAME_FINISH)
+  zones.wind = real_wind
+  -- A map's gravity zone keeps its share of the balloon's upside-down gravity.
+  local function first_vy(keep)
+    zones.gravity = function() return keep end
+    w.vx, w.vy = 0, 0
+    check("up again", up_again())
+    local v = require("lib/shared").balloons[w.id].vy
+    w.taken = nil
+    M.message(w, wa.msg.FRAME_FINISH)
+    return v
+  end
+  local real_gravity = zones.gravity
+  local full, light = first_vy(1), first_vy(0.3)
+  zones.gravity = real_gravity
+  check("a 30% gravity zone: it rises at 30%", full < 0 and near(light, full * 0.3), full .. " " .. light)
   M.weapon_data["px.hot_air_balloon"].parachute.wind_pct = 100
   -- The Hang-Glider's parachute is not a balloon.
   local n = #M.spawned
@@ -4919,6 +4944,33 @@ do
   w.taken = nil
   M.message(w, wa.msg.FRAME_FINISH)
   check("the turn over: closed", M.sounds[#M.sounds]:find("hangclose") and w.body_visible == true)
+  -- A map's wind zone pushes it, as it pushes a worm in the air.
+  local zones = require("lib/map_zones")
+  local real_wind = zones.wind
+  local function travel(ax, ay)
+    zones.wind = function() return ax, ay end
+    check("gliding again", glide_again())
+    local x, y = w.x, w.y
+    for _ = 1, 10 do M.message(w, wa.msg.FRAME_FINISH) end
+    local dx, dy = w.x - x, w.y - y
+    w.taken = nil
+    M.message(w, wa.msg.FRAME_FINISH)
+    return dx, dy
+  end
+  local calm_x, calm_y = travel(0, 0)
+  local blown_x = travel(0.1, 0)
+  local _, lifted_y = travel(0, -0.1)
+  zones.wind = real_wind
+  local real_gravity = zones.gravity
+  zones.gravity = function() return 0 end
+  local _, weightless_y = travel(0, 0)
+  zones.gravity = function() return 3 end
+  local _, heavy_y = travel(0, 0)
+  zones.gravity = real_gravity
+  check("a gravity zone with none holds it up", weightless_y < calm_y - 0.1, calm_y .. " " .. weightless_y)
+  check("a heavy one pulls it down", heavy_y > calm_y + 0.1, calm_y .. " " .. heavy_y)
+  check("a wind zone along its flight carries it further", blown_x > calm_x + 2, calm_x .. " " .. blown_x)
+  check("a rising one holds it up", lifted_y < calm_y - 1, calm_y .. " " .. lifted_y)
   -- The balloon's parachute is not a glider.
   w.state, w.weapon = "falling", "bungee"
   M.message(w, wa.msg.FRAME_FINISH)
