@@ -9,6 +9,7 @@
 local art = require("lib/king_art")
 local turret = require("lib/turret")
 local health_label = require("lib/sentry_health")
+local electrical = require("lib/electrical")
 
 local M = {}
 
@@ -32,6 +33,9 @@ local BOOM = { damage = 20, id = 100 }
 local STILL_FRAMES = 3     -- frames still on the ground before the stamp comes
 local CHECK_EVERY = 5     -- a resting King looks for the land under it this often
 local WORM_REACH = 10     -- a worm this near the outline's box when the stamp comes passes through it
+local ZAP_DAMAGE = 12     -- a Tazer or Electric Grenade arc, as it hurts a sentry, crate or drum
+local LIGHTNING_HEAL = 25 -- a Lightning Strike heals the King as it heals a worm
+local BEAM_RADIUS = 28    -- the Lightning beam stops this near the King's middle
 -- A stage's cracks show from this share of health down (tools/make_king_art.py draws 3).
 local CRACK_AT = { 0.75, 0.5, 0.25 }
 
@@ -47,6 +51,7 @@ function M.install()
   local sprites = { CRACKS, GLOW, OUTLINE[-1], OUTLINE[1] }
   for i = 0, 5 do sprites[#sprites + 1] = SHEET[i] end
   wa.assets.load({ sprites = sprites, gpu_prefix = ART })
+  M.register_electrical()
 end
 
 -- `fn(king, cause)` runs once when a King falls: cause "destroyed" or "drowned"
@@ -211,6 +216,47 @@ function M.frame()
   for _, king in ipairs(kings) do
     if king.alive and not king.body.alive then fall(king, "drowned") end
   end
+end
+
+-- Electric weapons (lib/electrical): an arc links to a King and hurts it, a Lightning Strike
+-- heals it. Arcs slide along the King's land 10 pixels out and never reach its middle, so it is
+-- also a target at its top and sides; one bolt or arc counts once a King a frame.
+local function once(king, what)
+  local frame = wa.world.frame()
+  if king[what] == frame then return false end
+  king[what] = frame
+  return true
+end
+
+function M.register_electrical()
+  electrical.register({
+    kind = "king",
+    targets = function()
+      local out = {}
+      for _, king in ipairs(kings) do
+        if king.alive then
+          local left, top, right, bottom = box(king)
+          local mx, my, id = (left + right) / 2, (top + bottom) / 2, king.body.id
+          out[#out + 1] = { id = id, x = mx, y = my, radius = BEAM_RADIUS, king = king }
+          out[#out + 1] = { id = id, x = mx, y = top, radius = 9, king = king }
+          out[#out + 1] = { id = id, x = left, y = my, radius = 9, king = king }
+          out[#out + 1] = { id = id, x = right, y = my, radius = 9, king = king }
+        end
+      end
+      return out
+    end,
+    zap = function(obj, side)
+      local king = obj.king
+      if not king.alive or not once(king, "zapped") then return end
+      hurt(king, ZAP_DAMAGE)
+      if king.alive then push(king, king.body, side * 1.2 * KICK, -4 * KICK) end
+    end,
+    strike = function(obj)
+      local king = obj.king
+      if not king.alive or not once(king, "struck") then return end
+      king.health = king.health + LIGHTNING_HEAL -- past its starting health too, as a worm
+    end,
+  })
 end
 
 -- A King standing at x, y (its feet), its cap the defenders' colour.

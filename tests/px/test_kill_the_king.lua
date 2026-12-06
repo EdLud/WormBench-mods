@@ -404,6 +404,41 @@ do
   check("King: falls once", #surrendered == 1)
 end
 
+-- Electric weapons: an arc hurts a King, Lightning heals it, each once a frame.
+do
+  local _, red = map_install({ king_object("King1", 300, 480, { health = 100 }) })
+  turn(red)
+  local body = bodies()[1]
+  map_step(3)
+  check("King: resting before the zap", stamp_of(body) ~= nil)
+  local electrical = require("lib/electrical")
+  local targets = electrical.special_targets()
+  check("King: an electrical target at its middle, top and sides", #targets == 4 and targets[1].kind == "king"
+    and targets[1].radius > targets[2].radius, #targets)
+  local left, right = targets[3].x, targets[4].x
+  check("King: its side points span its box", left < body.x and right > body.x and targets[2].y < targets[1].y)
+  check("King: found again by its key", electrical.special("king:" .. body.id) ~= nil)
+  local st = stamp_of(body)
+  targets[1].provider.zap(targets[1], 1)
+  targets[2].provider.zap(targets[2], 1)
+  check("King: an arc hurts it once a frame", hud_lines():find("Blue King: 88/100", 1, true), hud_lines())
+  check("King: and knocks it, lifting the stamp", st and not st.alive and body.vy < 0 and body.vx > 0, body.vx)
+  hit(body, 50)
+  frame = frame + 1
+  for _, t in ipairs(electrical.special_targets()) do t.provider.strike(t, 0) end
+  check("King: Lightning heals it 25, once a bolt", hud_lines():find("Blue King: 63/100", 1, true), hud_lines())
+  for _ = 1, 2 do
+    frame = frame + 1
+    targets = electrical.special_targets()
+    targets[1].provider.strike(targets[1], 0)
+  end
+  check("King: past its starting health, as a worm", hud_lines():find("Blue King: 113/100", 1, true), hud_lines())
+  draw()
+  check("King: no cracks above its starting health", #quads_of("cracks.png") == 0)
+  hit(body, 500)
+  check("King: a fallen King is no target", #electrical.special_targets() == 0)
+end
+
 -- Falling: a hard landing hurts, sliding stops, water drowns it.
 do
   local _, red = map_install({ king_object("King1", 300, 480) })
