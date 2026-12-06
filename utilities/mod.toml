@@ -664,3 +664,30 @@ params = [
 
 [components.map_objects.preview]
 layers = [{ fill = 0x58B45AFF, colour = "colour", behind = true }]
+
+# Crate spawns: points a map's layer drops crates at.
+[[components]]
+id = "core.map_crates"
+type = "feature"
+name = "Crate spawns"
+description = "Drops crates at the crate spawn points a map puts on it. A map with crate spawn points adds it automatically."
+entry = "features/map_crates.lua"
+
+[[components.map_objects]]
+id = "core.crate_spawn"
+label = "Crate spawn point"
+category = "Crates"
+description = "Drops one of WA's crates here at the start of each turn, on a clock, or both."
+params = [
+  { key = "weapon", type = "int", label = "Weapon share", min = 0, max = 100, default = 50, description = "How often its crate is a weapon crate, against the other two shares." },
+  { key = "health", type = "int", label = "Health share", min = 0, max = 100, default = 30, description = "How often its crate is a health crate, against the other two shares." },
+  { key = "utility", type = "int", label = "Utility share", min = 0, max = 100, default = 20, description = "How often its crate is a utility crate, against the other two shares." },
+  { key = "heal", type = "int", label = "Health", min = 1, max = 1000, default = 25, description = "What its health crates heal." },
+  { key = "turn_start", type = "bool", label = "Each turn", default = true, description = "Drops a crate at the start of each turn." },
+  { key = "every", type = "int", label = "Every (ms)", min = 0, max = 600000, default = 0, description = "Drops a crate every so many milliseconds of the match; 0 is off." },
+  { key = "stack", type = "bool", label = "Stack", default = false, description = "On, it drops crates whether or not its last one is still there. Off, it waits until its last crate is picked up or blown up, and its clock counts from then." },
+  { key = "drop", type = "choice", label = "Arrival", choices = ["parachute", "teleport", "fall"], default = "parachute", description = "How its crates arrive: on a parachute, teleported in, or falling." },
+]
+
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/map_crates/crate.png" }]
