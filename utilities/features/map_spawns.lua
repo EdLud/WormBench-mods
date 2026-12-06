@@ -12,6 +12,7 @@ local STEP = 2 -- pixels between the columns scanned for floor
 local HALF = 5 -- half a worm's width: the worm's collision shape is 9 by 16
 local APART = 20 -- pixels between two worms' middles: a worm's width and a 10 pixel gap
 local CLIMB = 32 -- how far above the land a worm may stand before the column is too low for one
+local TALL = 16 -- a worm's height: a floor this far below the zone's bottom edge still has its worms in the zone
 -- A King (px.king, lib/king.lua) stands with its feet on its place, 41 pixels wide and 67 high: no worm
 -- starts within 10 pixels of it.
 local KING_HALF, KING_H, KING_GAP = 21, 67, 10
@@ -34,13 +35,14 @@ local function near_king(x, y, kings)
   return false
 end
 
--- Every spot in the zone a worm can stand on: its feet on a floor inside it, above the water, clear of
+-- Every spot in the zone a worm can stand on: a floor with the worm's body at least partly inside the
+-- zone (an author draws its bottom edge on the floor line, or just above it), above the water, clear of
 -- the Kings.
 local function floor(z, probe, water, kings)
   local out = {}
+  local y1 = math.floor(z.y1)
   for x = math.ceil(z.x1) + HALF, math.floor(z.x2) - HALF, STEP do
-    local y1 = math.floor(z.y1)
-    local runs = wa.land.column(x, y1, math.floor(z.y2))
+    local runs = wa.land.column(x, y1, math.floor(z.y2) + TALL)
     for i = 1, #runs, 2 do
       local top = runs[i]
       if top > y1 and top < water then

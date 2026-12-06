@@ -107,6 +107,20 @@ check("middle first", a.x == 249 and a.y == GROUND - 8, a.x .. "," .. a.y)
 check("side by side", xs({ a, b, c }) == "229 249 269", xs({ a, b, c }))
 check("facing", a.facing == -1 and c.facing == -1)
 
+-- A zone drawn down to the floor line, or a little above it, still finds the floor.
+for _, gap in ipairs({ 1, 2, 15 }) do
+  reset()
+  zone("Red", 100, 400, 186, GROUND - gap, "right")
+  local d = worm(1, 0, 700)
+  run()
+  check("floor " .. gap .. " below the zone", d.x >= 100 and d.x <= 186 and d.y == GROUND - 8, d.x .. "," .. d.y)
+end
+reset()
+zone("Red", 100, 400, 186, GROUND - 17)
+local far = worm(1, 0, 700)
+run()
+check("floor a worm's height below the zone", far.x == 700, far.x)
+
 -- A colour's worms share its zones out evenly; another colour uses the All zone; one with neither stays.
 reset()
 zone("Red", 100, 400, 300, 520)
