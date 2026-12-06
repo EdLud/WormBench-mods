@@ -8,6 +8,9 @@
 -- or was thrown and landed back in it) is left alone until it has left. A worm touches a zone when its middle, or a
 -- point 6 px from it up, down, left or right, is in it.
 --
+-- A crate that touches a zone (9 px from its middle) bursts, as in a Blast Zone, even while the zone rests; it
+-- costs no throw.
+--
 -- The hit is no team's (wa.on.frame). Its damage and the worm's loss of control are WA's, as for any other hit.
 -- It glows in its colour behind the land, motes drifting the way it throws.
 
@@ -18,16 +21,18 @@ local M = {}
 
 local FPS = 50 -- WA's frames a second: the speeds are pixels a second
 local REACH = 6 -- a worm's radius
+local CRATE_REACH = 9 -- a crate's radius, as lib/px_zone's
 
 -- A worm WA is killing feels nothing.
 local GONE = { dying = true, drowning = true, dead = true }
 
-local function touches(z, x, y)
+local function touches(z, x, y, reach)
+  reach = reach or REACH
   local s = z.shape
-  if x < s.x1 - REACH or x >= s.x2 + REACH or y < s.y1 - REACH or y >= s.y2 + REACH then return false end
+  if x < s.x1 - reach or x >= s.x2 + reach or y < s.y1 - reach or y >= s.y2 + reach then return false end
   local inside = shapes.inside
-  return inside(s, x, y) or inside(s, x - REACH, y) or inside(s, x + REACH, y)
-    or inside(s, x, y - REACH) or inside(s, x, y + REACH)
+  return inside(s, x, y) or inside(s, x - reach, y) or inside(s, x + reach, y)
+    or inside(s, x, y - reach) or inside(s, x, y + reach)
 end
 
 local function zone(o)
@@ -65,7 +70,23 @@ function M.install(objects)
     for _, z in ipairs(zones) do z.left = z.pushes end
   end)
 
+  local burst = {} -- crate id -> true once hit: it is bursting
+
   wa.on.frame(function()
+    for _, c in ipairs(wa.crates.all()) do
+      if not burst[c.id] then
+        for _, z in ipairs(zones) do
+          if touches(z, c.x, c.y, CRATE_REACH) then
+            burst[c.id] = true
+            -- WA bursts a crate whatever the damage (1..1000).
+            c:hit(math.max(1, z.damage), 0, 0)
+            z.flash = wa.world.frame()
+            break
+          end
+        end
+      end
+    end
+
     local worms = wa.worms.all()
     local thrown = {} -- one throw a worm a frame, where zones overlap
     for _, z in ipairs(zones) do

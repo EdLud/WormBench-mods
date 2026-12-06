@@ -16,7 +16,7 @@ end
 local function near(a, b) return math.abs(a - b) < 1e-9 end
 
 local loads, turn_start, frame = {}, {}, {}
-local worms = {}
+local worms, crates = {}, {}
 local pick = "low" -- what wa.random returns: its lowest or highest
 local now = 0
 wa = {
@@ -29,6 +29,7 @@ wa = {
     frame = function(f) frame[#frame + 1] = f end,
   },
   worms = { all = function() return worms end },
+  crates = { all = function() return crates end },
   world = { frame = function() return now end },
   depth = { BEHIND_TERRAIN = 2 },
 }
@@ -138,6 +139,33 @@ w.x = 510
 step()
 check("coming into two zones at once is one throw", #w.hits == 1 and both[1].left == 1 and both[2].left == 2)
 check("the other zone counts it as in", both[2].inside[5] == true)
+
+-- Crates burst on touching a zone, spent or not, and cost no throw.
+local function crate(id, x, y)
+  local c = { id = id, x = x, y = y, hits = {} }
+  function c:hit(damage, vx, vy) self.hits[#self.hits + 1] = { damage, vx, vy } end
+  return c
+end
+frame, turn_start = {}, {}
+local cz = dz.install({ object(500, 500, { pushes = 1, damage = 0 }) })[1]
+worms = {}
+local far, edge = crate(300, 389, 500), crate(301, 300, 500)
+crates = { far, edge }
+step()
+new_turn()
+step()
+check("a crate 11 px short of the edge stays", #far.hits == 0)
+edge.x = 392
+step()
+check("8 px short of the edge, it bursts", #edge.hits == 1 and edge.hits[1][1] == 1)
+check("a crate costs no throw", cz.left == 1)
+step()
+check("it is hit once", #edge.hits == 1)
+cz.left = 0
+far.x = 500
+step()
+check("a spent zone still bursts crates", #far.hits == 1)
+crates = {}
 
 local circle = dz.install({ object(100, 100, { shape = "circle", radius = 30 }) })[1]
 check("a circle zone's reach is round", dz.touches(circle, 100 + 35, 100) and not dz.touches(circle, 100 + 26, 100 + 26))

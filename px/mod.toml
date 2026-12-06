@@ -1365,7 +1365,7 @@ layers = [{ streaks = 0xC8FFFFFF, along = "direction", behind = true }]
 id = "px.damage_zone"
 label = "Damage zone"
 category = "Zones"
-description = "A glowing area that hurts a worm and throws it out when it comes in. It throws a set number of times a turn, then rests until the next turn."
+description = "A glowing area that hurts a worm and throws it out when it comes in. It throws a set number of times a turn, then rests until the next turn. Crates that touch it burst."
 params = [
   { key = "size", type = "area", label = "Size", default = [200, 100], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
