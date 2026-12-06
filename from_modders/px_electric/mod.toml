@@ -7,7 +7,7 @@
 # `wf-lib/effects/trail`).
 id = "px.electric"
 name = "[Electrical]"
-version = "0.5.10"
+version = "0.5.11"
 author = "reddaz"
 api_version = 5
 format_version = 2
@@ -15,11 +15,13 @@ dependencies = ["wf.sdk"]
 
 # The taze modules are public: other bundles import `wf-lib/electric/damage`
 # without copying the taze sheets or the loop sound, and any electric weapon
-# can mark a mine with `wf-lib/electric/taze_mine`.
+# can mark a mine with `wf-lib/electric/taze_mine`. `wf-lib/electric/explosion`
+# is the Electric Mine's burst, which px.ports' map mines use.
 asset_namespace = "wf-lib/electric"
 [exports]
 "wf-lib/electric/damage" = "lib/electric_damage.lua"
 "wf-lib/electric/taze_mine" = "lib/taze_mine.lua"
+"wf-lib/electric/explosion" = "lib/custom_explosion.lua"
 
 [[components]]
 

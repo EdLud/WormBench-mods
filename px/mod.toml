@@ -19,8 +19,9 @@ format_version = 2
 # Kill the King was its own pack until 0.17.0, Buffalo of Lies until 0.20.75:
 # installing this one retires them.
 replaces = ["example.kill_the_king", "px.buffalo"]
-# spawn.bees: the Bee drum lets out its bees (`wf-lib/bees`).
-dependencies = ["wf.sdk", "spawn.bees"]
+# spawn.bees: the Bee drum lets out its bees (`wf-lib/bees`). px.electric: a
+# map's electric mines burst as its Electric Mine (`wf-lib/electric/explosion`).
+dependencies = ["wf.sdk", "spawn.bees", "px.electric"]
 
 # Joined frame folders retain their 15 fps looping playback.
 
@@ -1275,9 +1276,11 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries, turrets, portals and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places the sentries, turrets, oil drums, magnets, mines, portals and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
 entry = "components/map_objects.lua"
 before_weapons = true
+# A map's nuke drum fires the Nuke Rocket's rockets, placed or not.
+launches = ["px.nuke_rocket"]
 
 [[components.map_objects]]
 id = "px.sentry"
@@ -1316,6 +1319,75 @@ layers = [
   { sprite = "sprites/pyro_turrets/ammo_flame.png", y = -9, tint = 0x9A9A9A, when = { kind = "Flame Turret" } },
   { sprite = "sprites/pyro_turrets/turrets.png", frame = 5, y = -9, tint = 0x9A9A9A, when = { kind = "Auto Ballista" } },
   { sprite = "sprites/pyro_turrets/turrets.png", frame = 4, y = -34, tint = 0x9A9A9A, when = { kind = "Auto Ballista" } },
+]
+
+[[components.map_objects]]
+id = "px.oil_drum"
+label = "Oil drum"
+category = "Hazards"
+description = "An oil drum of the kind picked here: one of Project X's, or a Black Hole or Bee drum. It bursts as that kind does."
+params = [
+  { key = "kind", type = "choice", label = "Kind", choices = ["Explosive", "Napalm", "Nuke", "Cluster", "Ice", "Electric", "Mines", "Teleport", "Black Hole", "Bee"], default = "Explosive" },
+]
+
+# Map Studio draws a drum's body as lib/oil_drums.lua does, its middle on its place, at its kind's scale.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/oil_drums/explosive1.png", size = [108, 108], when = { kind = "Explosive" } },
+  { sprite = "sprites/oil_drums/napalm1.png", when = { kind = "Napalm" } },
+  { sprite = "sprites/oil_drums/nuke1.png", size = [108, 108], when = { kind = "Nuke" } },
+  { sprite = "sprites/oil_drums/cluster1.png", when = { kind = "Cluster" } },
+  { sprite = "sprites/oil_drums/icy1.png", when = { kind = "Ice" } },
+  { sprite = "sprites/oil_drums/electric1.png", when = { kind = "Electric" } },
+  { sprite = "sprites/oil_drums/mine1.png", size = [99, 99], when = { kind = "Mines" } },
+  { sprite = "sprites/oil_drums/teleport1.png", when = { kind = "Teleport" } },
+  { sprite = "sprites/oil_drums/black_hole1.png", size = [99, 99], when = { kind = "Black Hole" } },
+  { sprite = "sprites/oil_drums/bee1.png", when = { kind = "Bee" } },
+]
+
+[[components.map_objects]]
+id = "px.magnet"
+label = "Magnet"
+category = "Hazards"
+description = "An Electromagnet no team owns: it pulls or pushes mines and missiles. Blasts can destroy it."
+params = [
+  { key = "polarity", type = "choice", label = "Polarity", choices = ["attract", "repel"], default = "attract" },
+  { key = "cycles", type = "int", label = "Turn cycles of power", min = 0, max = 100, default = 0, description = "A cycle ends when every team has had a turn. After this many it loses its power; 0 keeps it on." },
+]
+
+# Map Studio draws the magnet as weapons/electromagnet.lua does at its first turn, with one of its rings.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/electromagnet/ring_in.png", size = [160, 160], alpha = 110, when = { polarity = "attract" } },
+  { sprite = "sprites/electromagnet/ring_out.png", size = [160, 160], alpha = 110, when = { polarity = "repel" } },
+  { sprite = "sprites/electromagnet/magnet.png", angle = 180, when = { polarity = "attract" } },
+  { sprite = "sprites/electromagnet/magnet2.png", angle = 180, when = { polarity = "repel" } },
+]
+
+[[components.map_objects]]
+id = "px.mine"
+label = "Mine"
+category = "Hazards"
+description = "A mine no team laid. It can be friendly to one team colour, and electric as the Electric Mine is."
+params = [
+  { key = "friendly", type = "choice", label = "Friendly to", choices = ["Nobody", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Nobody", description = "Worms of this colour walk past it and every other worm sets it off, as with the Friendly Mine. It glows in that colour." },
+  { key = "electric", type = "bool", label = "Electric", default = false, description = "It bursts as the Electric Mine does: it tazes the worms it hits and arcs to the mines nearby." },
+  { key = "fuse", type = "choice", label = "Fuse", choices = ["fixed", "random"], default = "fixed", description = "A random fuse is 0 to 3 seconds, rolled when the mine is set off, as WA's random mines." },
+  { key = "fuse_ms", type = "int", label = "Fixed fuse (ms)", min = 0, max = 10000, default = 3000 },
+]
+
+# Map Studio draws Project X's mine art (the Mines drum's) with the Friendly Mine's glow in the colour it spares,
+# or a blue one for an electric mine.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x82B4FF, when = { electric = true } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0xB40000, when = { friendly = "Red" } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x0000B4, when = { friendly = "Blue" } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x00B400, when = { friendly = "Green" } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x787800, when = { friendly = "Yellow" } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x780078, when = { friendly = "Purple" } },
+  { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x007878, when = { friendly = "Cyan" } },
+  { sprite = "sprites/oil_drums/mine_mineoff.png" },
 ]
 
 [[components.map_objects]]

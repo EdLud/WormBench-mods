@@ -132,27 +132,40 @@ function weapon.setup()
     a:gfx({ angle = math.deg(m.angle + math.pi) % 360, depth = wa.depth.OBJECTS })
   end
 
-  shared.fires.electromagnet = function(fire)
-    local worm = fire.worm
-    local pol = (fire.polarity == 1 or fire.polarity == -1) and fire.polarity or magnet.polarity(worm)
-    local m = { pol = pol, turns = TURNS, health = HEALTH,
-      x = fire.x or worm.x, y = fire.y or worm.y,
-      vx = worm.vx + (worm.facing < 0 and -1 or 1) * 0.3,
-      vy = worm.vy - 0.15 }
+  -- A magnet of polarity `pol` at x, y moving vx, vy; `owner` is the worm that
+  -- placed it, or "none" for one no team owns, whose turns never run down.
+  local function spawn(owner, pol, x, y, vx, vy)
+    local m = { pol = pol, turns = TURNS, health = HEALTH, x = x, y = y, vx = vx, vy = vy }
     local a = wa.actors.spawn({
       sprite = BODY .. (pol < 0 and "magnet.png" or "magnet2.png"),
-      x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = worm,
+      x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = owner,
       body = { physics = "mine", pushed_by = PUSHED_BY }, on = {
         frame = function(actor) frame(m, actor) end,
         hit = function(actor, event) magnet.hit(m, actor, event) end,
       },
     })
-    m.a, m.team = a, worm.team
-    if a:collision_ignore(worm, true) then m.planter, m.planter_id = worm, worm.id end
+    m.a = a
+    if owner ~= "none" then
+      m.team = owner.team
+      if a:collision_ignore(owner, true) then m.planter, m.planter_id = owner, owner.id end
+    end
     clear_spawn(a)
     m.x, m.y = a.x, a.y
     magnet.add(m, FIELD)
     m.sprite = sprite(m)
+    return m
+  end
+
+  shared.fires.electromagnet = function(fire)
+    local worm = fire.worm
+    local pol = (fire.polarity == 1 or fire.polarity == -1) and fire.polarity or magnet.polarity(worm)
+    spawn(worm, pol, fire.x or worm.x, fire.y or worm.y,
+      worm.vx + (worm.facing < 0 and -1 or 1) * 0.3, worm.vy - 0.15)
+  end
+
+  -- A map's magnet (lib/map_hazards.lua): no team's, on until it's discharged.
+  shared.map_magnet = function(x, y, pol)
+    return spawn("none", pol, x, y, 0, 0)
   end
 
   local icon_shown = true

@@ -175,6 +175,29 @@ do
   check("mine: drawn in its team's colour (red)", tinted == 0xFFB40000, tinted and string.format("%X", tinted))
 end
 
+-- A map's friendly mine (lib/map_hazards.lua): no team's, armed at once, sparing the colour it was given, its random
+-- fuse rolled when it's set off.
+do
+  worms, armed, quads = {}, {}, {}
+  wa.worms.all = lister(worms)
+  local fm = require("weapons/friendly_mine")
+  local mine = wa.mines.spawn({ owner = "none", x = 600, y = 300, fuse = 0, damage = 50, radius = 1 })
+  mine.fuse = -1
+  fm.watch(mine, 1, -1)
+  local blue = worm(64, 1, 610, 300)
+  step(1)
+  check("map mine: armed at once, its own colour doesn't set it off", #armed == 0, #armed)
+  local red = worm(80, 0, 630, 300)
+  step(1)
+  check("map mine: another colour does, with a fuse rolled 0 to 2999 ms", #armed == 1 and armed[1].ms == 1499,
+    armed[1] and armed[1].ms)
+  local tinted
+  run("draw")
+  for _, q in ipairs(quads) do if q.blend == "add" then tinted = q.color end end
+  check("map mine: drawn in the colour it spares (blue)", tinted == 0xFF0000B4, tinted and string.format("%X", tinted))
+  blue.hp, red.hp = 0, 0
+end
+
 -- EMP Limited: what registered goes off, comes back after 10 seconds or at the next turn.
 do
   worms, sounds, messages = {}, {}, {}
