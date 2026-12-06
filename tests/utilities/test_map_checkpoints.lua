@@ -4,6 +4,7 @@ local here = arg[0]:match("^(.*[/\\])") or ""
 local root = here .. "../../utilities/"
 package.path = root .. "?.lua;" .. package.path
 package.preload["wf-lib/map_shapes"] = function() return dofile(here .. "../../sdk/map_shapes.lua") end
+package.preload["wf-lib/zone_glow"] = function() return dofile(here .. "../../sdk/zone_glow.lua") end
 
 local failed = 0
 local function check(name, ok, detail)
@@ -29,6 +30,10 @@ local function worm(id, alliance, x)
     return true
   end
   function w:set_state(name) self.state, self.set = name, name end
+  function w:release(vx, vy)
+    self.taken, self.released, self.state = false, { vx, vy }, "falling"
+    return true
+  end
   worms[#worms + 1] = w
   return w
 end
@@ -43,6 +48,7 @@ wa = {
     return { math.max(y0, GROUND), y1 }
   end },
   assets = { load = function() end },
+  math = { cos = math.cos, sin = math.sin },
   msg = { FRAME_FINISH = 2 },
   on = {},
 }
@@ -82,13 +88,21 @@ local function respawn_zone(name, x1, facing)
   }
 end
 
+local function back_zone(name, x1, checkpoint)
+  objects.b[#objects.b + 1] = {
+    type = "core.back_to_checkpoint", name = name, x = x1 + 20, y = 350,
+    params = { size = { x1 = x1, y1 = 200, x2 = x1 + 40, y2 = GROUND }, shape = "rectangle", checkpoint = checkpoint or "",
+      colour = 0xB45AFF },
+  }
+end
+
 local function reset()
-  worms, logs, frame, objects = {}, {}, 0, { c = {}, r = {} }
+  worms, logs, frame, objects = {}, {}, 0, { c = {}, r = {}, b = {} }
   on = { turn_start = {}, turn_end = {}, hurt = {}, frame = {}, worm_message = {} }
 end
 
 local function start(w)
-  local st = checkpoints.install(objects.c, objects.r)
+  local st = checkpoints.install(objects.c, objects.r, objects.b)
   fire("turn_start", { worm = w, active = w })
   return st
 end
@@ -314,6 +328,117 @@ reset()
 gate("g", 200, 1, "Each worm", "nowhere")
 start(worm(1, 0, 100))
 check("missing zone", logs[1] and logs[1]:find("nowhere", 1, true) ~= nil, logs[1])
+
+-- Back to checkpoint: the last one passed, with no hit; the worm keeps its turn and stands there the next frame.
+reset()
+respawn_zone("R1", 700, "left")
+gate("g", 200, 1, "Each worm", "R1")
+back_zone("pit", 300)
+a = worm(1, 0, 100)
+st = start(a)
+move(a, 205)
+move(a, 280)
+check("not there yet", a.warped == nil)
+move(a, 310)
+check("sent back", a.warped == 1 and a.x >= 700 and a.x <= 800 and a.facing == -1 and a.vx == 0, a.x)
+check("its state is no hit", a.state == "standing" and a.set == nil)
+check("logged", logs[#logs]:find("touched pit", 1, true) ~= nil, logs[#logs])
+check("the zone flashes", st.backs[1].flash == frame)
+step()
+check("still on its spot the next frame", a.warped == 2)
+fire("turn_end", { worm = a })
+fire("turn_start", { worm = a, active = a })
+move(a, 310)
+check("again on the next turn", a.warped == 3)
+
+-- Crossed between two frames, as a thin checkpoint is.
+reset()
+respawn_zone("R1", 700)
+gate("g", 200, 1, "Each worm", "R1")
+back_zone("pit", 300)
+a = worm(1, 0, 100)
+st = start(a)
+move(a, 205)
+move(a, 290)
+move(a, 350)
+check("crossed in a frame", a.warped == 1)
+
+-- Before any checkpoint there's nowhere to go back to: it stays, logged once on coming in.
+reset()
+respawn_zone("R1", 700)
+gate("g", 200, 1, "Each worm", "R1")
+back_zone("pit", 300)
+a = worm(1, 0, 100)
+st = start(a)
+move(a, 310)
+move(a, 315)
+check("nowhere yet", a.warped == nil and a.x == 315)
+local told = 0
+for _, l in ipairs(logs) do if l:find("before passing a checkpoint", 1, true) then told = told + 1 end end
+check("logged once", told == 1, told)
+
+-- Naming a checkpoint: its zone, passed or not, and several zones may name one.
+reset()
+respawn_zone("R1", 700)
+respawn_zone("R2", 1000)
+gate("one", 200, 1, "Each worm", "R1")
+gate("two", 500, 2, "Each worm", "R2")
+back_zone("pit", 300, "two")
+back_zone("pit2", 600, "two")
+a = worm(1, 0, 100)
+st = start(a)
+move(a, 205)
+move(a, 310)
+check("to the named one's zone", a.warped == 1 and a.x >= 1000 and a.x <= 1100, a.x)
+step()
+a.x = 590
+step()
+move(a, 610)
+check("the second zone naming it too", a.warped == 3 and a.x >= 1000, a.x)
+
+-- On a vehicle a mod holds: let go first.
+reset()
+respawn_zone("R1", 700)
+gate("g", 200, 1, "Each worm", "R1")
+back_zone("pit", 300)
+a = worm(1, 0, 100)
+st = start(a)
+move(a, 205)
+a.taken, a.state = true, "parachuting"
+move(a, 310, 300)
+check("let go, then sent back", a.released and a.released[1] == 0 and a.warped == 1 and a.x >= 700)
+
+-- Only the turn's worm.
+reset()
+respawn_zone("R1", 700)
+gate("g", 200, 1, "All worms", "R1")
+back_zone("pit", 300)
+a = worm(1, 0, 100)
+b = worm(2, 1, 100)
+st = start(a)
+move(a, 205)
+move(b, 310)
+check("not the turn's worm", b.warped == nil)
+
+-- Naming a checkpoint with no respawn zone is logged, and sends no worm back.
+reset()
+respawn_zone("R1", 700)
+gate("bare", 200, 1)
+back_zone("pit", 300, "bare")
+a = worm(1, 0, 100)
+st = start(a)
+local said = false
+for _, l in ipairs(logs) do if l:find("pit names checkpoint bare, which names no respawn zone", 1, true) then said = true end end
+check("bare checkpoint logged", said)
+move(a, 205)
+move(a, 310)
+check("bare checkpoint, no send", a.warped == nil)
+
+-- No checkpoints at all: logged, nothing installed.
+reset()
+back_zone("pit", 300)
+check("no checkpoints", checkpoints.install(objects.c, objects.r, objects.b) == nil and #on.frame == 0
+  and logs[1]:find("no checkpoints", 1, true) ~= nil)
 
 if failed > 0 then
   print("map checkpoints: " .. failed .. " failed")

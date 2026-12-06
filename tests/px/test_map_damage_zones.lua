@@ -5,6 +5,7 @@
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
 package.path = root .. "?.lua;" .. package.path
 package.preload["wf-lib/map_shapes"] = function() return dofile(root .. "../sdk/map_shapes.lua") end
+package.preload["wf-lib/zone_glow"] = function() return dofile(root .. "../sdk/zone_glow.lua") end
 
 local failed = 0
 local function check(name, ok, detail)
@@ -56,12 +57,12 @@ local function new_turn()
 end
 
 local dz = require("lib/map_damage_zones")
-check("no zones, nothing installed", dz.install({}, false) == nil and #frame == 0 and #loads == 0)
+check("no zones, nothing installed", dz.install({}) == nil and #frame == 0 and #loads == 0)
 
-local zones = dz.install({ object(500, 500) }, false)
+local zones = dz.install({ object(500, 500) })
 local z = zones[1]
 check("the shapes' and the mote's art load", #loads == 2 and loads[1].sprites[1] == "wf-lib/px/sprites/map_shapes/field.png"
-  and loads[2].sprites[1] == "sprites/map_zones/mote.png")
+  and loads[2].sprites[1] == "wf-lib/px/sprites/map_shapes/mote.png")
 
 -- Placed in the zone before the first turn: in it, not coming in.
 local placed = worm(1, 500, 500)
@@ -127,8 +128,8 @@ check("a dead worm is never thrown", #dead.hits == 0)
 -- Two zones over each other: one throw a frame.
 frame, turn_start = {}, {}
 loads = {}
-local both = dz.install({ object(500, 500), object(520, 500, { direction = 0 }) }, true)
-check("with the gravity zones' art loaded, nothing loads again", #loads == 0)
+local both = dz.install({ object(500, 500), object(520, 500, { direction = 0 }) })
+check("the art loads once a component", #loads == 0)
 local w = worm(5, 300, 500)
 worms = { w }
 step()
@@ -138,7 +139,7 @@ step()
 check("coming into two zones at once is one throw", #w.hits == 1 and both[1].left == 1 and both[2].left == 2)
 check("the other zone counts it as in", both[2].inside[5] == true)
 
-local circle = dz.install({ object(100, 100, { shape = "circle", radius = 30 }) }, true)[1]
+local circle = dz.install({ object(100, 100, { shape = "circle", radius = 30 }) })[1]
 check("a circle zone's reach is round", dz.touches(circle, 100 + 35, 100) and not dz.touches(circle, 100 + 26, 100 + 26))
 
 if failed > 0 then

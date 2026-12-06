@@ -647,3 +647,20 @@ params = [
 
 [components.map_objects.preview]
 layers = [{ fill = 0x403CE064, behind = true }]
+
+[[components.map_objects]]
+id = "core.back_to_checkpoint"
+label = "Back to checkpoint"
+category = "Checkpoints"
+description = "A glowing area that sends the turn's worm back to a checkpoint's respawn zone when it comes in. The worm keeps its turn."
+params = [
+  { key = "size", type = "area", label = "Size", default = [200, 60], min = 10, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
+  { key = "radius", type = "radius", label = "Radius", default = 60, min = 10, max = 10000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "checkpoint", type = "object", label = "Checkpoint", of = ["core.checkpoint"], description = "The checkpoint whose respawn zone it sends worms to; several zones may name the same one. Left empty, the last checkpoint the worm passed." },
+  { key = "colour", type = "colour", label = "Glow colour", default = 0xB45AFF },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x58B45AFF, colour = "colour", behind = true }]

@@ -15,10 +15,17 @@
 -- stands through WA's SetState, out of WA's hit state: no bounce, slide or fall damage. Only the turn's worm,
 -- from its turn's start until the next turn starts.
 --
+-- A back-to-checkpoint zone (core.back_to_checkpoint) sends the turn's worm that comes into it to a respawn zone, in
+-- the same window and the same way, without taking its control: to the zone of the checkpoint it names, or with
+-- none named, of the last checkpoint the worm passed (nowhere before it has passed one). A worm on a vehicle a mod
+-- holds (the Hang-Glider, the Hot Air Balloon) is let go first. It keeps its turn.
+--
 -- The checkpoints glow behind the land, blue while the turn's worm has them to pass and green once passed;
--- the next one to pass pulses.
+-- the next one to pass pulses. A back-to-checkpoint zone glows in its colour (wf-lib/zone_glow), flashing when it
+-- sends a worm back.
 
 local shapes = require("wf-lib/map_shapes")
+local glow = require("wf-lib/zone_glow")
 local floor = require("features/map_floor")
 
 local FACING = { left = -1, right = 1 }
@@ -54,10 +61,17 @@ end
 
 local M = {}
 
--- At install: `checkpoints` are wa.map.objects("core.checkpoint"), `respawns` wa.map.objects("core.respawn_zone").
--- Returns the state the hooks share (the tests read it), nil without checkpoints.
-function M.install(checkpoints, respawns)
-  if #checkpoints == 0 then return nil end
+-- At install: `checkpoints` are wa.map.objects("core.checkpoint"), `respawns` wa.map.objects("core.respawn_zone"),
+-- `backs` wa.map.objects("core.back_to_checkpoint"). Returns the state the hooks share (the tests read it), nil
+-- without checkpoints.
+function M.install(checkpoints, respawns, backs)
+  backs = backs or {}
+  if #checkpoints == 0 then
+    if #backs > 0 then
+      wa.log(string.format("Checkpoints: %d back-to-checkpoint zones on a map with no checkpoints; they send no worm back", #backs))
+    end
+    return nil
+  end
 
   local zones = {}
   for _, o in ipairs(respawns) do
@@ -67,7 +81,7 @@ function M.install(checkpoints, respawns)
     end
   end
 
-  local list, numbers, seen = {}, {}, {}
+  local list, numbers, seen, named = {}, {}, {}, {}
   for _, o in ipairs(checkpoints) do
     local p = o.params
     local c = {
@@ -82,6 +96,7 @@ function M.install(checkpoints, respawns)
       wa.log("Checkpoints: " .. c.name .. " names no respawn zone; a worm that loses control after it stays put")
     end
     list[#list + 1] = c
+    if o.name ~= "" then named[o.name] = c end
     if not seen[c.number] then
       seen[c.number] = true
       numbers[#numbers + 1] = c.number
@@ -93,8 +108,29 @@ function M.install(checkpoints, respawns)
       #list, #numbers))
   end
 
+  -- The back-to-checkpoint zones, drawn by wf-lib/zone_glow, their motes rising.
+  local back_list = {}
+  for _, o in ipairs(backs) do
+    local b = glow.zone(shapes.of(o, "rectangle"), o.params.colour, 270)
+    b.name = o.name ~= "" and o.name or o.type
+    b.inside = {} -- worm id -> true while it touches the zone
+    local link = o.params.checkpoint
+    if link ~= "" then
+      b.checkpoint = named[link]
+      if not b.checkpoint then
+        b.nowhere = true
+        wa.log("Checkpoints: " .. b.name .. " names checkpoint " .. link .. ", which isn't on the map; it sends no worm back")
+      elseif not b.checkpoint.respawn then
+        b.nowhere = true
+        wa.log("Checkpoints: " .. b.name .. " names checkpoint " .. link .. ", which names no respawn zone; it sends no worm back")
+      end
+    end
+    back_list[#back_list + 1] = b
+  end
+
   local st = {
     list = list,
+    backs = back_list,
     turn = nil, -- the id of the worm whose turn it is, until the next turn starts
     active = false, -- its turn is running (it may pass checkpoints)
     hurt = {}, -- worm id -> true when it took damage since the last frame
@@ -155,6 +191,50 @@ function M.install(checkpoints, respawns)
       st.calm[w.id] = { frame = wa.world.frame(), x = s.x, y = s.y, state = state }
       wa.log(string.format("Checkpoints: worm %d %s, back to %s at %.0f,%.0f", w.id, why, z.name, s.x, s.y))
     end
+  end
+
+  -- The points along w's path from `from` this frame, or only where it landed after a teleport.
+  local function path(from, w)
+    local dx, dy = w.x - from.x, w.y - from.y
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len > JUMP then return { { x = w.x, y = w.y } } end
+    local n, points = math.max(1, math.ceil(len / STRIDE)), {}
+    for i = 1, n do points[i] = { x = from.x + dx * i / n, y = from.y + dy * i / n } end
+    return points
+  end
+
+  -- Where a back-to-checkpoint zone sends w: its checkpoint's respawn zone, else the last one w passed.
+  local function back_to(b, w)
+    if b.checkpoint then return b.checkpoint.respawn end
+    if b.nowhere then return nil end
+    return (respawn_of(w))
+  end
+
+  -- A back-to-checkpoint zone w comes into along `points`: back it goes. Whether it went.
+  local function sent_back(w, points)
+    for _, b in ipairs(back_list) do
+      local was = b.inside[w.id]
+      b.inside[w.id] = touches(b, w.x, w.y) or nil
+      if not was then
+        local came = false
+        for _, p in ipairs(points) do
+          if touches(b, p.x, p.y) then came = true; break end
+        end
+        if came then
+          local z = back_to(b, w)
+          if z then
+            b.flash, b.inside[w.id] = wa.world.frame(), nil
+            if w.taken then w:release(0, 0) end
+            respawn(w, z, "touched " .. b.name)
+            return true
+          end
+          if not b.nowhere then
+            wa.log(string.format("Checkpoints: worm %d touched %s before passing a checkpoint; it stays", w.id, b.name))
+          end
+        end
+      end
+    end
+    return false
   end
 
   -- Each checkpoint w may pass and touches at (x, y), passed.
@@ -219,16 +299,11 @@ function M.install(checkpoints, respawns)
       st.last[w.id] = { x = w.x, y = w.y }
       return
     end
-    if not st.active then return end
     -- Along its path this frame, or only where it landed after a teleport.
-    local from = st.last[w.id] or { x = w.x, y = w.y }
-    local dx, dy = w.x - from.x, w.y - from.y
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len > JUMP then
-      pass_at(w, w.x, w.y)
-    else
-      local n = math.max(1, math.ceil(len / STRIDE))
-      for i = 1, n do pass_at(w, from.x + dx * i / n, from.y + dy * i / n) end
+    local points = path(st.last[w.id] or { x = w.x, y = w.y }, w)
+    if #back_list > 0 and sent_back(w, points) then return end
+    if st.active then
+      for _, p in ipairs(points) do pass_at(w, p.x, p.y) end
     end
     st.last[w.id] = { x = w.x, y = w.y }
   end)
@@ -245,6 +320,10 @@ function M.install(checkpoints, respawns)
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
   shapes.load_art()
+  if #back_list > 0 then
+    glow.load()
+    glow.draw(back_list)
+  end
   if wa.on.draw then
     local paint = shapes.painter(wa.depth.BEHIND_TERRAIN)
     wa.on.draw(function()

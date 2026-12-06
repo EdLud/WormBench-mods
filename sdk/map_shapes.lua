@@ -122,7 +122,11 @@ function M.inside(s, x, y)
   return s.kind == "rect" or M.in_polygon(s.poly, x, y)
 end
 
+-- Once per component: the kinds that draw shapes share it.
+local loaded = false
 function M.load_art()
+  if loaded then return end
+  loaded = true
   wa.assets.load({ sprites = { M.FIELD } })
 end
 

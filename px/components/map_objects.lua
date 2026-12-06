@@ -23,9 +23,9 @@ return {
     end
     loader.load(loader.place(ctx))
     require("lib/map_portals").install(wa.map.objects("px.portal"), ctx.weapons["px.portal_gun"] ~= nil)
-    local gravity = wa.map.objects("px.gravity_zone")
-    require("lib/map_zones").install(gravity, wa.map.objects("px.wind_zone"), ctx.weapons["px.helicopter"] ~= nil)
-    require("lib/map_damage_zones").install(wa.map.objects("px.damage_zone"), #gravity > 0)
+    require("lib/map_zones").install(wa.map.objects("px.gravity_zone"), wa.map.objects("px.wind_zone"),
+      ctx.weapons["px.helicopter"] ~= nil)
+    require("lib/map_damage_zones").install(wa.map.objects("px.damage_zone"))
     if #sentries == 0 then return end
 
     -- One neutral copy per kind and settings, shared by the sentries that have them.
