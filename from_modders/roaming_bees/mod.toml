@@ -109,6 +109,34 @@ default = "carry"
 label = "Bee attack"
 description = "carry: the bee lifts the worm it reaches, then bursts. sting: it bursts as it reaches the worm."
 
+[[components]]
+id = "spawn.bees.map"
+type = "feature"
+name = "Map bees"
+description = "Places the bees a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+entry = "features/map_bees.lua"
+credits = "bee AI by reddaz (Project X port)"
+authors = ["reddaz"]
+
+[[components.map_objects]]
+id = "spawn.bee"
+label = "Bee"
+category = "Bees"
+description = "A rogue bee that goes for every team. It roams about its place, patrols a route, or carries the worm whose turn it is to a drop point and flies back, finding its way through the widest gaps in the land."
+params = [
+  { key = "mode", type = "choice", label = "Mode", choices = ["roam", "patrol", "carry"], default = "roam", description = "roam: it flies about its place and goes for worms that come near. patrol: it flies from point to point, goes for worms that come near and then flies back to its route. carry: it waits at its place, takes the worm whose turn it is to its drop point when that worm comes near, then flies back. The turn clock stops while the worm is carried." },
+  { key = "route", type = "path", label = "Patrol points", when = { mode = "patrol" }, description = "Where it flies, in order, starting from its place." },
+  { key = "route_end", type = "choice", label = "At the last point", choices = ["loop", "back and forth"], default = "loop", when = { mode = "patrol" }, description = "loop: it flies on to its place and starts again. back and forth: it flies the points back the other way." },
+  { key = "drop", type = "point", label = "Drop point", default = [200, 0], when = { mode = "carry" }, description = "Where it lets the worm go: the worm's middle, so just above the ground." },
+  { key = "health", type = "int", label = "Health", min = 1, max = 1000, default = 25, description = "How much damage it takes before it bursts." },
+  { key = "speed_pct", type = "int", label = "Speed (%)", min = 1, max = 1000, default = 100, description = "How fast it flies at a worm, along its route and carrying a worm, in % of a bee's normal speed." },
+  { key = "attack", type = "choice", label = "Attack", choices = ["carry", "sting"], default = "carry", when = { mode = ["roam", "patrol"] }, description = "carry: the bee lifts the worm it reaches, then bursts. sting: it bursts as it reaches the worm." },
+]
+
+# Map Studio draws the bee as lib/bee.lua does: its first flight frame, its middle on its place.
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/bee_flight.png", frame = 0 }]
+
 [sprites."sprites/health/digits.png"]
 frames = 14
 fps = 1

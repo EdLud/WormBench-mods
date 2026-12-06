@@ -24,8 +24,8 @@ end
 
 -- New land, and time enough since the last for the cells to be looked at
 -- afresh (the pathfinder keeps them 100 frames).
-local function new_land(rects)
-  land_mock.install(wa, land_mock.new(rects))
+local function new_land(rects, objects)
+  land_mock.install(wa, land_mock.new(rects, objects))
   frame = frame + 200
 end
 
@@ -104,6 +104,104 @@ do
   local job = search(700, 1200, 1200, 1200)
   check("squeezes through a slot its body fits", job.path ~= nil)
   check("flown clear of the land", job.path and flyable(700, 1200, job.path, path.FIT_PX - 1))
+end
+
+-- Where the way from (sx, sy) crosses x.
+local function crossing(sx, sy, p, x)
+  local px, py = sx, sy
+  for i = 1, #p.x do
+    local nx, ny = p.x[i], p.y[i]
+    if (px - x) * (nx - x) <= 0 and px ~= nx then return py + (ny - py) * (x - px) / (nx - px) end
+    px, py = nx, ny
+  end
+end
+
+local function search_kind(sx, sy, tx, ty, kind)
+  local job = path.start(sx, sy, tx, ty, kind)
+  local frames = 0
+  repeat
+    frame, frames = frame + 1, frames + 1
+  until path.run(job, 100000) or frames > 1000
+  return job, frames
+end
+
+print("bee path: a route by the widest gap")
+do
+  -- A wall from top to bottom with a 40 px gap level with bee and point and a
+  -- 160 px one 320 px above them: 300 px further that way.
+  new_land({
+    { 900, 0, 960, 799 }, { 900, 960, 960, 1179 }, { 900, 1220, 960, 1600 },
+  })
+  local angry = search(700, 1200, 1200, 1200)
+  local y = angry.path and crossing(700, 1200, angry.path, 930)
+  check("an angry bee takes the narrow gap, the short way", y and y > 1179 and y < 1220, y)
+  local route, frames = search_kind(700, 1200, 1200, 1200, path.ROUTE)
+  y = route.path and crossing(700, 1200, route.path, 930)
+  check("a route takes the wide one", y and y > 800 and y < 960, y)
+  check("through its middle", y and math.abs(y - 880) <= 24, y)
+  local p = route.path
+  local dx, dy = p.x[#p.x] - 1200, p.y[#p.y] - 1200
+  check("and ends within 24 px of its point", dx * dx + dy * dy <= 24 * 24)
+  check("in a few frames' slices", frames <= 20, frames)
+
+  -- The wide gap 1000 px away instead: the narrow one is taken after all.
+  new_land({
+    { 900, 0, 960, 159 }, { 900, 320, 960, 1179 }, { 900, 1220, 960, 1600 },
+  })
+  route = search_kind(700, 1200, 1200, 1200, path.ROUTE)
+  y = route.path and crossing(700, 1200, route.path, 930)
+  check("but not a wide gap far out of the way", y and y > 1179 and y < 1220, y)
+end
+
+print("bee path: a ride")
+do
+  -- The 26 px slot a bee squeezes through: no room for a worm under it.
+  new_land({
+    { 900, 0, 960, 1186 }, { 900, 1213, 960, 1600 },
+  })
+  local ride = search_kind(700, 1200, 1200, 1200, path.RIDE)
+  check("a bee with a worm finds no way through a slot only it fits", ride.done and ride.path == nil)
+  local route = search_kind(700, 1200, 1200, 1200, path.ROUTE)
+  check("a bee alone squeezes through on its route", route.path ~= nil)
+
+  -- A 60 px gap: room for both.
+  new_land({
+    { 900, 0, 960, 1169 }, { 900, 1230, 960, 1600 },
+  })
+  ride = search_kind(700, 1200, 1200, 1200, path.RIDE)
+  check("a 60 px gap lets a bee and its worm through", ride.path ~= nil)
+  check("their middle 18 px clear of the land all the way", ride.path and flyable(700, 1200, ride.path, path.CLEAR_PX - 1))
+
+  -- A corridor 43 px tall: no room for 18 px all round their middle, but a
+  -- bee over a worm (36 px) fits along it.
+  new_land({ { 0, 0, 2000, 1178 }, { 0, 1222, 2000, 1600 } })
+  ride = search_kind(300, 1200, 1500, 1200, path.RIDE)
+  check("a corridor 43 px tall lets a bee and its worm through", ride.path ~= nil)
+  local fits = ride.path ~= nil
+  for i = 1, ride.path and #ride.path.x or 0 do
+    local x, y = ride.path.x[i], ride.path.y[i]
+    fits = fits and path.clear_at(x, y - 9, path.FIT_PX) and path.clear_at(x, y + 9, path.FIT_PX)
+  end
+  check("each point of it with room for both", fits)
+end
+
+print("bee path: a ride round an oil drum")
+do
+  -- An open sky with a drum (WA's circle of 9) on the straight way, level
+  -- with the worm's middle 9 px below the ride's.
+  new_land({}, { { x = 950, y = 1209, r = 9, kind = "oil" } })
+  local ride = search_kind(700, 1200, 1200, 1200, path.RIDE)
+  local clear = ride.path ~= nil
+  local x, y = 700, 1200
+  for i = 1, ride.path and #ride.path.x or 0 do
+    local nx, ny = ride.path.x[i], ride.path.y[i]
+    clear = clear and path.clear_line(x, y + 9, nx, ny + 9, path.FIT_PX, path.RIDE_WITH)
+    x, y = nx, ny
+  end
+  check("a ride keeps its worm clear of an oil drum", clear)
+  local route = search_kind(700, 1200, 1200, 1200, path.ROUTE)
+  check("a bee alone flies its route as if it weren't there (WA bumps it round)",
+    route.path and #route.path.x <= 2, route.path and #route.path.x)
 end
 
 print("all bee path checks passed")

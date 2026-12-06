@@ -108,6 +108,37 @@ local ANGRY_STUCK_PX = 8
 local PATH_SLICE = 200 -- cells one bee's search looks at a frame
 local WAYPOINT_PX = 14
 
+-- A map bee (spawn.bee, M.install_map) roams as a swarm bee does, or flies a
+-- route through the widest openings (lib/bee_path.lua's route search): a
+-- patrol from point to point, which leaves its route for a worm as a roaming
+-- bee leaves its roam and comes back to it, or a carry: it waits at its
+-- place, takes the worm whose turn it is that comes near to its drop point,
+-- lets it go there and flies back. A carrying bee goes for no worm.
+-- (One table: the file is near Lua's 200 locals a chunk.)
+local ROUTE = {
+  SPEED = 1.5, -- before SPEED_SCALE: 3 px a frame
+  RIDE_SPEED = 1.2, -- with a worm under it
+  STRENGTH = 0.12,
+  ARRIVE_PX = 16,
+  SLOWDOWN_PX = 48,
+  HOLD = 0.75, -- of its speed kept a frame while it waits or holds
+  -- No waypoint passed and 8 px no nearer the next in this long: searched
+  -- afresh (on the last stretch, after the path: as near as it gets).
+  STUCK_FRAMES = 100,
+  STUCK_PX = 8,
+  RETRY_FRAMES = 100, -- after a search found no way
+  HANG_PX = 18, -- a carried worm's middle below the bee's: the body's 8, half a worm's 16, 2 spare
+  HANGS = { 18, 14, 10 }, -- nearer, where the worm doesn't fit at 18
+  PICKUP_PX = 34, -- the worm whose turn it is this near a waiting bee is taken (a chase's reach)
+  DROP_PX = 10, -- and let go this near the drop point
+  LAG_FRAMES = 25, -- frames a worm can't follow its bee before it's let go
+  REFRESH_FRAMES = 500, -- a waiting bee looks for its way afresh this often
+  -- What a worm may be doing as a bee takes it: on its feet, or in the air with control.
+  RIDEABLE = { standing = true, walking = true, ready = true, jump_prepare = true,
+    jumping = true, jump_falling = true, falling = true, after_rope = true },
+}
+local mapBee = {} -- the map bees' functions, below, and the turn as they see it
+
 -- Every bee keeps 15 px between its body and the land as best it can, against
 -- its own steering and against a knock: land within KEEP_CLEAR_PX of its
 -- centre (the body's 8 and 15) brakes its speed toward the land and pushes it
@@ -441,9 +472,11 @@ local function refreshTargets()
   candidateCount = 0
   wormSpotCount = 0
   wormsById = {}
+  mapBee.turnId = nil
   for i = 1, #worms do
     local w = worms[i]
     wormsById[w.id] = w
+    if w.turn and mapBee.turnOpen then mapBee.turnId = w.id end
     if w.hp > 0 then
       wormSpots[wormSpotCount * 2 + 1], wormSpots[wormSpotCount * 2 + 2] = w.x, w.y
       wormSpotCount = wormSpotCount + 1
@@ -464,7 +497,7 @@ local function refreshTargets()
   for _, a in ipairs(wa.actors.all()) do
     local s = state[a.id]
     if s and not s.dead and not s.freeMe and not s.stopMe
-        and not s.spin and not s.softSpin and not s.angryId then
+        and not s.spin and not s.softSpin and not s.angryId and not s.passive then
       if (s.lookoutCooldown or 0) > 0 then
         s.lookoutCooldown = math.max(0, s.lookoutCooldown - gap)
       end
@@ -542,6 +575,7 @@ local function pickRoamPoint(a, s)
 end
 
 local function letGo(s, vx, vy)
+  if s.rider then mapBee.dropRider(s, vx or 0, vy or 0) end
   local st = s.sting
   s.sting = nil
   if st and st.worm and st.worm.taken then
@@ -981,6 +1015,274 @@ local function angryChase(a, s, foe, step)
   return false
 end
 
+-- A map bee's route (see ROUTE). Its points are in s.points (its place
+-- first) for a patrol; s.home and s.drop for a carry, with s.phase "wait",
+-- "ride" or "back".
+
+-- Slows to a hover where it is.
+function mapBee.hold(s)
+  setSpeed(s, s.vx * ROUTE.HOLD, s.vy * ROUTE.HOLD)
+  s.desiredAngle = 0
+end
+
+-- Flies at (x, y), slowing over the last ROUTE.SLOWDOWN_PX when it's the end
+-- of the way (`last`). A carrying bee keeps level, looking left or right the
+-- way it flies, until it takes a worm.
+function mapBee.flyAt(s, x, y, speed, last)
+  if last then
+    local d = distPx(s, x, y)
+    if d < ROUTE.SLOWDOWN_PX then speed = speed * math.max(0.25, d / ROUTE.SLOWDOWN_PX) end
+  end
+  steer(s, x, y, speed * s.chaseScale, ROUTE.STRENGTH)
+  if s.home and not s.rider then
+    s.desiredAngle = 0
+  elseif s.vx ~= 0 or s.vy ~= 0 then
+    s.desiredAngle = deg(wa.math.atan(s.vy, math.abs(s.vx) + 0.001))
+  end
+end
+
+-- Where a bee on its way to (gx, gy) flies next, along a path through the
+-- widest openings (searched as it sets off, and afresh when it makes no
+-- headway): "fly" and the point; "search" while the search runs (it holds);
+-- "none" when the search found no way; "near" when, past its path, it gets no
+-- nearer (as near as the land lets it). `off`: the path is for the point this
+-- far below the bee, a ride's middle.
+function mapBee.next(s, gx, gy, kind, off)
+  if s.rjob then
+    if not path.run(s.rjob, PATH_SLICE) then return "search" end
+    local job = s.rjob
+    s.rjob = nil
+    if not job.path then return "none" end
+    s.rpath, s.rpathI, s.rbest = job.path, 1, nil
+  end
+  if not s.rpath then
+    s.rjob = path.start(s.x, s.y + off, gx, gy + off, kind)
+    return mapBee.next(s, gx, gy, kind, off)
+  end
+  local p, i = s.rpath, s.rpathI
+  local n = #p.x
+  local reach = math.max(WAYPOINT_PX, speedPx(s))
+  while i <= n and distPx(s, p.x[i], p.y[i] - off) < reach do i = i + 1 end
+  -- Now and then, a waypoint skipped when the next one is in plain view, as
+  -- wide as the path keeps (riding, clear of drums and mines too).
+  if i < n and s.ticks % 3 == 0 and path.clear_line(s.x, s.y + off, p.x[i + 1], p.y[i + 1], path.CLEAR_PX,
+      kind == path.RIDE and path.RIDE_WITH or nil) then
+    i = i + 1
+  end
+  if i ~= s.rpathI then s.rpathI, s.rbest = i, nil end
+  local x, y = gx, gy
+  if i <= n then x, y = p.x[i], p.y[i] - off end
+  local d = distPx(s, x, y)
+  if not s.rbest or d < s.rbest - ROUTE.STUCK_PX then
+    s.rbest, s.rbestAt = d, s.ticks
+  elseif s.ticks - s.rbestAt >= ROUTE.STUCK_FRAMES then
+    s.rbest = nil
+    if i > n then return "near" end
+    s.rpath = nil
+    return "search"
+  end
+  return "fly", x, y
+end
+
+-- The way is searched afresh from where the bee is.
+function mapBee.lose(s)
+  s.rpath, s.rjob, s.rbest = nil, nil, nil
+end
+
+function mapBee.patrol(a, s)
+  if s.wait > 0 then
+    s.wait = s.wait - 1
+    mapBee.hold(s)
+    return
+  end
+  local pt = s.points[s.leg]
+  local status, x, y = "near"
+  if distPx(s, pt.x, pt.y) >= ROUTE.ARRIVE_PX then
+    status, x, y = mapBee.next(s, pt.x, pt.y, path.ROUTE, 0)
+  end
+  if status == "fly" then
+    mapBee.flyAt(s, x, y, ROUTE.SPEED, x == pt.x and y == pt.y)
+    return
+  end
+  mapBee.hold(s)
+  if status == "search" then return end
+  if status == "none" then
+    if not s.unreachable[s.leg] then
+      s.unreachable[s.leg] = true
+      local what = s.leg == 1 and "its place" or ("its patrol point " .. (s.leg - 1))
+      wa.log(("Map bees: %s finds no way to %s; it goes on to the next point"):format(s.name, what))
+    end
+    s.wait = ROUTE.RETRY_FRAMES
+  else
+    s.wait = rand(ROAM_COOLDOWN_MIN, ROAM_COOLDOWN_MAX)
+  end
+  -- The next point: round the loop, or back the way it came at either end.
+  local n = #s.points
+  if s.backAndForth and n > 2 then
+    if s.leg + s.dir > n or s.leg + s.dir < 1 then s.dir = -s.dir end
+    s.leg = s.leg + s.dir
+  else
+    s.leg = s.leg % n + 1
+  end
+  mapBee.lose(s)
+end
+
+-- Lets the carried worm go, falling as it was moving, with control.
+function mapBee.dropRider(s, vx, vy)
+  local w = s.rider
+  s.rider = nil
+  if w and w.taken then w:release(vx, vy) end
+  s.phase = "back"
+  mapBee.lose(s)
+end
+
+-- The carried worm, under the bee where it fits and can get to.
+function mapBee.hang(s, w)
+  if w.facing ~= s.facing then w.facing = s.facing end
+  for _, gap in ipairs(ROUTE.HANGS) do
+    local x, y = s.x, s.y + gap
+    if w:fits(x, y) and reachable(w, w.x, w.y, x, y) then
+      w:carry(x, y)
+      s.lag = 0
+      return true
+    end
+  end
+  s.lag = s.lag + 1
+  return s.lag <= ROUTE.LAG_FRAMES
+end
+
+function mapBee.ride(a, s)
+  local w = s.rider
+  if not w.taken or w.hp <= 0 then
+    -- WA has it now: a hit, a blast, a teleport, its death or the turn's end.
+    log("[BEE] map: lost its worm on the way")
+    s.rider, s.phase = nil, "back"
+    mapBee.lose(s)
+    mapBee.hold(s)
+    return
+  end
+  if not mapBee.hang(s, w) then
+    wa.log(("Map bees: %s let its worm go: the worm couldn't follow it"):format(s.name))
+    mapBee.dropRider(s, 0, 0)
+    mapBee.hold(s)
+    return
+  end
+  local dx, dy = w.x - s.drop.x, w.y - s.drop.y
+  if dx * dx + dy * dy <= ROUTE.DROP_PX * ROUTE.DROP_PX then
+    mapBee.dropRider(s, 0, 0)
+    mapBee.hold(s)
+    return
+  end
+  local gx, gy = s.drop.x, s.drop.y - ROUTE.HANG_PX
+  local status, x, y = mapBee.next(s, gx, gy, path.RIDE, ROUTE.HANG_PX / 2)
+  if status == "fly" then
+    mapBee.flyAt(s, x, y, ROUTE.RIDE_SPEED, x == gx and y == gy)
+  else
+    mapBee.hold(s)
+    if status == "near" then
+      mapBee.dropRider(s, 0, 0)
+    elseif status == "none" then
+      wa.log(("Map bees: %s let its worm go: no way on to its drop point"):format(s.name))
+      mapBee.dropRider(s, 0, 0)
+    end
+  end
+  if s.ticks % 15 == 0 then playBuzz(a) end
+end
+
+-- A waiting bee's way to its drop point with a worm under it, from its place,
+-- looked for afresh every ROUTE.REFRESH_FRAMES: none, and it takes no worm.
+function mapBee.freshRide(s)
+  local job = s.rideJob
+  if job then
+    if not path.run(job, PATH_SLICE) then return end
+    s.rideJob, s.ridePath = nil, job.path
+    if not job.path and not s.rideLogged then
+      wa.log(("Map bees: %s finds no way to its drop point with a worm under it; it carries none until it does")
+        :format(s.name))
+    end
+    s.rideLogged = not job.path
+  elseif not s.rideAt or s.ticks - s.rideAt >= ROUTE.REFRESH_FRAMES then
+    s.rideAt = s.ticks
+    local off = ROUTE.HANG_PX / 2
+    s.rideJob = path.start(s.home.x, s.home.y + off, s.drop.x, s.drop.y - off, path.RIDE)
+  end
+end
+
+function mapBee.carry(a, s)
+  if s.phase == "ride" then return mapBee.ride(a, s) end
+  local h = s.home
+  if s.phase == "back" then
+    local status, x, y = "near"
+    if distPx(s, h.x, h.y) >= ROUTE.ARRIVE_PX then
+      status, x, y = mapBee.next(s, h.x, h.y, path.ROUTE, 0)
+    end
+    if status == "fly" then
+      mapBee.flyAt(s, x, y, ROUTE.SPEED, x == h.x and y == h.y)
+      return
+    end
+    mapBee.hold(s)
+    if status == "none" then
+      if not s.homeLogged then
+        s.homeLogged = true
+        wa.log(("Map bees: %s finds no way back to its place"):format(s.name))
+      end
+      s.phase, s.retry = "lost", ROUTE.RETRY_FRAMES
+    elseif status == "near" then
+      s.phase, s.homeLogged = "wait", false
+      mapBee.lose(s)
+    end
+    return
+  end
+  if s.phase == "lost" then
+    mapBee.hold(s)
+    s.retry = s.retry - 1
+    if s.retry <= 0 then s.phase = "back"; mapBee.lose(s) end
+    return
+  end
+
+  -- Waiting at its place: knocked away from it, it flies back first.
+  if distPx(s, h.x, h.y) > ROUTE.SLOWDOWN_PX then
+    s.phase = "back"
+    mapBee.lose(s)
+    return
+  end
+  -- Right on it, it hovers: steering there would turn it about every frame.
+  if distPx(s, h.x, h.y) > 4 then mapBee.flyAt(s, h.x, h.y, ROUTE.SPEED, true) else mapBee.hold(s) end
+  if not s.drop then return end
+  mapBee.freshRide(s)
+  local w = wormById(mapBee.turnId)
+  if not w then return end
+  local near = distPx(s, w.x, w.y) <= ROUTE.PICKUP_PX
+  -- A worm beside it as its turn starts is taken only once it has stepped away and back.
+  if s.turnSeen ~= mapBee.turns then
+    s.turnSeen = mapBee.turns
+    s.blockedId = near and w.id or nil
+  end
+  if s.blockedId == w.id then
+    if not near then s.blockedId = nil end
+    return
+  end
+  if near and s.ridePath and not w.taken and w.hp > 0 and ROUTE.RIDEABLE[w.state or ""]
+      and w:take({ turn = "freeze" }) then
+    s.rider, s.phase, s.lag = w, "ride", 0
+    s.rpath, s.rpathI, s.rjob, s.rbest = s.ridePath, 1, nil, nil
+    playBuzz(a)
+    log("[BEE] map: took worm " .. tostring(w.id))
+  end
+end
+
+-- One frame of a map bee on its route, with no worm to go for. Back from a
+-- chase, a spin or anger, it searches its way afresh from where it is; the
+-- chase it may start gives up 410 px from where it left its route, as a
+-- roaming bee's from its start.
+function mapBee.step(a, s)
+  local frame = wa.world.frame() or 0
+  if s.routeFrame and frame - s.routeFrame > 1 then mapBee.lose(s) end
+  s.routeFrame = frame
+  s.startX, s.startY = s.x, s.y
+  if s.home then mapBee.carry(a, s) else mapBee.patrol(a, s) end
+end
+
 -- `s` holds the body this frame read (readBody); the frame hands its speed
 -- back (writeSpeed). `step`: the frames since this bee last thought (more
 -- than 1 for an idle bee, see LOD_EVERY).
@@ -993,7 +1295,7 @@ local function think(a, s, step)
   end
 
   if s.dead and not s.spin and not s.softSpin then
-    if s.sting then letGo(s, 0, 0) end
+    if s.sting or s.rider then letGo(s, 0, 0) end
     s.spin = true
     s.spinN = 0
   end
@@ -1003,7 +1305,7 @@ local function think(a, s, step)
   s.inWater = a:in_water()
   if s.inWater then
     setSpeed(s, 0, 1.5) s.desiredAngle = 45
-    if s.sting then letGo(s, 0, 0) end
+    if s.sting or s.rider then letGo(s, 0, 0) end
     dropHat(a, s)
     updateAnim(a, s)
     return
@@ -1015,6 +1317,9 @@ local function think(a, s, step)
     stingTick(a, s)
     return
   end
+
+  -- A bee carrying a worm takes a hit without a spin: it holds on.
+  if s.rider and not s.dead then s.spin, s.softSpin, s.knocked = false, false, false end
 
   if s.spin or s.softSpin then
     if s.spinN == 0 then playBuzz(a) end
@@ -1045,7 +1350,8 @@ local function think(a, s, step)
 
   updateAnim(a, s)
 
-  if s.vx ~= 0 then
+  -- A carrying bee waiting at its place keeps the way it came in: settling there doesn't turn it about.
+  if s.vx ~= 0 and s.phase ~= "wait" then
     face(a, s, s.vx > 0 and 1 or -1)
   end
 
@@ -1117,6 +1423,9 @@ local function think(a, s, step)
     if vxpx ~= 0 or vypx ~= 0 then
       s.desiredAngle = deg(wa.math.atan(vypx, math.abs(vxpx) + 0.001))
     end
+  elseif s.route then
+    s.homingDuration = 0
+    mapBee.step(a, s)
   else
     s.homingDuration = 0
 
@@ -1181,10 +1490,10 @@ local function farFromWorms(x, y)
 end
 
 -- Roaming with nothing to wake it: no target, not knocked, burst, stinging,
--- sinking, bumped or buried.
+-- sinking, bumped or buried, and no route to fly.
 local function idle(s)
   return not (s.targetId or s.angryId or s.spin or s.softSpin or s.dead or s.sting or s.freeMe
-    or s.stopMe or s.inWater) and s.bonk == 0 and s.clipFrames == 0
+    or s.stopMe or s.inWater or s.route) and s.bonk == 0 and s.clipFrames == 0
 end
 
 -- Whether the bee is within reach of the worm it's going for: there it may
@@ -1215,7 +1524,8 @@ local function brain(a, s, ev)
   end
   think(a, s, step)
   if state[s.id] == s then
-    if not (s.sting or s.inWater) then keepClear(s, nearFoe(s)) end
+    -- A carrying bee keeps to its ride's path, which leaves the worm under it room.
+    if not (s.sting or s.inWater or s.rider) then keepClear(s, nearFoe(s)) end
     writeSpeed(a, s)
     s.lastSpeed = speedOf(s)
     if idle(s) and farFromWorms(s.x, s.y) and a.sleep then
@@ -1240,8 +1550,9 @@ end
 
 -- A stone's hit makes the bee angry with the worm nearest it then, a keeper
 -- bee's own team's as much as any; a new stone, with the one nearest then.
+-- A carrying map bee goes for no worm, angry or not.
 local function provoke(a, s)
-  if s.dead then return end
+  if s.dead or s.passive then return end
   local worm = nearestWorm(a)
   if not worm then return end
   s.angryId, s.targetId, s.homingDuration = worm.id, nil, 0
@@ -1277,7 +1588,7 @@ end
 
 local function onContact(a, ev)
   local s = state[a.id]
-  if not s or s.dead or s.sting then return end
+  if not s or s.dead or s.sting or s.passive then return end
   local other = ev and ev.other
   -- An angry bee has eyes only for the worm it's angry with, of any team.
   if s.angryId and (type(other) ~= "userdata" or other.id ~= s.angryId) then return end
@@ -1545,6 +1856,79 @@ function M.install_swarm(ctx)
     if amount <= 0 then swarmPlanted = true; return end
     if M.spawn_map_bees(amount, ev.worm, bees) > 0 then swarmPlanted = true end
   end)
+end
+
+M.MAP_KIND = "spawn.bee"
+
+-- One map bee, spawned at its place, its route set up. Its place and points
+-- in the land, a patrol with no points and a carry whose drop point is its
+-- own place are the map's to fix: logged, and flown as they are.
+local function placeMapBee(o, owner)
+  local p = o.params
+  local name = o.name ~= "" and o.name or ("bee " .. o.index)
+  local function inLand(x, y) return not path.clear_at(x, y, path.FIT_PX) end
+  if inLand(o.x, o.y) then wa.log(("Map bees: %s is in the land"):format(name)) end
+  local a = M.spawn_actor({ x = o.x, y = o.y, vx = 0, vy = 0, owner = owner, rogue = true,
+    hp = p.health, chase_scale = p.speed_pct / 100, attack = p.attack })
+  if not a then
+    wa.log(("Map bees: %s couldn't be placed"):format(name))
+    return nil
+  end
+  local s = state[a.id]
+  s.name = name
+  if p.mode == "patrol" then
+    s.route, s.points, s.leg, s.dir, s.wait = true, { { x = o.x, y = o.y } }, 1, 1, 0
+    s.backAndForth, s.unreachable = p.route_end == "back and forth", {}
+    for i, pt in ipairs(p.route or {}) do
+      s.points[i + 1] = { x = pt.x, y = pt.y }
+      if inLand(pt.x, pt.y) then wa.log(("Map bees: %s's patrol point %d is in the land"):format(name, i)) end
+    end
+    if #s.points == 1 then
+      wa.log(("Map bees: %s patrols with no points: it stays at its place"):format(name))
+    else
+      s.leg = 2
+    end
+  elseif p.mode == "carry" then
+    s.route, s.passive, s.phase, s.lag = true, true, "wait", 0
+    s.home = { x = o.x, y = o.y }
+    local drop = p.drop
+    if drop.x == o.x and drop.y == o.y then
+      wa.log(("Map bees: %s's drop point is its own place: it carries no worm"):format(name))
+    else
+      s.drop = { x = drop.x, y = drop.y }
+      if owner and not owner:fits(drop.x, drop.y) then
+        wa.log(("Map bees: %s's drop point is in the land: a worm can't be let go there"):format(name))
+      end
+    end
+  end
+  return s
+end
+
+-- The bees a map's layer places (spawn.bee), no team's, at the first turn
+-- start: roaming, patrolling or carrying, each with its own health, speed
+-- and attack.
+function M.install_map()
+  local list = wa.map.objects(M.MAP_KIND)
+  if #list == 0 then return end
+  wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
+                   gpu_prefix = NS .. "sprites/" })
+  loadHealthLabel()
+  installHat()
+
+  local placed = false
+  mapBee.turns = 0
+  wa.on.turn_start(function(ev)
+    if mapBee.turnOpen then return end
+    mapBee.turnOpen, mapBee.turns = true, mapBee.turns + 1
+    if placed then return end
+    placed = true
+    local count = { roam = 0, patrol = 0, carry = 0 }
+    for _, o in ipairs(list) do
+      if placeMapBee(o, ev.worm) then count[o.params.mode] = (count[o.params.mode] or 0) + 1 end
+    end
+    wa.log(("Map bees: %d roaming, %d patrolling, %d carrying"):format(count.roam, count.patrol, count.carry))
+  end)
+  wa.on.turn_end(function() mapBee.turnOpen = false end)
 end
 
 return M
