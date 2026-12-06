@@ -1361,6 +1361,28 @@ params = [
 [components.map_objects.preview]
 layers = [{ streaks = 0xC8FFFFFF, along = "direction", behind = true }]
 
+[[components.map_objects]]
+id = "px.damage_zone"
+label = "Damage zone"
+category = "Zones"
+description = "A glowing area that hurts a worm and throws it out when it comes in. It throws a set number of times a turn, then rests until the next turn."
+params = [
+  { key = "size", type = "area", label = "Size", default = [200, 100], min = 20, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
+  { key = "radius", type = "radius", label = "Radius", default = 100, min = 10, max = 10000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "direction", type = "angle", label = "Direction", default = 270, description = "Where it throws worms: 0 right, 90 down, 180 left, 270 up." },
+  { key = "spread", type = "int", label = "Spread (degrees)", min = 0, max = 360, default = 90, description = "How far a throw may stray from the direction, at random: 90 is up to 45 degrees either side." },
+  { key = "speed_min", type = "int", label = "Slowest throw (px/s)", min = 0, max = 2000, default = 200, description = "The throw's speed is random between the slowest and the fastest, in pixels a second." },
+  { key = "speed_max", type = "int", label = "Fastest throw (px/s)", min = 0, max = 2000, default = 400, description = "The throw's speed is random between the slowest and the fastest, in pixels a second." },
+  { key = "damage", type = "int", label = "Damage", min = 0, max = 500, default = 10, description = "The health a worm loses with each throw." },
+  { key = "pushes", type = "int", label = "Throws a turn", min = 1, max = 100, default = 3, description = "After this many throws it rests until the next turn. A worm in it when a turn starts is thrown only after it has left and comes back." },
+  { key = "colour", type = "colour", label = "Glow colour", default = 0xFF3030 },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x58FF3030, colour = "colour", behind = true }]
+
 [[components]]
 id = "px.double_bazooka"
 type = "weapon"

@@ -1,5 +1,6 @@
 -- Map objects: the sentries, turrets, portals and zones a map's layer places (wa.map). The sentries are neutral and
--- grey like Hazardous Sentries'; the portals are lib/map_portals.lua's, the zones lib/map_zones.lua's.
+-- grey like Hazardous Sentries'; the portals are lib/map_portals.lua's, the zones lib/map_zones.lua's and
+-- lib/map_damage_zones.lua's.
 
 local FACING = { left = -1, right = 1 }
 
@@ -22,8 +23,9 @@ return {
     end
     loader.load(loader.place(ctx))
     require("lib/map_portals").install(wa.map.objects("px.portal"), ctx.weapons["px.portal_gun"] ~= nil)
-    require("lib/map_zones").install(wa.map.objects("px.gravity_zone"), wa.map.objects("px.wind_zone"),
-      ctx.weapons["px.helicopter"] ~= nil)
+    local gravity = wa.map.objects("px.gravity_zone")
+    require("lib/map_zones").install(gravity, wa.map.objects("px.wind_zone"), ctx.weapons["px.helicopter"] ~= nil)
+    require("lib/map_damage_zones").install(wa.map.objects("px.damage_zone"), #gravity > 0)
     if #sentries == 0 then return end
 
     -- One neutral copy per kind and settings, shared by the sentries that have them.
