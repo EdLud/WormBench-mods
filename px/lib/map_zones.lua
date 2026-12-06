@@ -151,7 +151,33 @@ function M.install(gravity, wind, heli)
     local mote -- a brush, made at the first draw
     local ribbon = { sprite = STREAK, blend = "alpha", depth = DEPTH, points = {} }
     local POINTS = 8
-    for j = 1, POINTS do ribbon.points[j] = { x = 0, y = 0, width = 1.5, color = 0, u = (j - 1) / (POINTS - 1) } end
+    -- Each point's place along its streak, and its fade toward the ends.
+    local AT, BULGE = {}, {}
+    for j = 1, POINTS do
+      AT[j] = (j - 1) / (POINTS - 1)
+      BULGE[j] = math.sin(math.pi * AT[j])
+      ribbon.points[j] = { x = 0, y = 0, width = 1.5, color = 0, u = AT[j] }
+    end
+
+    -- A wind zone's streaks, worked out once: their length, speed, start, place across the wind and wave.
+    local function streaks(z, i)
+      local list = {}
+      for k = 1, math.max(4, math.min(80, math.floor(z.w * z.h / 9000))) do
+        local length = 40 + 40 * hash(k, i + 3)
+        list[k] = {
+          length = length,
+          speed = (2 + 4 * hash(k, i + 5)) * (0.5 + z.push),
+          loop = z.len + length,
+          start = hash(k, i + 11) * (z.len + length),
+          side = (hash(k, i + 17) - 0.5) * z.across,
+          wave = 6 * hash(k, i + 23),
+        }
+      end
+      return list
+    end
+    for i, z in ipairs(zones) do
+      if z.kind == "wind" then z.streaks = streaks(z, i) end
+    end
 
     local function draw_gravity(z, i, now)
       paint(z.shape, (0x38 << 24) | GRAVITY_TINT)
@@ -172,28 +198,33 @@ function M.install(gravity, wind, heli)
       end
     end
 
-    local function draw_wind(z, i, now)
+    -- `l, t, r, b`: the part of the world on screen.
+    local function draw_wind(z, now, l, t, r, b)
       local ax, ay, cx, cy = z.dx, z.dy, -z.dy, z.dx -- along the wind, and across it
-      local n = math.max(4, math.min(80, math.floor(z.w * z.h / 9000)))
-      for k = 1, n do
-        local length = 40 + 40 * hash(k, i + 3)
-        local speed = (2 + 4 * hash(k, i + 5)) * (0.5 + z.push)
-        local loop = z.len + length
-        local start = (hash(k, i + 11) * loop + now * speed) % loop - length
-        local side = (hash(k, i + 17) - 0.5) * z.across
-        local wave = 6 * hash(k, i + 23)
-        for j = 1, POINTS do
-          local t = (j - 1) / (POINTS - 1)
-          local along = start + length * t
-          local off = side + wave * math.sin(along * 0.04 + k)
-          local fade = math.max(0, math.min(1, along / 30, (z.len - along) / 30)) * math.sin(math.pi * t)
-          local p = ribbon.points[j]
-          p.x = z.cx + ax * (along - z.len / 2) + cx * off
-          p.y = z.cy + ay * (along - z.len / 2) + cy * off
-          if z.shape.kind ~= "rect" and not inside(z, p.x, p.y) then fade = 0 end
-          p.color = (math.floor(200 * fade) << 24) | 0xFFFFFF
+      local x0, y0 = z.cx - ax * z.len / 2, z.cy - ay * z.len / 2 -- where the wind comes in
+      local rect = z.shape.kind == "rect"
+      for k, st in ipairs(z.streaks) do
+        local length = st.length
+        local start = (st.start + now * st.speed) % st.loop - length
+        -- Only the streaks the screen shows: the box round its two ends, its wave and width past them.
+        local sx, sy = x0 + cx * st.side, y0 + cy * st.side
+        local ex, ey = sx + ax * (start + length), sy + ay * (start + length)
+        sx, sy = sx + ax * start, sy + ay * start
+        local reach = st.wave + 2
+        if math.min(sx, ex) - reach < r and math.max(sx, ex) + reach > l
+            and math.min(sy, ey) - reach < b and math.max(sy, ey) + reach > t then
+          for j = 1, POINTS do
+            local along = start + length * AT[j]
+            local off = st.side + st.wave * math.sin(along * 0.04 + k)
+            local fade = math.max(0, math.min(1, along / 30, (z.len - along) / 30)) * BULGE[j]
+            local p = ribbon.points[j]
+            p.x = z.cx + ax * (along - z.len / 2) + cx * off
+            p.y = z.cy + ay * (along - z.len / 2) + cy * off
+            if not rect and not inside(z, p.x, p.y) then fade = 0 end
+            p.color = (math.floor(200 * fade) << 24) | 0xFFFFFF
+          end
+          wa.draw.ribbon(ribbon)
         end
-        wa.draw.ribbon(ribbon)
       end
     end
 
@@ -207,7 +238,11 @@ function M.install(gravity, wind, heli)
       local now = wa.world.frame() + wa.draw.fraction()
       for i, z in ipairs(zones) do
         if math.abs(z.cx - v.cx) < hw + z.reach_x and math.abs(z.cy - v.cy) < hh + z.reach_y then
-          if z.kind == "gravity" then draw_gravity(z, i, now) else draw_wind(z, i, now) end
+          if z.kind == "gravity" then
+            draw_gravity(z, i, now)
+          else
+            draw_wind(z, now, v.cx - hw, v.cy - hh, v.cx + hw, v.cy + hh)
+          end
         end
       end
     end)
