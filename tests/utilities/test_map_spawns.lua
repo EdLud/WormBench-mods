@@ -1,6 +1,7 @@
 -- Spawn zones (features/map_spawns.lua) against a mock match: flat ground, worms 9 by 16 about their middle.
 -- From the mods root: lua tests/utilities/test_map_spawns.lua
 local root = (arg[0]:match("^(.*[/\\])") or "") .. "../../utilities/"
+package.path = root .. "?.lua;" .. package.path
 
 local failed = 0
 local function check(name, ok, detail)

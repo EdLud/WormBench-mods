@@ -609,3 +609,41 @@ layers = [
   { fill = 0x50C050FF, behind = true, when = { team = "Purple" } },
   { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
 ]
+
+# Checkpoints: gates a map's layer places for the turn's worm to pass in order, and where it goes back to.
+[[components]]
+id = "core.map_checkpoints"
+type = "feature"
+name = "Checkpoints"
+description = "Runs the checkpoints and respawn zones a map puts on it. A map with checkpoints adds it automatically."
+entry = "features/map_checkpoints.lua"
+
+[[components.map_objects]]
+id = "core.checkpoint"
+label = "Checkpoint"
+category = "Checkpoints"
+description = "A gate the turn's worm passes by touching it, in number order: blue to pass, green once passed."
+params = [
+  { key = "size", type = "area", label = "Size", default = [40, 160], min = 10, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the checkpoint's place: Map Studio drags them." },
+  { key = "number", type = "int", label = "Number", min = 1, max = 99, default = 1, description = "Checkpoints are passed in their numbers' order: 2 only after 1. Checkpoints with the same number are a fork, and any one of them will do." },
+  { key = "passed_by", type = "choice", label = "Passed for", choices = ["All worms", "Each worm", "Each coalition"], default = "Each worm", description = "Who a pass counts for: every worm once any worm passes it, only the worm that passed it, or every worm of that worm's team colour." },
+  { key = "respawn", type = "object", label = "Respawn zone", of = ["core.respawn_zone"], description = "Where a worm goes when it loses control after passing this checkpoint: hit, a hard landing, a skim that takes its control, or the water." },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x603C8CFF, behind = true }]
+
+[[components.map_objects]]
+id = "core.respawn_zone"
+label = "Respawn zone"
+category = "Checkpoints"
+description = "Where a worm goes back to, on the floor, when it loses control after passing a checkpoint that names this zone."
+params = [
+  { key = "size", type = "area", label = "Size", default = [120, 80], min = 20, max = 20000 },
+  { key = "facing", type = "choice", label = "Facing", choices = ["left", "right"], default = "right", description = "Which way the worm looks when it gets here." },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x403CE064, behind = true }]
