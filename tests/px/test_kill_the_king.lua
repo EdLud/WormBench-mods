@@ -1,4 +1,5 @@
--- Kill the King rules, px.ports' ktk.control and Auto KTK's, against a mock match.
+-- Kill the King rules against a mock match: Auto KTK's king of land, then px.ports' ktk.control
+-- with the Kings a map places (lib/king.lua).
 -- From the mods root: lua tests/px/test_kill_the_king.lua
 local here = arg[0]:match("^(.*[/\\])") or ""
 local MODS = here .. "../../"
@@ -186,10 +187,327 @@ local function cases(name, path, options)
   end
 end
 
-cases("ktk.control", MODS .. "px/components/kill_the_king.lua",
-  { king1_x = 100, king1_y = GROUND, king_width = 30, king_height = 40 })
 cases("Auto KTK", MODS .. "from_modders/px_auto_ktk/components/auto_ktk.lua",
   { allow_carve = true, move_worms = true })
+
+-- ktk.control: the map's Kings.
+local PX = MODS .. "px/"
+package.path = PX .. "?.lua;" .. package.path
+local art = dofile(PX .. "lib/king_art.lua")
+
+local actors, quads, frames, draws, hud, cleaned, objects, nearby, traces
+-- Whether real land lies under a King's feet, as wa.world.trace sees it past the King's stamp.
+local ground_under
+local function map_reset(placed)
+  reset()
+  actors, quads, frames, draws, hud, cleaned, nearby, traces = {}, {}, {}, {}, {}, {}, {}, {}
+  ground_under = true
+  objects = placed
+  for name in pairs(package.loaded) do
+    if name:match("^lib/") then package.loaded[name] = nil end
+  end
+  local next_id = 256
+  wa.depth = { OBJECTS = 200 }
+  wa.map = { objects = function(kind)
+    local out = {}
+    for _, o in ipairs(objects) do if o.type == kind then out[#out + 1] = o end end
+    return out
+  end }
+  wa.world.view = function() return nil end
+  wa.world.trace = function(spec)
+    traces[#traces + 1] = spec
+    return ground_under and { hit = true, x = spec.x0, y = spec.y0 } or nil
+  end
+  wa.world.electrical_nearby = function(x, y, r)
+    local out = {}
+    for _, obj in ipairs(nearby) do
+      if (obj.x - x) ^ 2 + (obj.y - y) ^ 2 <= r * r then out[#out + 1] = obj end
+    end
+    return out
+  end
+  wa.actors = { spawn = function(spec)
+    next_id = next_id + 1
+    local a = { id = next_id, x = spec.x, y = spec.y, vx = 0, vy = 0, alive = true, spec = spec,
+      grounded = true, wet = false }
+    function a:warp(w) self.x, self.y, self.vx, self.vy = w.x, w.y, w.vx or self.vx, w.vy or self.vy; return true end
+    function a:in_water() return self.wet end
+    function a:on_feet() return self.grounded end
+    function a:sleep(n) self.slept = n end
+    function a:explode(e) self.exploded = e end
+    function a:remove() self.alive = false end
+    function a:gfx(g) self.look = g end
+    a.passing = {}
+    function a:collision_ignore(w, on) self.passing[w.id] = on or nil; return true end
+    assert(not (spec.body.mask and spec.body.shape), "a sprite-shaped body can't also stamp a mask")
+    actors[#actors + 1] = a
+    return a
+  end }
+  wa.draw = { quad = function(q) quads[#quads + 1] = q end }
+  dofile(MODS .. "tests/brush_mock.lua")(wa)
+  wa.hud.line = function(text) hud[#hud + 1] = text end
+  wa.on = setmetatable({}, { __index = function(_, name)
+    return function(fn)
+      if name == "frame" then frames[#frames + 1] = fn
+      elseif name == "draw" then draws[#draws + 1] = fn
+      else on[name] = fn end
+    end
+  end })
+end
+
+local function king_object(name, x, y, params)
+  local p = { defenders = "Blue", attackers = "Red", health = 200, attack_seconds = 300,
+    timer_mode = "Attack only", defender_gain_ms = 5, clear_radius = 100, facing = "middle" }
+  for k, v in pairs(params or {}) do p[k] = v end
+  return { type = "px.king", name = name, x = x, y = y, params = p }
+end
+
+local function map_install(placed, options)
+  map_reset(placed)
+  local blue, red, red2 = teams()
+  local chunk = assert(loadfile(PX .. "components/kill_the_king.lua"))
+  chunk()({ option = function(key) return (options or {})[key] end })
+  return blue, red, red2
+end
+
+-- A game frame: each live actor's brain, then the add-ons' frame hooks.
+local function map_step(n, running)
+  for _ = 1, n or 1 do
+    frame = frame + 1
+    if running then clock = clock - 20 end
+    for _, a in ipairs(actors) do
+      if a.alive and a.spec.on and a.spec.on.frame then a.spec.on.frame(a, {}) end
+    end
+    for _, fn in ipairs(frames) do fn() end
+  end
+end
+
+local function bodies()
+  local out = {}
+  for _, a in ipairs(actors) do if a.spec.body.shape then out[#out + 1] = a end end
+  return out
+end
+-- The live stamp over a body, if it has one.
+local function stamp_of(body)
+  for _, a in ipairs(actors) do
+    if a.alive and a.spec.body.mask and a.spec.x == body.x and a.spec.y == body.y then return a end
+  end
+end
+local function hit(a, damage, vx, vy) a.spec.on.hit(a, { damage = damage, vx = vx or 0, vy = vy or 0 }) end
+local function hud_lines()
+  hud = {}
+  on.hud()
+  return table.concat(hud, "\n")
+end
+local function draw()
+  quads = {}
+  for _, fn in ipairs(draws) do fn() end
+end
+local function quads_of(sheet)
+  local out = {}
+  for _, q in ipairs(quads) do if q.sprite:find(sheet, 1, true) then out[#out + 1] = q end end
+  return out
+end
+
+-- Placed at the first turn: a body that falls, and the land worms stand on once it rests.
+do
+  local blue, red = map_install({ king_object("King1", 300, 480), king_object("King2", 1700, 480, { facing = "left" }) })
+  check("King: nothing before the first turn", #actors == 0)
+  turn(red)
+  local b = bodies()
+  check("King: one body a King", #b == 2, #b)
+  local s = b[1].spec
+  check("King: a falling, ungrabbable body facing the middle, colliding with land only",
+    s.gravity == 1 and s.grab == false and s.origin == "bottom" and s.body.shape:find("outline_right")
+      and s.body.hits.land and not s.body.hits.objects, s.body.shape)
+  check("King: the second faces left as its object says", b[2].spec.body.shape:find("outline_left"))
+  check("King: no stamp while it may still move", stamp_of(b[1]) == nil)
+  turn(red)
+  check("King: placed once", #bodies() == 2)
+  -- In the air: no stamp, no land check, no sleep.
+  b[1].grounded = false
+  map_step(5)
+  check("King: none in the air", stamp_of(b[1]) == nil and not b[1].slept)
+  -- Landed and still for 3 frames: the stamp comes, and a worm inside passes through it.
+  b[1].x, b[1].y, b[1].grounded = 320, 490, true
+  blue.x, blue.y = 325, 470
+  red.x, red.y = 600, 480
+  map_step(2)
+  check("King: not stamped before it's still", stamp_of(b[1]) == nil)
+  map_step(1)
+  local st = stamp_of(b[1])
+  check("King: a stamp worms stand on and ropes hold to, where it rests",
+    st and st.spec.body.mask.worms and st.spec.body.mask.rope and not st.spec.body.mask.weapons
+      and st.spec.body.hit_by.melee and st.spec.gravity == 0 and st.spec.x == 320 and st.spec.y == 490,
+    st and st.spec.sprite)
+  check("King: the stamp is drawn as nothing", st and st.look and st.look.tint == 0)
+  check("King: the worm inside passes through, the one away doesn't", st and st.passing[blue.id] and not st.passing[red.id])
+  -- Resting: looks for real land under it, past its own stamp, and sleeps between looks.
+  traces = {}
+  map_step(1)
+  local t = traces[1]
+  check("King: the land check ignores its own stamp, along its feet",
+    t and t.ignore[1] == st and t.y0 == 491 and t.x0 == 320 + art.feet_span.right[1] and t.x1 == 320 + art.feet_span.right[2],
+    t and (t.x0 .. ".." .. t.x1 .. " y " .. t.y0))
+  check("King: sleeps between looks", b[1].slept == 5, b[1].slept)
+  blue.x = 500
+  map_step(1)
+  check("King: the worm's passage ends once it's clear", not st.passing[blue.id])
+  -- The land under it goes (no hit): the stamp goes, and WA lets it fall.
+  ground_under = false
+  map_step(1)
+  check("King: no land under it, the stamp goes", not st.alive and stamp_of(b[1]) == nil)
+  -- Drawn with its feet on the body's place: the cell's middle less the feet.
+  draw()
+  local k = quads_of("king_blue.png")
+  check("King: drawn in the defenders' colour", #k == 2, #k)
+  local q = k[1]
+  local cx = (q.points[1][1] + q.points[3][1]) / 2
+  local cy = (q.points[1][2] + q.points[3][2]) / 2
+  check("King: its feet on its place, facing right mirrored",
+    math.abs(cx - (320 - art.feet_x.right + art.w / 2)) < 1e-6 and math.abs(cy - (490 - art.feet_y + art.h / 2)) < 1e-6
+      and q.points[1][1] > q.points[2][1], cx .. "," .. cy)
+  check("King: a gold glow added behind", #quads_of("glow.png") == 2 and quads_of("glow.png")[1].blend == "add"
+    and quads_of("glow.png")[1].depth > q.depth)
+  check("King: no cracks at full health", #quads_of("cracks.png") == 0)
+  check("King: health over it", #quads_of("digits.png") > 0)
+end
+
+-- Damage: cracks by stage, a push, the King's fall and the defenders' surrender.
+do
+  local _, red = map_install({ king_object("King1", 300, 480, { health = 100 }) })
+  turn(red)
+  local body = bodies()[1]
+  body.x = 300.37 -- WA's positions are fractions: the log of its fall once broke on one
+  map_step(3)
+  local st = stamp_of(body)
+  check("King: resting, stamped", st ~= nil)
+  hit(body, 30, 2, -3)
+  check("King: a hit takes its damage", hud_lines():find("Blue King: 70/100", 1, true), hud_lines())
+  check("King: a hit lifts the stamp before WA moves it", st and not st.alive)
+  check("King: a hit pushes it, less than a light body", math.abs(body.vx - 1.2) < 1e-9 and math.abs(body.vy + 1.8) < 1e-9,
+    body.vx .. "," .. body.vy)
+  draw()
+  local c = quads_of("cracks.png")
+  check("King: stage 1 cracks under 75%", #c == 1 and c[1].frame < art.frames, c[1] and c[1].frame)
+  hit(body, 30)
+  draw()
+  c = quads_of("cracks.png")
+  check("King: stage 2 cracks under 50%", c[1].frame >= art.frames and c[1].frame < 2 * art.frames,
+    c[1].frame)
+  check("King: no surrender while it stands", #surrendered == 0)
+  hit(body, 50)
+  check("King: destroyed, it bursts and goes", body.exploded and not body.alive and stamp_of(body) == nil)
+  check("King: blue surrenders when its King falls", #surrendered == 1 and surrendered[1] == 1,
+    table.concat(surrendered, ","))
+  check("King: the loss on the HUD", hud_lines():find("Blue loses", 1, true), hud_lines())
+  hit(body, 50)
+  check("King: falls once", #surrendered == 1)
+end
+
+-- Falling: a hard landing hurts, sliding stops, water drowns it.
+do
+  local _, red = map_install({ king_object("King1", 300, 480) })
+  turn(red)
+  local body = bodies()[1]
+  body.grounded, body.vy = false, 10
+  map_step(1)
+  body.grounded, body.vy = true, 0
+  map_step(1)
+  check("King: a hard landing hurts", hud_lines():find("Blue King: 168/200", 1, true), hud_lines())
+  body.vy, body.vx = 0, 0.5
+  map_step(1)
+  check("King: friction slows a slide", math.abs(body.vx - 0.3) < 1e-9, body.vx)
+  map_step(2)
+  check("King: and stops it", body.vx == 0, body.vx)
+  map_step(4)
+  check("King: still, it stamps and sleeps", stamp_of(body) ~= nil and body.slept and body.slept > 0)
+  body.wet = true
+  map_step(1)
+  check("King: drowned, blue surrenders", #surrendered == 1 and surrendered[1] == 1 and not body.alive)
+end
+
+-- A King the engine freed (off the map) has fallen too.
+do
+  local _, red = map_install({ king_object("King1", 300, 480) })
+  turn(red)
+  bodies()[1].alive = false
+  map_step(1)
+  check("King: gone from the map, blue surrenders", #surrendered == 1 and surrendered[1] == 1)
+end
+
+-- The attackers' clock: only while their turn clock runs; both red teams surrender at 0.
+do
+  local blue, red = map_install({ king_object("King1", 300, 480, { attack_seconds = 61 }) })
+  turn(red)
+  map_step(10, false)
+  check("King: no tick with the clock stopped", #sounds == 0 and hud_lines():find("Red's attack time: 01:01", 1, true),
+    hud_lines())
+  map_step(51, true)
+  check("King: 1 minute line", #sounds == 1 and sounds[1].sound:find("1_minute"), #sounds)
+  turn(blue)
+  map_step(2000, true)
+  check("King: a blue turn costs no attack time", #sounds == 1 and #surrendered == 0)
+  turn(red)
+  map_step(1500, true)
+  check("King: 30 seconds line", #sounds == 2 and sounds[2].sound:find("30_seconds"), #sounds)
+  map_step(1500, true)
+  check("King: both red teams surrender at 0:00",
+    #surrendered == 2 and surrendered[1] == 2 and surrendered[2] == 3, table.concat(surrendered, ","))
+  check("King: the clock leaves the HUD", not hud_lines():find("Red's attack time", 1, true), hud_lines())
+end
+
+-- Defenders add time: each frame of a blue turn gives red time back.
+do
+  local blue = map_install({ king_object("King1", 300, 480,
+    { attack_seconds = 60, timer_mode = "Defenders add time", defender_gain_ms = 1000 }) })
+  turn(blue)
+  map_step(61, true)
+  check("King: blue's turn adds to red's time", hud_lines():find("Red's attack time: 02:00", 1, true), hud_lines())
+end
+
+-- Two Kings: each side defends one and attacks the other, each with its own clock.
+do
+  local blue, red = map_install({
+    king_object("King1", 300, 480, { defenders = "Red", attackers = "Blue", attack_seconds = 120 }),
+    king_object("King2", 1700, 480, { defenders = "Blue", attackers = "Red", attack_seconds = 240 }),
+  })
+  turn(red)
+  local lines = hud_lines()
+  check("King: a clock per attacking colour", lines:find("Blue's attack time: 02:00", 1, true)
+    and lines:find("Red's attack time: 04:00", 1, true), lines)
+  check("King: each King in its colour", lines:find("Red King: 200/200", 1, true)
+    and lines:find("Blue King: 200/200", 1, true), lines)
+  draw()
+  check("King: drawn in each colour", #quads_of("king_red.png") == 1 and #quads_of("king_blue.png") == 1)
+  map_step(51, true)
+  check("King: only red's clock runs on red's turn", hud_lines():find("Red's attack time: 03:59", 1, true)
+    and hud_lines():find("Blue's attack time: 02:00", 1, true), hud_lines())
+  hit(bodies()[1], 500)
+  check("King: red's King falls, red surrenders, blue doesn't",
+    #surrendered == 2 and surrendered[1] == 2 and surrendered[2] == 3, table.concat(surrendered, ","))
+end
+
+-- Project X's ObjectCleaner: mines, drums and crates near a King go at the start.
+do
+  map_reset({ king_object("King1", 300, 480, { clear_radius = 50 }) })
+  local blue, red = teams()
+  local function thing(kind, x)
+    local o = { kind = kind, x = x, y = 480 }
+    function o:remove() cleaned[#cleaned + 1] = self.kind; return true end
+    return o
+  end
+  nearby = { thing("mine", 320), thing("oil", 290), thing("crate", 600), thing("grave", 310) }
+  assert(loadfile(PX .. "components/kill_the_king.lua"))()({ option = function() end })
+  turn(red)
+  check("King: mines and drums near it cleared, not far crates or graves",
+    #cleaned == 2 and cleaned[1] == "mine" and cleaned[2] == "oil", table.concat(cleaned, ","))
+end
+
+-- No King on the map: the add-on does nothing.
+do
+  map_install({})
+  check("King: no King, no hooks", #frames == 0 and on.turn_start == nil and on.hud == nil)
+end
 
 if failed > 0 then
   print(failed .. " Kill the King check(s) failed")

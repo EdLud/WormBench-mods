@@ -397,6 +397,54 @@ play = "loop"
 fps = 15
 play = "loop"
 
+[sprites."sprites/king/cracks.png"]
+frames = 114
+
+[sprites."sprites/king/glow.png"]
+frames = 1
+
+[sprites."sprites/king/king_blue.png"]
+frames = 38
+
+[sprites."sprites/king/king_cyan.png"]
+frames = 38
+
+[sprites."sprites/king/king_green.png"]
+frames = 38
+
+[sprites."sprites/king/king_purple.png"]
+frames = 38
+
+[sprites."sprites/king/king_red.png"]
+frames = 38
+
+[sprites."sprites/king/king_yellow.png"]
+frames = 38
+
+[sprites."sprites/king/outline_left.png"]
+frames = 1
+
+[sprites."sprites/king/outline_right.png"]
+frames = 1
+
+[sprites."sprites/king/preview_blue.png"]
+frames = 2
+
+[sprites."sprites/king/preview_cyan.png"]
+frames = 2
+
+[sprites."sprites/king/preview_green.png"]
+frames = 2
+
+[sprites."sprites/king/preview_purple.png"]
+frames = 2
+
+[sprites."sprites/king/preview_red.png"]
+frames = 2
+
+[sprites."sprites/king/preview_yellow.png"]
+frames = 2
+
 [sprites."sprites/laser_gun/aim.png"]
 fps = 15
 play = "loop"
@@ -961,130 +1009,46 @@ type = "feature"
 name = "Kill the King"
 authors = ["Danylo"]
 credits = "improved by 0rang3, ported by reddaz"
-description = "The attackers must destroy the defenders' king before the timer runs out."
+description = "The attackers must destroy the defenders' King before their time runs out. The map places the Kings."
 entry = "components/kill_the_king.lua"
+conflicts = ["px.auto_ktk"]
 
-[[components.options]]
-key = "kings"
-type = "choice"
-choices = ["one", "two"]
-default = "one"
-label = "Number of kings"
-description = "One or two kings; with two, either king falling wins for the attackers."
+[[components.map_objects]]
+id = "px.king"
+label = "King"
+category = "Rules"
+description = "The defenders' King: placing one plays Kill the King. The attackers lose if it still stands when their time runs out; the defenders lose when it falls."
+params = [
+  { key = "defenders", type = "choice", label = "Defenders", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Blue", description = "The team colour this King belongs to: its cap's colour." },
+  { key = "attackers", type = "choice", label = "Attackers", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour that must destroy it." },
+  { key = "health", type = "int", label = "Health", min = 1, max = 2000, default = 200 },
+  { key = "attack_seconds", type = "int", label = "Attack time (seconds)", min = 10, max = 3600, default = 300, description = "The attackers' time, counted only while their turn clock runs. With two Kings for one colour to attack, the first one's time counts." },
+  { key = "timer_mode", type = "choice", label = "Timer", choices = ["Attack only", "Defenders add time"], default = "Attack only", description = "With Defenders add time, the attackers get time back during the defenders' turns." },
+  { key = "defender_gain_ms", type = "int", label = "Time back (ms a frame)", min = 0, max = 1000, default = 5, description = "Milliseconds the attackers get back for each frame of a defenders' turn, with Defenders add time." },
+  { key = "clear_radius", type = "radius", label = "Clear around it", min = 0, max = 1000, default = 100, description = "No mines, oil drums or crates within this many pixels of the King at the start." },
+  { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way the King looks; middle looks toward the middle of the map." },
+]
 
-[[components.options]]
-key = "attack_time_seconds"
-type = "int"
-min = 10
-max = 3600
-default = 300
-label = "Attack time (seconds)"
-description = "Timer for the attackers. 300 = 5:00."
-
-[[components.options]]
-key = "timer_mode"
-type = "choice"
-choices = ["attack_only", "defend_and_compensate"]
-default = "attack_only"
-label = "Timer mode"
-description = "Attack only: the timer drains on attacker turns. Defend and compensate also adds time back on defender turns."
-
-[[components.options]]
-key = "defender_gain_ms"
-type = "int"
-min = 0
-max = 100
-default = 5
-label = "Defender time gain (ms/frame)"
-description = "Time the defenders get back per frame of their turns (Defend and compensate only)."
-
-[[components.options]]
-key = "attackers_team"
-type = "choice"
-choices = ["red", "blue", "green", "yellow", "purple", "cyan"]
-default = "red"
-label = "Attackers' team"
-description = "WA team colour that attacks."
-
-[[components.options]]
-key = "defenders_team"
-type = "choice"
-choices = ["red", "blue", "green", "yellow", "purple", "cyan"]
-default = "blue"
-label = "Defenders' team"
-description = "WA team colour that owns both kings."
-
-[[components.options]]
-key = "king_width"
-type = "int"
-min = 1
-max = 200
-default = 30
-label = "King width (px)"
-description = "Width of the box whose land is the king. Project X's small king art is 20 wide, the big one 40."
-
-[[components.options]]
-key = "king_height"
-type = "int"
-min = 1
-max = 200
-default = 40
-label = "King height (px)"
-description = "Height of the box whose land is the king. Project X's small king art is 40 high, the big one 80."
-
-[[components.options]]
-key = "king1_x"
-type = "int"
-min = 0
-max = 10000
-default = 106
-label = "King 1 X (top-left)"
-description = "Map pixel X of the top-left corner of King 1."
-
-[[components.options]]
-key = "king1_y"
-type = "int"
-min = 0
-max = 10000
-default = 829
-label = "King 1 Y (top-left)"
-description = "Map pixel Y of the top-left corner of King 1."
-
-[[components.options]]
-key = "king1_destroy_percent"
-type = "int"
-min = 1
-max = 100
-default = 70
-label = "King 1 destruction threshold (%)"
-description = "Solid terrain that must be destroyed. 70 leaves 30% HP; 100 needs full destruction."
-
-[[components.options]]
-key = "king2_x"
-type = "int"
-min = 0
-max = 10000
-default = 1420
-label = "King 2 X (top-left)"
-description = "Map pixel X of the top-left corner of King 2. Used when kings = two."
-
-[[components.options]]
-key = "king2_y"
-type = "int"
-min = 0
-max = 10000
-default = 300
-label = "King 2 Y (top-left)"
-description = "Map pixel Y of the top-left corner of King 2. Used when kings = two."
-
-[[components.options]]
-key = "king2_destroy_percent"
-type = "int"
-min = 1
-max = 100
-default = 70
-label = "King 2 destruction threshold (%)"
-description = "Solid terrain that must be destroyed. 70 leaves 30% HP; 100 needs full destruction."
+# Map Studio draws the King as lib/king.lua does: its feet on its place, the defenders' colour, the
+# gold glow behind (offsets from lib/king_art.lua: the cell's middle less the feet).
+[components.map_objects.preview]
+facing = "facing"
+layers = [
+  { sprite = "sprites/king/glow.png", x = -2, y = -32, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "left" } },
+  { sprite = "sprites/king/glow.png", x = 3, y = -32, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "right" } },
+  { sprite = "sprites/king/preview_red.png", frame = 0, x = -2, y = -32, when = { defenders = "Red", faces = "left" } },
+  { sprite = "sprites/king/preview_red.png", frame = 1, x = 3, y = -32, when = { defenders = "Red", faces = "right" } },
+  { sprite = "sprites/king/preview_blue.png", frame = 0, x = -2, y = -32, when = { defenders = "Blue", faces = "left" } },
+  { sprite = "sprites/king/preview_blue.png", frame = 1, x = 3, y = -32, when = { defenders = "Blue", faces = "right" } },
+  { sprite = "sprites/king/preview_green.png", frame = 0, x = -2, y = -32, when = { defenders = "Green", faces = "left" } },
+  { sprite = "sprites/king/preview_green.png", frame = 1, x = 3, y = -32, when = { defenders = "Green", faces = "right" } },
+  { sprite = "sprites/king/preview_yellow.png", frame = 0, x = -2, y = -32, when = { defenders = "Yellow", faces = "left" } },
+  { sprite = "sprites/king/preview_yellow.png", frame = 1, x = 3, y = -32, when = { defenders = "Yellow", faces = "right" } },
+  { sprite = "sprites/king/preview_purple.png", frame = 0, x = -2, y = -32, when = { defenders = "Purple", faces = "left" } },
+  { sprite = "sprites/king/preview_purple.png", frame = 1, x = 3, y = -32, when = { defenders = "Purple", faces = "right" } },
+  { sprite = "sprites/king/preview_cyan.png", frame = 0, x = -2, y = -32, when = { defenders = "Cyan", faces = "left" } },
+  { sprite = "sprites/king/preview_cyan.png", frame = 1, x = 3, y = -32, when = { defenders = "Cyan", faces = "right" } },
+]
 
 [[components.options]]
 key = "show_timer"
