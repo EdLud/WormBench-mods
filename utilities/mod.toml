@@ -578,3 +578,34 @@ params = [
 
 [components.map_objects.preview]
 layers = [{ fill = 0xFF000000, alpha = "strength" }]
+
+# Spawn zones: where a map's layer puts each colour's worms at the start.
+[[components]]
+id = "core.map_spawns"
+type = "feature"
+name = "Spawn zones"
+description = "Places each team's worms in the spawn zones a map puts on it. A map with spawn zones adds it automatically."
+entry = "features/map_spawns.lua"
+
+[[components.map_objects]]
+id = "core.spawn_zone"
+label = "Spawn zone"
+category = "Zones"
+description = "Where a team colour's worms start, side by side on its floor; Manual Worm Placement is off on a map with one."
+places_worms = true
+params = [
+  { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
+  { key = "team", type = "choice", label = "Team", choices = ["All", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "All", description = "The team colour that starts here. Several zones of one colour share its worms evenly; All takes every colour that has no zone." },
+  { key = "facing", type = "choice", label = "Facing", choices = ["left", "right"], default = "right", description = "Which way its worms look at the start." },
+]
+
+[components.map_objects.preview]
+layers = [
+  { fill = 0x40FFFFFF, behind = true, when = { team = "All" } },
+  { fill = 0x50FF4040, behind = true, when = { team = "Red" } },
+  { fill = 0x504060FF, behind = true, when = { team = "Blue" } },
+  { fill = 0x5040E040, behind = true, when = { team = "Green" } },
+  { fill = 0x50FFE040, behind = true, when = { team = "Yellow" } },
+  { fill = 0x50C050FF, behind = true, when = { team = "Purple" } },
+  { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
+]
