@@ -132,7 +132,6 @@ local ROUTE = {
   PICKUP_PX = 34, -- the worm whose turn it is this near a waiting bee is taken (a chase's reach)
   DROP_PX = 10, -- and let go this near the drop point
   LAG_FRAMES = 25, -- frames a worm can't follow its bee before it's let go
-  REFRESH_FRAMES = 500, -- a waiting bee looks for its way afresh this often
   -- What a worm may be doing as a bee takes it: on its feet, or in the air with control.
   RIDEABLE = { standing = true, walking = true, ready = true, jump_prepare = true,
     jumping = true, jump_falling = true, falling = true, after_rope = true },
@@ -1190,7 +1189,8 @@ function mapBee.ride(a, s)
 end
 
 -- A waiting bee's way to its drop point with a worm under it, from its place,
--- looked for afresh every ROUTE.REFRESH_FRAMES: none, and it takes no worm.
+-- looked for afresh as each turn starts (the last one's way kept until the
+-- search ends): none, and it takes no worm.
 function mapBee.freshRide(s)
   local job = s.rideJob
   if job then
@@ -1201,8 +1201,8 @@ function mapBee.freshRide(s)
         :format(s.name))
     end
     s.rideLogged = not job.path
-  elseif not s.rideAt or s.ticks - s.rideAt >= ROUTE.REFRESH_FRAMES then
-    s.rideAt = s.ticks
+  elseif s.rideTurn ~= mapBee.turns then
+    s.rideTurn = mapBee.turns
     local off = ROUTE.HANG_PX / 2
     s.rideJob = path.start(s.home.x, s.home.y + off, s.drop.x, s.drop.y - off, path.RIDE)
   end
@@ -1263,7 +1263,7 @@ function mapBee.carry(a, s)
     return
   end
   if near and s.ridePath and not w.taken and w.hp > 0 and ROUTE.RIDEABLE[w.state or ""]
-      and w:take({ turn = "freeze" }) then
+      and w:take({ turn = "run" }) then
     s.rider, s.phase, s.lag = w, "ride", 0
     s.rpath, s.rpathI, s.rjob, s.rbest = s.ridePath, 1, nil, nil
     playBuzz(a)

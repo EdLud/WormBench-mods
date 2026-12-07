@@ -210,7 +210,7 @@ do
   rider.x = 1005
   step(2)
   check("the worm whose turn it is is taken once it comes back", rider.taken)
-  check("with the turn clock stopped", rider.takes[1] and rider.takes[1].turn == "freeze")
+  check("with the turn clock running", rider.takes[1] and rider.takes[1].turn == "run")
   local below, released, tilted = true, nil, false
   for i = 1, 1000 do
     step(1)
@@ -279,6 +279,28 @@ print("map bees: carry with nowhere to go")
 do
   match({ bee_object("carry", 1000, 1262, { drop = { x = 1000, y = 1262 } }) }, { worm(1, 1, 3900, 1292, true) })
   check("a drop point on its own place is logged", logged("drop point is its own place"))
+end
+
+print("map bees: a carry looks for its way once a turn")
+do
+  -- A wall from the floor to the sky between its place and its drop point.
+  local rects = { { 0, 1300, 4000, 1600 }, { 1200, -1000, 1260, 1299 } }
+  local rider = worm(1, 1, 600, 1292, true)
+  match({ bee_object("carry", 1000, 1262, { drop = { x = 1400, y = 1290 } }) }, { rider }, rects)
+  step(100)
+  check("no way through the wall is logged", logged("finds no way to its drop point"))
+  table.remove(rects) -- blown away mid-turn
+  step(1000)
+  rider.x = 1005
+  step(2)
+  check("the way it opens isn't seen until the next turn", not rider.taken)
+  turn_end()
+  rider.x = 600
+  turn_start(rider)
+  step(100)
+  rider.x = 1005
+  step(2)
+  check("the next turn's search finds it", rider.taken)
 end
 
 print("all map bee checks passed")

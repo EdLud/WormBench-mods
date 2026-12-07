@@ -47,7 +47,10 @@ local PAIR_PX = 9 -- a ride's bee and worm, each a circle this far above and bel
 P.RIDE_WITH = { "terrain", "oil", "mines" } -- what a ride keeps its worm clear of
 -- Where a ride's middle may sit in a cell that isn't open, from its centre.
 local RIDE_OFFSETS = { { 0, 0 }, { 0, -4 }, { 0, 4 }, { 0, -8 }, { 0, 8 }, { -6, 0 }, { 6, 0 } }
-local ROUTE_MAX_CELLS = 20000
+-- A route across a wide map with many floors looks at over 100,000 cells
+-- (Portrait Gallery's floor to roof: 104,000); a search holds about 200
+-- bytes a cell.
+local ROUTE_MAX_CELLS = 150000
 local ROUTE_BUDGET = 400 -- cells a frame, every route search together
 
 -- What a cell is: BLOCKED, OPEN (clear at its centre), or tight with the
