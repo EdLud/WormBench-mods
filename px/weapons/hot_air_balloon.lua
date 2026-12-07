@@ -38,6 +38,7 @@ function weapon.setup()
   local parachute = require("lib/parachute")
   local airflow = require("lib/airflow")
   local map_zones = require("lib/map_zones")
+  local rider_art = require("lib/rider_art")
   parachute.setup()
   shared.balloons = shared.balloons or {}
   local balloons = shared.balloons
@@ -73,8 +74,7 @@ function weapon.setup()
         worm.id, b.ticks, why, wa.world.turn_clock()
       ))
       b.active, b.ticks = false, 0
-      if b.balloon then b.balloon:remove(); b.balloon = nil end
-      if b.basket then b.basket:remove(); b.basket = nil end
+      b.shown = false
       worm.body_visible = true
       balloon_sound(worm, "pop", 4)
       local vy = against_land and math.max(b.vy, 0) or b.vy
@@ -84,31 +84,32 @@ function weapon.setup()
       b.unstand = against_land and BALLOON_UNSTAND or nil
     end
 
+    -- The balloon and basket are drawn in the worm's place (wa.on.draw
+    -- below), at the frames the simulation last chose.
     local function balloon_draw(worm, b)
-      local f = worm.facing
-      local function art(sheet)
-        local a = wa.actors.spawn({
-          sprite = sheet, x = b.x, y = b.y, owner = worm, visibility = worm, on = function() end,
-        })
-        a:gfx({ follow = worm })
-        return a
-      end
-      b.balloon = b.balloon or art("sprites/balloon/balloon.png")
-      if not b.basket then
-        b.basket = art("sprites/balloon/basket.png")
-        b.basket:gfx({ glow_of = worm })
-      end
-      local x = b.x + 6 * f
-      b.balloon.x, b.balloon.y, b.balloon.vx, b.balloon.vy = x, b.y - 43, 0, 0
-      b.balloon:frame((b.ticks % 200) * 30 // 200)
-      b.balloon:gfx({ tint = 0xFF000000 | (TEAM_RGB[(worm.alliance or 0) + 1] or 0xFFFFFF),
-        depth = BALLOON_DEPTH })
-      b.basket.x, b.basket.y, b.basket.vx, b.basket.vy = x, b.y + 3, 0, 0
-      b.basket.facing = -f
-      b.basket:frame((b.ticks % 80) * 32 // 80)
-      b.basket:gfx({ depth = BASKET_DEPTH })
+      b.shown = true
+      b.balloon_frame = (b.ticks % 200) * 30 // 200
+      b.basket_frame = (b.ticks % 80) * 32 // 80
       worm.body_visible = false
     end
+
+    -- The balloon in the team's colour over the worm, the basket round it,
+    -- both a little ahead. The basket's art faces left, as WA's worms do:
+    -- mirrored while the worm faces right.
+    local BALLOON = wa.draw.brush{ sprite = "sprites/balloon/balloon.png", depth = BALLOON_DEPTH }
+    local BASKET = rider_art.brush{ sprite = "sprites/balloon/basket.png", depth = BASKET_DEPTH }
+    wa.on.draw(function()
+      for _, worm in ipairs(wa.worms.all()) do
+        local b = balloons[worm.id]
+        if b and b.shown then
+          local f = worm.facing
+          local x, y = worm.x + 6 * f, worm.y
+          local team = 0xFF000000 | (TEAM_RGB[(worm.alliance or 0) + 1] or 0xFFFFFF)
+          rider_art.draw(BALLOON, worm, x, y - 43, 80, 80, b.balloon_frame, 0, false, team)
+          rider_art.draw(BASKET, worm, x, y + 3, 90, 90, b.basket_frame, 0, f > 0)
+        end
+      end
+    end)
 
     local function balloon_frame(worm)
       local b = balloon_of(worm)

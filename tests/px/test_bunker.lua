@@ -3,7 +3,7 @@
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
 package.path = root .. "?.lua;" .. package.path
 local bunker = assert(loadfile(root .. "lib/px_bunker.lua"))()
-local actors, claim, fx, fy, inside, terrain, blasts, cuts, flames, probes
+local actors, claim, fx, fy, inside, terrain, blasts, cuts, flames, probes, drawn
 local function reset(super, force_x, force_y, active)
   actors, blasts, cuts, flames, probes = {}, {}, {}, {}, {}
   fx, fy, inside, terrain = force_x or 0, force_y or 0, active or false, false
@@ -30,8 +30,8 @@ local function reset(super, force_x, force_y, active)
     fire = { spawn = function(s) flames[#flames+1] = s end },
     weapons = { replace = function(s) claim = s end },
     actors = { spawn = function(s)
-      local a = { x=s.x,y=s.y,vx=s.vx or 0,vy=s.vy or 0,id=#actors+1,on=s.on,sprite=s.sprite }
-      function a:remove() self.dead = true end
+      local a = { x=s.x,y=s.y,vx=s.vx or 0,vy=s.vy or 0,id=#actors+1,on=s.on,sprite=s.sprite,alive=true }
+      function a:remove() self.dead, self.alive = true, false end
       function a:explode(s) blasts[#blasts+1] = {x=self.x,y=self.y,spec=s} end
       function a:look(s) self.sprite = s end
       function a:frame() end
@@ -45,6 +45,7 @@ local function reset(super, force_x, force_y, active)
       return a
     end },
   }
+  drawn = dofile(root .. "../tests/draw_mock.lua")(wa, root)
   bunker.install({id=super and "px.super_bunker_buster" or "px.bunker_buster"})
   claim.on_click({worm={id=1},x=100,y=0})
   return actors[1]
@@ -74,9 +75,14 @@ for _,super in ipairs({false,true}) do
   near(dx/length,0.3/math.sqrt(100+0.09)) -- PX's 0.1 force cap and 10:3 blend
   assert(a.gfx_spec.angle<0,"drilling art rotates with its direction")
   assert(probes[#probes][3]~=probes[#probes][1],"terrain probes follow the angled drill")
+  local glows = drawn()
   if super then
     assert(#flames>0 and flames[1].x<a.x,"super's fire comes from behind the steered drill")
-    near(actors[2].gfx_spec.angle,a.gfx_spec.angle)
+    assert(#actors==1 and #glows==1 and glows[1].blend=="add","super's glow is drawn, not an actor")
+    near(glows[1].angle,a.gfx_spec.angle%360)
+    assert(math.abs(glows[1].points[1][1]+glows[1].points[3][1]-2*a.x)<1e-9,"the glow sits on the body")
+  else
+    assert(#glows==0,"a plain buster has no glow")
   end
 
   -- Losing the field preserves the steered direction; it does not reset

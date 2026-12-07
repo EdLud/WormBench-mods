@@ -42,6 +42,7 @@ function weapon.setup()
   local trunc
   do
   local own_time = require("wf-lib/own_time")
+  local rider_art = require("lib/rider_art")
 
   local HELI_REALISTIC = true -- gravity and wind act on it, at 0.2
   local HELI_EXPLODE_ON_TURN_END = true
@@ -68,17 +69,15 @@ function weapon.setup()
     return h
   end
 
-  local function heli_actor(worm, sheet)
-    local a = wa.actors.spawn({
-      sprite = sheet, x = worm.x, y = worm.y, owner = worm, visibility = worm, on = function() end,
-    })
-    a:gfx({ glow_of = worm, follow = worm })
-    return a
+  -- The art drawn in the worm's place (h.art "flying" or "climb"): its frame
+  -- and turn, as the simulation last chose them.
+  local function heli_show(h, worm, art, frame, angle)
+    h.art, h.art_frame, h.art_angle, h.worm = art, frame, angle or 0, worm
+    worm.body_visible = false
   end
 
   local function heli_drop_art(h, worm)
-    if h.body then h.body:remove(); h.body = nil end
-    if h.climb then h.climb:remove(); h.climb = nil end
+    h.art = nil
     worm.body_visible = true
   end
 
@@ -235,7 +234,7 @@ function weapon.setup()
         heli_drop_art(h, worm)
         return
       end
-      if h.body then h.body:remove(); h.body = nil end
+      h.art = nil
       h.climb_out, h.jump_phase = true, 1
     end
     if h.flying then
@@ -356,11 +355,6 @@ function weapon.setup()
     end
     local f = worm.facing
     if h.flying then
-      if h.climb then h.climb:remove(); h.climb = nil end
-      h.body = h.body or heli_actor(worm, "sprites/helicopter/flying.png")
-      local a = h.body
-      a.x, a.y, a.vx, a.vy, a.facing = worm.x, worm.y, 0, 0, f
-      a:frame(h.frame)
       local tilt = math.deg(wa.math.sin(worm.vx / 24))
       if h.dash and (worm.vx ~= 0 or worm.vy ~= 0) then
         tilt = math.deg(wa.math.atan(worm.vy, worm.vx)) + (f < 0 and 180 or 0) -- nose into the way it goes
@@ -369,24 +363,36 @@ function weapon.setup()
       h.speed = math.sqrt(worm.vx * worm.vx + worm.vy * worm.vy)
       h.flow = (h.flow + flow_speed(h.speed)) % 100000
       h.angle = turn_toward(h.angle or 0, tilt % 360, 30)
-      a:gfx({ angle = h.angle, depth = HELI_DEPTH })
-      worm.body_visible = false
+      heli_show(h, worm, "flying", h.frame, h.angle)
     elseif (h.jumpin and state == "prefiring")
         or (h.climb_out and state == "standing" and h.jump_phase > 0) then
       if h.climb_out then h.jump_phase = h.jump_phase - 0.047 * own_time.frames(worm) end
-      h.climb = h.climb or heli_actor(worm, "sprites/helicopter/jumpin.png")
-      local a = h.climb
-      a.x = worm.x + (f > 0 and -11.5 or 12.5)
-      a.y, a.vx, a.vy, a.facing = worm.y + 1, 0, 0, f
-      a:frame(math.max(0, math.min(math.floor(h.jump_phase * 23), 22)))
-      a:gfx({ depth = HELI_DEPTH })
-      worm.body_visible = false
-    elseif h.body or h.climb then
+      heli_show(h, worm, "climb", math.max(0, math.min(math.floor(h.jump_phase * 23), 22)))
+    elseif h.art then
       h.climb_out = false
       h.jumpin, h.jump_phase = false, 0
       heli_drop_art(h, worm)
     end
   end
+
+  -- The heli in the worm's place, at its drawn position; its art faces
+  -- right, mirrored while the worm faces left. Climbing in or out, the worm
+  -- stands beside the cockpit.
+  local heli_brushes = {
+    flying = { rider_art.brush{ sprite = "sprites/helicopter/flying.png", depth = HELI_DEPTH }, 105 },
+    climb = { rider_art.brush{ sprite = "sprites/helicopter/jumpin.png", depth = HELI_DEPTH }, 90 },
+  }
+  wa.on.draw(function()
+    for _, worm in ipairs(wa.worms.all()) do
+      local h = helis[worm.id]
+      if h and h.art then
+        local art, f = heli_brushes[h.art], worm.facing
+        local x, y = worm.x, worm.y
+        if h.art == "climb" then x, y = x + (f > 0 and -11.5 or 12.5), y + 1 end
+        rider_art.draw(art[1], worm, x, y, art[2], art[2], h.art_frame, math.rad(h.art_angle), f < 0)
+      end
+    end
+  end)
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FRAME_FINISH then
@@ -453,7 +459,7 @@ function weapon.setup()
 
     wa.on.hud(function()
       for _, h in pairs(helis) do
-        if h.flying and h.body and h.dash_left and h.worm.visible ~= false then draw_bar(h) end
+        if h.flying and h.art and h.dash_left and h.worm.visible ~= false then draw_bar(h) end
       end
     end)
   end
@@ -551,7 +557,7 @@ function weapon.setup()
 
     wa.on.draw(function()
       for _, h in pairs(helis) do
-        if h.flying and h.body then draw_streaks(h, h.body.x, h.body.y, h.body.facing, h.worm) end
+        if h.flying and h.art == "flying" then draw_streaks(h, h.worm.x, h.worm.y, h.worm.facing, h.worm) end
       end
     end)
   end

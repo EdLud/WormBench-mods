@@ -27,13 +27,17 @@ function weapon.definition()
     panel_icon = "sprites/swim_suit/ico_swimsuit.png",
     sprites = { "sprites/swim_suit/swim.png", "sprites/swim_suit/float.png", "sprites/swim_suit/ring.png" },
     sounds = { "sounds/swim_suit/putting_on_ssuit.wav" },
-    params = { gpu_prefix = "sprites/swim_suit/" },
+    params = {
+      gpu_prefix = "sprites/swim_suit/",
+      worm_art = { "sprites/swim_suit/swim.png", "sprites/swim_suit/float.png" },
+    },
   })
 end
 
 function weapon.setup()
   local shared = require("lib/shared")
   local own_time = require("wf-lib/own_time")
+  local rider_art = require("lib/rider_art")
   local current_worm = shared.current_worm
 
   do
@@ -105,7 +109,7 @@ function weapon.setup()
   end
 
   local function swim_drop_art(worm, s)
-    if s.body then s.body:remove(); s.body = nil end
+    s.body_sheet = nil
     worm.body_visible = true
   end
 
@@ -388,31 +392,13 @@ function weapon.setup()
       suit_off(worm, s, false)
       return
     end
-    local function art(sheet)
-      local a = wa.actors.spawn({
-        sprite = sheet, x = worm.x, y = worm.y, owner = worm, visibility = worm, on = function() end,
-      })
-      a:gfx({ follow = worm })
-      return a
-    end
     if s.plopped then
-      local sheet = s.floating and "sprites/swim_suit/float.png" or "sprites/swim_suit/swim.png"
-      if s.body and s.body_sheet ~= sheet then
-        s.body:remove()
-        s.body = nil
-      end
-      s.body = s.body or art(sheet)
-      s.body_sheet = sheet
       local phase = s.floating and s.flophase or s.plophase
-      s.body.x, s.body.y, s.body.vx, s.body.vy = s.x, s.y, 0, 0
-      s.body.facing = -worm.facing
-      s.body:frame(math.floor((phase % 1) * 20) % 20)
-      s.body:gfx({ depth = SWIM_BODY_DEPTH })
+      s.body_sheet = s.floating and "float" or "swim"
+      s.body_frame = math.floor((phase % 1) * 20) % 20
       worm.body_visible = false
-    elseif s.body then
-      s.body:remove()
-      s.body = nil
-      worm.body_visible = true
+    elseif s.body_sheet then
+      swim_drop_art(worm, s)
     end
   end
 
@@ -422,10 +408,19 @@ function weapon.setup()
   if wa.on.draw then
     -- Made once: a box drawn with it every frame makes no tables.
     local RING = wa.draw.brush{ sprite = "sprites/swim_suit/ring.png", depth = SWIM_RING_DEPTH }
+    -- The swimmer in the worm's place, glowing as the worm does; its art
+    -- faces left, as WA's worms do: mirrored while the worm faces right.
+    local BODY = {
+      swim = rider_art.brush{ sprite = "sprites/swim_suit/swim.png", depth = SWIM_BODY_DEPTH },
+      float = rider_art.brush{ sprite = "sprites/swim_suit/float.png", depth = SWIM_BODY_DEPTH },
+    }
     local size = 2 * SWIM_RING_HALF
     wa.on.draw(function()
       for _, worm in ipairs(wa.worms.all()) do
         local s = swimmers[worm.id]
+        if s and s.body_sheet then
+          rider_art.draw(BODY[s.body_sheet], worm, worm.x, worm.y, 60, 60, s.body_frame, 0, worm.facing > 0)
+        end
         if s and s.suit then
           local x, y = worm.x, worm.y
           RING:box(x, y, size, size, 0, nil, nil, worm)

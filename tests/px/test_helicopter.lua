@@ -167,6 +167,20 @@ end
 
 local LINE = "sprites/helicopter/dash_line.png"
 
+-- The heli drawn in the worm's place this frame, as one quad, with its turn
+-- (degrees clockwise, as an actor's angle) and whether it's mirrored.
+local function heli()
+  for _, q in ipairs(draw()) do
+    if q.sprite == "sprites/helicopter/flying.png" then
+      local p1, p2, p4 = q.points[1], q.points[2], q.points[4]
+      local ax, ay, dx, dy = p2[1] - p1[1], p2[2] - p1[2], p4[1] - p1[1], p4[2] - p1[2]
+      q.mirrored = ax * dy - ay * dx < 0
+      q.angle = (math.deg(math.atan(dy, dx)) - 90) % 360
+      return q
+    end
+  end
+end
+
 local function sheets(list, sheet)
   local found = {}
   for _, q in ipairs(list) do if q.sprite == sheet then found[#found + 1] = q end end
@@ -180,8 +194,6 @@ do
     hints["px.helicopter"](w) == "Helicopter\nPress Shift to dash" and hint_opts["px.helicopter"].y == -77)
   take_off(w)
   check("the take-off's full bar makes no pop", #pops == 0)
-  local body = spawned[#spawned]
-  body.x, body.y = 503.5, 301.25 -- drawn ahead of the worm, as the follow puts it
   draw()
   local b = bar()
   check("flying: a full stock-blue bar the wind bar's size, 3 over the utility tray, in its white line",
@@ -196,7 +208,7 @@ do
   check("Shift with up and right: normal flight's push, 3 times as big at half its grip, no gravity or wind",
     near(w.vx, ex) and near(w.vy, ey) and near(w.vx, 1.2) and w.gravity == 0 and w.wind == 0, w.vx .. "," .. w.vy)
   frame(w)
-  check("the heli turns its nose the way it goes, 30 degrees a frame", math.abs(body.angle - 315) < 1e-6, body.angle)
+  check("the heli turns its nose the way it goes, 30 degrees a frame", math.abs(heli().angle - 315) < 1e-6, heli().angle)
   frame(w, 28)
   ex, ey = dash_frames(0, 0, w.keys, 30)
   check("held, up and right reach 300% of the heli's top speed (5) together: a diagonal is no faster",
@@ -395,8 +407,8 @@ do
   shift = true
   frame(w, 5)
   check("moving at an angle: it keeps that angle, the heli's nose into it",
-    near(w.vx / w.vy, -3) and math.abs(spawned[#spawned].angle - math.deg(math.atan(-1, 3)) % 360) < 1e-6,
-    spawned[#spawned].angle)
+    near(w.vx / w.vy, -3) and math.abs(heli().angle - math.deg(math.atan(-1, 3)) % 360) < 1e-6,
+    heli().angle)
 
   w = new_match()
   take_off(w)
@@ -445,7 +457,8 @@ do
   frame(w, 5)
   local _, ey = dash_frames(0, 0, w.keys, 6)
   check("left and right cancel: straight up, the facing kept",
-    near(w.vx, 0) and near(w.vy, ey) and w.facing == -1 and spawned[#spawned].angle == 90, spawned[#spawned].angle)
+    near(w.vx, 0) and near(w.vy, ey) and w.facing == -1 and math.abs(heli().angle - 90) < 1e-6 and heli().mirrored,
+    heli().angle)
   shift = false
   frame(w)
   check("letting Shift go ends the dash", w.gravity == 0.2)

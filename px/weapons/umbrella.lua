@@ -24,6 +24,7 @@ end
 function weapon.setup()
   local own_time = require("wf-lib/own_time")
   local parachute = require("lib/parachute")
+  local rider_art = require("lib/rider_art")
   parachute.setup()
 
   local ID = "px.umbrella"
@@ -36,24 +37,13 @@ function weapon.setup()
   local umbrellas = {}
 
   local function drop_art(worm, u)
-    if u.art then u.art:remove(); u.art = nil end
     u.sheet = nil
     worm.body_visible = true
   end
 
-  -- Draws `sheet` in the worm's place, its art facing left as WA's worms do.
+  -- `sheet`'s `frame` is drawn in the worm's place (wa.on.draw below).
   local function show(worm, u, sheet, frame)
-    if u.sheet ~= sheet then
-      if u.art then u.art:remove() end
-      u.art = wa.actors.spawn({
-        sprite = sheet, x = worm.x, y = worm.y, owner = worm, visibility = worm, on = function() end,
-      })
-      u.art:gfx({ glow_of = worm, follow = worm, depth = DEPTH })
-      u.sheet = sheet
-    end
-    u.art.x, u.art.y, u.art.vx, u.art.vy = worm.x, worm.y, 0, 0
-    u.art.facing = -worm.facing
-    u.art:frame(frame)
+    u.sheet, u.frame = sheet, frame
     worm.body_visible = false
   end
 
@@ -111,6 +101,21 @@ function weapon.setup()
       umbrellas[worm.id] = nil
     end
   end
+
+  -- The umbrella in the worm's place, at its drawn position. Its art faces
+  -- left, as WA's worms do: mirrored while the worm faces right.
+  local brushes = {}
+  for _, sheet in ipairs({ "sprites/umbrella/open.png", "sprites/umbrella/hang.png", "sprites/umbrella/pack_away.png" }) do
+    brushes[sheet] = rider_art.brush{ sprite = sheet, depth = DEPTH }
+  end
+  wa.on.draw(function()
+    for _, worm in ipairs(wa.worms.all()) do
+      local u = umbrellas[worm.id]
+      if u and u.sheet then
+        rider_art.draw(brushes[u.sheet], worm, worm.x, worm.y, 90, 90, u.frame, 0, worm.facing > 0)
+      end
+    end
+  end)
 
   wa.on.worm_message(function(worm)
     umbrella_frame(worm)

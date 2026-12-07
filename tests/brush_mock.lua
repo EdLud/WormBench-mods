@@ -2,12 +2,17 @@
 -- brush's boxes (one by one or a list) and quads reach the test as the
 -- quads the engine draws for them: the brush's fields, and `points` at a
 -- box's corners, from its top-left clockwise, turned `angle` radians about
--- its centre, or at a quad's own. Call after `wa` is set up:
+-- its centre, or at a quad's own. `brush.width` / `brush.height` are the
+-- test's `wa.draw.sheet_size(sprite)` if it has one, else 32 x 32. Call
+-- after `wa` is set up:
 --   dofile(root .. "../tests/brush_mock.lua")(wa)
 return function(wa)
   wa.draw = wa.draw or {}
   wa.draw.brush = function(spec)
     local brush = {}
+    local w, h = 32, 32
+    if wa.draw.sheet_size then w, h = wa.draw.sheet_size(spec.sprite) end
+    brush.width, brush.height = w, h
     function brush:box(x, y, w, h, angle, frame, color, visibility)
       local c, s = math.cos(angle or 0), math.sin(angle or 0)
       local hw, hh = w / 2, h / 2
@@ -18,7 +23,7 @@ return function(wa)
       wa.draw.quad({
         sprite = spec.sprite, frame = frame or spec.frame or 0, blend = spec.blend, depth = spec.depth,
         color = color or spec.color, colors = not color and spec.colors or nil, uv = spec.uv,
-        points = points, visibility = visibility,
+        points = points, visibility = visibility, glow = spec.glow,
       })
     end
     function brush:boxes(list, count, visibility)
@@ -32,7 +37,7 @@ return function(wa)
         local k = i * 10
         wa.draw.quad({
           sprite = spec.sprite, frame = list[k + 9], blend = spec.blend, depth = spec.depth, color = list[k + 10],
-          uv = spec.uv, visibility = visibility,
+          uv = spec.uv, visibility = visibility, glow = spec.glow,
           points = { { list[k + 1], list[k + 2] }, { list[k + 3], list[k + 4] }, { list[k + 5], list[k + 6] }, { list[k + 7], list[k + 8] } },
         })
       end

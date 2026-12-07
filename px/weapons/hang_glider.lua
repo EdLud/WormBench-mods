@@ -28,6 +28,7 @@ function weapon.setup()
   local parachute = require("lib/parachute")
   local airflow = require("lib/airflow")
   local map_zones = require("lib/map_zones")
+  local rider_art = require("lib/rider_art")
   parachute.setup()
   local STOPPERS = { { wa.worms, 6 }, { wa.mines, 4 }, { wa.crates, 10 }, { wa.oil, 9 } }
   shared.balloons = shared.balloons or {}
@@ -74,30 +75,22 @@ function weapon.setup()
       return normalize_angle(a + (b - a) * c)
     end
 
-    local function glider_art(worm, x, y, sheet)
-      local a = wa.actors.spawn({
-        sprite = sheet, x = x, y = y, owner = worm, visibility = worm, on = function() end,
-      })
-      a:gfx({ glow_of = worm, follow = worm })
-      return a
+    -- The art is drawn at the worm, in its place: which sheet, frame and turn
+    -- the simulation last chose (g.art "glider" or "pack"), nothing else.
+    local function glider_show(worm, g, art, frame, angle)
+      g.art, g.frame, g.angle = art, frame or 0, angle or 0
+      worm.body_visible = false
     end
 
     local function glider_drop_art(worm, g)
-      if g.art then g.art:remove(); g.art = nil end
-      if g.pack then g.pack:remove(); g.pack = nil end
-      g.pack_x, g.pack_y = nil, nil
+      g.art, g.pack_x, g.pack_y = nil, nil, nil
       worm.body_visible = true
     end
 
     local function glider_begin_pack(worm, g)
       g.landing = nil
-      if g.art then g.art:remove(); g.art = nil end
-      g.pack, g.pack_t = glider_art(worm, worm.x, worm.y, "sprites/hang_glider/pack.png"), 0
-      g.pack_x, g.pack_y = worm.x, worm.y
-      g.pack.facing = -worm.facing
-      g.pack:frame(0)
-      g.pack:gfx({ depth = GLIDER_DEPTH })
-      worm.body_visible = false
+      g.pack_t, g.pack_x, g.pack_y = 0, worm.x, worm.y
+      glider_show(worm, g, "pack")
     end
 
     local function glider_blocked(worm, x, y, sx, sy)
@@ -172,8 +165,7 @@ function weapon.setup()
       g.deployed = false
       local looks, err = pcall(function()
         if landing then
-          g.art = g.art or glider_art(worm, worm.x, worm.y, "sprites/hang_glider/glider.png")
-          worm.body_visible = false
+          glider_show(worm, g, "glider", g.frame, g.angle)
         else
           glider_drop_art(worm, g)
         end
@@ -203,7 +195,6 @@ function weapon.setup()
       local g = gliders[worm.id]
       if opened == "landed" and not (g and g.deployed) then
         g = g or glider_of(worm)
-        if g.pack then g.pack:remove(); g.pack = nil end
         glider_begin_pack(worm, g)
         wa.sound.play(worm, "sounds/hang_glider/hangclose.wav")
         worm:release(0, 0)
@@ -241,13 +232,7 @@ function weapon.setup()
         end
         local x, y = g.x, g.y
         worm:carry(x, y)
-        local f = worm.facing
-        g.art = g.art or glider_art(worm, x, y, "sprites/hang_glider/glider.png")
-        local a = g.art
-        a.x, a.y, a.vx, a.vy, a.facing = x, y, 0, 0, -f
-        a:frame(math.min(math.floor(g.cycle * 10), 9))
-        a:gfx({ angle = math.deg(f * g.ang) % 360, depth = GLIDER_DEPTH })
-        worm.body_visible = false
+        glider_show(worm, g, "glider", math.min(math.floor(g.cycle * 10), 9), worm.facing * g.ang)
         return
       end
       if state ~= "parachuting" then
@@ -268,16 +253,12 @@ function weapon.setup()
             glider_drop_art(worm, g)
           else
             g.landing = g.landing > 1 and g.landing - 1 or nil
-            if g.landing and g.art then
-              g.art.x, g.art.y, g.art.vx, g.art.vy = worm.x, worm.y, 0, 0
-              g.art.facing = -worm.facing
-              worm.body_visible = false
-            else
+            if not (g.landing and g.art) then
               glider_drop_art(worm, g)
             end
           end
         end
-        if g.pack then
+        if g.art == "pack" then
           local frame = g.pack_t * GLIDER_PACK_FPS // 50
           local keys = worm.keys or {}
           local moving = keys.left or keys.right or state == "walking"
@@ -289,11 +270,7 @@ function weapon.setup()
               or worm.y >= wa.world.water() then
             glider_drop_art(worm, g)
           else
-            g.pack.x, g.pack.y, g.pack.vx, g.pack.vy = worm.x, worm.y, 0, 0
-            g.pack.facing = -worm.facing -- its art faces left, as WA's worms do
-            g.pack:frame(frame)
-            g.pack:gfx({ depth = GLIDER_DEPTH })
-            worm.body_visible = false
+            glider_show(worm, g, "pack", frame)
             g.pack_t = g.pack_t + own_time.frames(worm)
           end
         end
@@ -306,11 +283,25 @@ function weapon.setup()
       end
       g.deployed, g.ang, g.target, g.cycle, g.landing, g.unstand = true, 0, 0, 0, nil, nil
       g.x, g.y = worm.x, worm.y
-      if g.pack then g.pack:remove(); g.pack = nil end
       worm:take{ turn = "run", fire = true }
       wa.sound.play(worm, "sounds/hang_glider/hangopen.wav")
       return glider_frame(worm)
     end
+
+    -- Glider and pack in the worm's place, at its drawn position. Their art
+    -- faces left, as WA's worms do: mirrored while the worm faces right.
+    local brushes = {
+      glider = rider_art.brush{ sprite = "sprites/hang_glider/glider.png", depth = GLIDER_DEPTH },
+      pack = rider_art.brush{ sprite = "sprites/hang_glider/pack.png", depth = GLIDER_DEPTH },
+    }
+    wa.on.draw(function()
+      for _, worm in ipairs(wa.worms.all()) do
+        local g = gliders[worm.id]
+        if g and g.art then
+          rider_art.draw(brushes[g.art], worm, worm.x, worm.y, 128, 128, g.frame, g.angle, worm.facing > 0)
+        end
+      end
+    end)
 
     if wa.world.gravity and wa.world.wind then
       if wa.on.contact then
@@ -333,7 +324,7 @@ function weapon.setup()
           return
         end
         local g = gliders[worm.id]
-        if g and g.pack and (msg == wa.msg.JUMP or msg == wa.msg.JUMP_UP) then
+        if g and g.art == "pack" and (msg == wa.msg.JUMP or msg == wa.msg.JUMP_UP) then
           glider_drop_art(worm, g)
           return
         end

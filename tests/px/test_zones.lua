@@ -84,6 +84,8 @@ local function reset(rate, turns, both)
       draws[#draws+1] = copy
     end },
   }
+  dofile(root .. "../tests/brush_mock.lua")(wa)
+  wa.draw.fraction = function() return 0 end
   for _, name in ipairs({ "turn_start", "turn_end", "draw", "worm_message", "missile_frame", "frame" }) do
     wa.on[name] = function(f)
       hooks[name] = hooks[name] or {}; hooks[name][#hooks[name]+1] = f
@@ -266,8 +268,12 @@ local function fire(claim)
   local shooter = worm(); shooter.weapon = "px.spot_hider"
   event("worm_message", shooter, wa.msg.FIRE_WEAPON)
   local missile = { weapon = "px.spot_hider", phase = "pre", id = 1, x = 100, y = 100, vx = 1, vy = 0 }
+  local before = #actors
   event("missile_frame", missile); missile.phase = "post"; event("missile_frame", missile)
-  assert(actors[#actors].sprite == "sprites/spot_hider/pulse.png", "the pulse flies")
+  local d = draw()
+  assert(#actors == before and #d == 1 and d[1].sprite == "sprites/spot_hider/pulse.png", "the pulse flies, drawn")
+  event("frame"); event("frame") -- WA steps it no more: its art goes
+  assert(#draw() == 0, "the pulse gone with its missile")
   claim.on_explode({ x = 350, y = 200 })
   local a = actors[#actors]
   assert(a.x == 350 and a.y == 200 and a.sprite == false)

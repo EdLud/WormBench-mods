@@ -71,14 +71,12 @@ function M.install(ctx)
   local function remove(m)
     busters[m.body.id] = nil
     if not m.body.dead then m.body:remove() end
-    if m.glow and not m.glow.dead then m.glow:remove() end
   end
 
   local function boom(m)
     if m.boom then return end
     m.boom, m.dig, m.vy, m.num, m.timer = true, false, 0, 0, 0
     m.body:gfx{ scale = 0 }
-    if m.glow then m.glow:gfx{ scale = 0 } end
   end
 
   local function land_ahead(m, edge)
@@ -191,10 +189,7 @@ function M.install(ctx)
       a:frame(math.min(FRAMES - 1, math.floor(m.anim * FRAMES)))
       local angle = -math.deg(wa.math.atan(m.dir_x, m.dir_y)) -- PX's UpdateRotation
       a:gfx({ angle = angle, depth = wa.depth.OBJECTS + 2 }) -- PX's z 10.01, behind the worms
-      if m.glow then
-        m.glow.x, m.glow.y = m.x, m.y
-        m.glow:gfx({ angle = angle, depth = wa.depth.OBJECTS + 1, blend = "add", tint = 0xFF4600 })
-      end
+      m.angle = angle
     end
   end
 
@@ -209,12 +204,21 @@ function M.install(ctx)
       owner = worm, body = {}, grab = false,
       on = frame_of(m),
     })
-    if super_buster then
-      m.glow = wa.actors.spawn({ sprite = ART .. "glow.png", x = x, y = SKY,
-        owner = worm, on = function() end })
-    end
     busters[m.body.id] = m
     return m
+  end
+
+  -- The Super's glow round its body, drawn at the body's drawn place.
+  if super_buster then
+    local GLOW = wa.draw.brush{ sprite = ART .. "glow.png", depth = wa.depth.OBJECTS + 1, blend = "add" }
+    wa.on.draw(function()
+      for _, m in pairs(busters) do
+        local b = m.body
+        if m.angle and not m.boom and b.alive then
+          GLOW:box(b.x, b.y, 64, 64, math.rad(m.angle), 0, 0xFFFF4600)
+        end
+      end
+    end)
   end
 
   local sprites = { ART .. "idle.png", ART .. "digging.png" }

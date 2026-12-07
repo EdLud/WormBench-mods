@@ -5,6 +5,9 @@ local weapon = {}
 
 local ART = "sprites/ninja_bomb/"
 local DAMAGE = 15 -- each arrow's
+-- WA's arrow refuses to start this close to land, and its refusal hits the
+-- thrower with the arrow's damage: such an arrow isn't fired at all.
+local LAND_CLEARANCE = 4
 
 -- PX's arrows from the burst 5 pixels above where the bomb goes off: offset
 -- x, y and speed vx, vy in pixels/frame. The two flying sideways have no gravity.
@@ -66,10 +69,13 @@ function weapon.setup()
     local owner = shooter or worm
     for _, p in ipairs(bursts) do
       for _, a in ipairs(ARROWS) do
-        wa.arrows.spawn({
-          owner = owner, x = p.x + a[1], y = p.y + a[2], vx = a[3], vy = a[4],
-          damage = DAMAGE, gravity_pct = a.weightless and 0 or 100,
-        })
+        local x, y = p.x + a[1], p.y + a[2]
+        if not wa.world.collides({ x = x, y = y, radius = LAND_CLEARANCE, with = { "terrain" } }) then
+          wa.arrows.spawn({
+            owner = owner, x = x, y = y, vx = a[3], vy = a[4],
+            damage = DAMAGE, gravity_pct = a.weightless and 0 or 100,
+          })
+        end
       end
     end
     bursts = {}

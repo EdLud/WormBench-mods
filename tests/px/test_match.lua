@@ -675,6 +675,7 @@ local function new_match(opts)
       quad = function(q) M.quads[#M.quads + 1] = deep_copy(q) end,
       ribbon = function(q) M.ribbons[#M.ribbons + 1] = deep_copy(q) end,
       random = function() return 0.5 end,
+      fraction = function() return M.fraction or 0 end,
     },
     sound = {
       play = function(target, name, flags)
@@ -1144,6 +1145,27 @@ local function hand(id)
 end
 
 local function near(a, b) return math.abs(a - b) <= 1 / 65536 end
+
+-- One rendered frame's quads of `sheet` (every sheet's without one), each
+-- with its centre (`cx`, `cy`), `angle` (degrees clockwise) and `mirrored`
+-- (its corners the other way round), as an actor's place, angle and
+-- facing -1 would be.
+local function drawn(sheet)
+  M.quads = {}
+  if M.draw then M.draw() end
+  local found = {}
+  for _, q in ipairs(M.quads) do
+    if not sheet or q.sprite == sheet then
+      local p = q.points
+      local ax, ay, dx, dy = p[2][1] - p[1][1], p[2][2] - p[1][2], p[4][1] - p[1][1], p[4][2] - p[1][2]
+      q.cx, q.cy = (p[1][1] + p[3][1]) / 2, (p[1][2] + p[3][2]) / 2
+      q.mirrored = ax * dy - ay * dx < 0
+      q.angle = (math.deg(math.atan(dy, dx)) - 90) % 360
+      found[#found + 1] = q
+    end
+  end
+  return found
+end
 local fails = 0
 local function check(name, cond, detail)
   print(("  %s %s%s"):format(cond and "ok  " or "FAIL", name, detail and ("   [" .. detail .. "]") or ""))
@@ -4229,8 +4251,8 @@ do
   M.spawned = {}
   local child = { id = 620, phase = "post", weapon = "super_banana", x = 0, y = 0, vx = 1, vy = -1, sprite = 0 }
   M.missile(child)
-  check("the five are drawn after the turn ends, for the last turn's worm",
-    M.spawned[1] and M.spawned[1].sprite == "sprites/px_hold/chilli_bomb.png" and M.spawned[1].owner == w)
+  check("the five are drawn after the turn ends, with no worm to own them",
+    #drawn("sprites/px_hold/chilli_bomb.png") == 1 and #M.spawned == 0)
   for i = 1, 5 do
     spec.on_explode({ x = 1, y = 1, slot = 42, missile = 9000 + i })
   end
@@ -4362,9 +4384,9 @@ do
   function w:set_state() error("Helicopter must leave landing state to WA") end
   M.spawned = {}
   M.message(w, wa.msg.FRAME_FINISH)
-  local climb = M.spawned[#M.spawned]
-  check("the climb-in while WA winds up, the body hidden, the labels kept", climb and climb.sprite == "sprites/helicopter/jumpin.png"
-    and w.body_visible == false and w.visible == nil)
+  local climb = drawn("sprites/helicopter/jumpin.png")[1]
+  check("the climb-in while WA winds up, the body hidden, the labels kept", climb and #M.spawned == 0
+    and w.body_visible == false and w.visible == nil and climb.glow and climb.visibility.id == w.id)
   jet_pack_starts(w)
   w.keys.up = true
   M.message(w, wa.msg.FRAME_FINISH)
@@ -4372,7 +4394,8 @@ do
     and w.wind == (0.2), w.fuel .. " " .. w.gravity .. " " .. w.wind)
   check("up: a kick of 0.8 from standstill", near(w.vy, -0.8), tostring(w.vy))
   check("the engine owns the keys after the script reads them", w.steered and w.keys.up)
-  check("the helicopter replaces the climb-in", climb.dead and M.spawned[#M.spawned].sprite == "sprites/helicopter/flying.png")
+  check("the helicopter replaces the climb-in", #drawn("sprites/helicopter/jumpin.png") == 0
+    and #drawn("sprites/helicopter/flying.png") == 1)
   -- In game, the engine consumes this key after the callback.
   w.keys.up = false
   local vy = w.vy
@@ -4385,11 +4408,12 @@ do
   M.retreat = 0
   -- Hitting a mine is fine; hitting a worm fast is not.
   M.contact(w, { kind = "mine" }, { vx = 3, vy = 0, flags = 0 })
-  check("a mine does not crash it", #M.spawned == 2 and #booms() == 0)
+  check("a mine does not crash it", #drawn("sprites/helicopter/flying.png") == 1 and #booms() == 0)
   M.contact(w, { kind = "worm" }, { vx = (1 / 2), vy = 0, flags = 0 })
-  check("a slow touch does not crash it", #M.spawned == 2 and #booms() == 0)
+  check("a slow touch does not crash it", #drawn("sprites/helicopter/flying.png") == 1 and #booms() == 0)
   M.contact(w, { kind = "land" }, { vx = 0, vy = (1 / 2), flags = 0 })
-  check("a slow landing does not crash it: PX's smooth landing", #M.spawned == 2 and #booms() == 0)
+  check("a slow landing does not crash it: PX's smooth landing", #drawn("sprites/helicopter/flying.png") == 1
+    and #booms() == 0)
   M.contact(w, { kind = "worm" }, { vx = 3, vy = 0, flags = 0 })
   local boom = booms()[#booms()]
   check("a fast hit crashes it: an explosion of at least 10", boom and boom.id == 10
@@ -4413,31 +4437,29 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   w.fuel, w.vy, w.vx = 50, 0, 0
   w.state = "standing"
-  local n = #M.spawned
   nb = #booms()
-  local flown = M.spawned[#M.spawned]
   M.message(w, wa.msg.FRAME_FINISH)
-  local out = M.spawned[#M.spawned]
   check("WA ends the jet pack at rest: its state survives, no explosion", w.state == "standing"
-    and #M.spawned == n + 1 and #booms() == nb and w.gravity == 1 and not w.steered)
+    and #booms() == nb and w.gravity == 1 and not w.steered)
   check("the worm climbs out over WA's jet pack put-away: the climb-in backwards, the body hidden",
-    flown.dead and out.sprite == "sprites/helicopter/jumpin.png" and w.body_visible == false)
+    #drawn("sprites/helicopter/flying.png") == 0 and #drawn("sprites/helicopter/jumpin.png") == 1
+    and w.body_visible == false)
   for _ = 1, 22 do M.message(w, wa.msg.FRAME_FINISH) end
-  check("then the climb-out is gone and the worm shown", out.dead and w.body_visible == true)
+  check("then the climb-out is gone and the worm shown", #drawn("sprites/helicopter/jumpin.png") == 0
+    and w.body_visible == true)
   -- A native sentry bullet puts the flying worm in WA's hit state. The
   -- Helicopter must release its steering/art without replacing the knock.
   w.state = "prefiring"
   M.message(w, wa.msg.FRAME_FINISH)
   jet_pack_starts(w)
   M.message(w, wa.msg.FRAME_FINISH)
-  local flying = M.spawned[#M.spawned]
+  check("flying again", #drawn("sprites/helicopter/flying.png") == 1)
   w.state, w.vx, w.vy = "hit", 3, -2
-  n = #M.spawned
   M.message(w, wa.msg.FRAME_FINISH)
   check("a bullet hit cancels flight and preserves WA's hit state and push",
     w.state == "hit" and w.vx == 3 and w.vy == -2 and w.gravity == 1
     and w.wind == 0 and not w.steered and w.body_visible == true
-    and flying.dead and #M.spawned == n)
+    and #drawn("sprites/helicopter/flying.png") == 0 and #drawn("sprites/helicopter/jumpin.png") == 0)
   -- The last Helicopter: WA clears the selection when it fires.
   w.state, w.weapon, w.vy = "prefiring", "jet_pack", 0
   M.message(w, wa.msg.FRAME_FINISH)
@@ -4463,7 +4485,7 @@ do
   function w:set_state() error("the balloon takes and releases the worm; it sets no state") end
   M.spawned, M.sounds = {}, {}
   M.message(w, wa.msg.FRAME_FINISH)
-  check("nothing while it just falls", #M.spawned == 0 and not w.taken)
+  check("nothing while it just falls", #drawn() == 0 and not w.taken)
   -- WA opens the parachute and clears the selection: "none", as seen in WA.
   w.state, w.weapon = "parachuting", "none"
   local y0 = w.y
@@ -4473,20 +4495,22 @@ do
   -- WA's step: gravity (upside down) in, then damped to 0.8.
   check("its first step: the fall turned upward, damped", w.y - y0 == (1 - 0.25) * 0.79998779296875,
     tostring((w.y - y0)))
-  local balloon, basket = M.spawned[1], M.spawned[2]
-  check("the balloon in the team's colour, the basket below", balloon.sprite == "sprites/balloon/balloon.png"
-    and balloon.tint == 0xFF0096FF and basket.sprite == "sprites/balloon/basket.png" and w.body_visible == false,
-    string.format("%x", balloon.tint or 0))
-  check("the balloon 43 above, 6 ahead; the basket's art mirrored facing right",
-    balloon.y == w.y - 43 and balloon.x == w.x + 6 and basket.facing == -1)
+  local balloon, basket = drawn("sprites/balloon/balloon.png")[1], drawn("sprites/balloon/basket.png")[1]
+  check("the balloon in the team's colour, the basket below, neither an actor", balloon and basket
+    and balloon.color == 0xFF0096FF and w.body_visible == false and #M.spawned == 0,
+    string.format("%x", balloon and balloon.color or 0))
+  check("the balloon 43 above, 6 ahead; the basket's art mirrored facing right, glowing as the worm",
+    near(balloon.cy, w.y - 43) and near(balloon.cx, w.x + 6) and not balloon.mirrored and basket.mirrored
+    and basket.glow and not balloon.glow and near(basket.cy, w.y + 3))
   -- It settles at four times gravity upward and four times the wind across.
   M.wind = 0.00390625
   local animation_ok = true
   for _ = 1, 200 do
     M.message(w, wa.msg.FRAME_FINISH)
     local ticks = require("lib/shared").balloons[w.id].ticks
-    animation_ok = animation_ok and balloon.shown == (ticks % 200) * 30 // 200
-      and basket.shown == (ticks % 80) * 32 // 80
+    balloon, basket = drawn("sprites/balloon/balloon.png")[1], drawn("sprites/balloon/basket.png")[1]
+    animation_ok = animation_ok and balloon.frame == (ticks % 200) * 30 // 200
+      and basket.frame == (ticks % 80) * 32 // 80
   end
   check("balloon and basket walk the expanded ping-pong cycles at PX's original periods", animation_ok)
   local x1, y1 = w.x, w.y
@@ -4512,7 +4536,7 @@ do
   check("weapons fire from the basket", M.message(w, wa.msg.FIRE_WEAPON) ~= "eat" and w.taken)
   -- The jump key pops it: the worm back to WA, falling with its speed.
   check("the jump key pops it", M.message(w, wa.msg.JUMP) == "eat" and M.sounds[#M.sounds]:find("pop")
-    and balloon.dead and w.body_visible == true and not w.taken and w.state == "falling" and w.vy < 0)
+    and #drawn() == 0 and w.body_visible == true and not w.taken and w.state == "falling" and w.vy < 0)
   local function up_again()
     w.state, w.weapon = "falling", "bungee"
     M.message(w, wa.msg.FRAME_FINISH)
@@ -4630,16 +4654,13 @@ do
   check("a 30% gravity zone: it rises at 30%", full < 0 and near(light, full * 0.3), full .. " " .. light)
   M.weapon_data["px.hot_air_balloon"].parachute.wind_pct = 100
   -- The Hang-Glider's parachute is not a balloon.
-  local n = #M.spawned
+  local ticks = require("lib/shared").balloons[w.id].ticks
   w.state, w.weapon, w.keys = "falling", "parachute", {}
   M.message(w, wa.msg.FRAME_FINISH)
   w.state = "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
-  local balloons = 0
-  for i = n + 1, #M.spawned do
-    if M.spawned[i].sprite == "sprites/balloon/balloon.png" then balloons = balloons + 1 end
-  end
-  check("another slot's parachute is left alone", balloons == 0)
+  check("another slot's parachute is left alone", require("lib/shared").balloons[w.id].ticks <= ticks + 2
+    and #drawn("sprites/balloon/balloon.png") <= 1)
   M.message(w, wa.msg.JUMP)
 end
 
@@ -4657,12 +4678,8 @@ do
   w.weapon, w.state = "parachute", "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
   check("equipped balloon owns the auto opening despite WA's slot change",
-    w.taken and M.spawned[1] and M.spawned[1].sprite == "sprites/balloon/balloon.png")
-  local glider = false
-  for _, a in ipairs(M.spawned) do
-    if a.sprite == "sprites/hang_glider/glider.png" then glider = true end
-  end
-  check("equipped balloon does not start the glider", not glider)
+    w.taken and #drawn("sprites/balloon/balloon.png") == 1)
+  check("equipped balloon does not start the glider", #drawn("sprites/hang_glider/glider.png") == 0)
   M.message(w, wa.msg.JUMP)
 
   new_match()
@@ -4676,7 +4693,7 @@ do
   w.weapon, w.state = "none", "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
   check("equipped glider owns its auto opening",
-    M.spawned[1] and M.spawned[1].sprite == "sprites/hang_glider/glider.png" and w.taken)
+    #drawn("sprites/hang_glider/glider.png") == 1 and w.taken)
   M.message(w, wa.msg.JUMP)
 
   -- Placed without the balloon, whose module then isn't loaded: the glider
@@ -4693,7 +4710,7 @@ do
   w.weapon, w.state = "none", "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
   check("the glider opens without the balloon's module",
-    M.spawned[1] and M.spawned[1].sprite == "sprites/hang_glider/glider.png" and w.taken)
+    #drawn("sprites/hang_glider/glider.png") == 1 and w.taken)
   M.message(w, wa.msg.JUMP)
 
   new_match()
@@ -4703,11 +4720,11 @@ do
     "shotgun", "falling", 100, 50, 0, 1, true
   M.spawned = {}
   M.message(w, wa.msg.FRAME_FINISH)
-  check("another equipped weapon keeps falling", w.state == "falling" and #M.spawned == 0)
+  check("another equipped weapon keeps falling", w.state == "falling" and #drawn() == 0)
   -- Even an unexpected stock parachute state must not turn into either mod.
   w.weapon, w.state = "none", "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
-  check("another equipped weapon claims neither parachute replacement", #M.spawned == 0 and not w.taken)
+  check("another equipped weapon claims neither parachute replacement", #drawn() == 0 and not w.taken)
 
   new_match()
   frame()
@@ -4720,7 +4737,7 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   w.weapon, w.state = "none", "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
-  check("putting the glider away removes its automatic claim", #M.spawned == 0 and not w.taken)
+  check("putting the glider away removes its automatic claim", #drawn() == 0 and not w.taken)
 end
 
 print("parachute weapons: WA opens one on a hard landing and lands the worm in the same frame")
@@ -4750,7 +4767,7 @@ do
   check("the balloon inflates and pops at once", inflated and popped)
   check("WA's parachute landing cut short: the worm let go at rest", not w.taken
     and w.state == "falling" and w.vx == 0 and w.vy == 0 and w.body_visible == true)
-  check("no balloon art left behind", #M.spawned == 0)
+  check("no balloon art left behind", #drawn() == 0)
 
   -- A plain landing, with no fire from WA, is left to WA.
   new_match()
@@ -4770,7 +4787,7 @@ do
   w.state = "jump_falling"
   M.message(w, wa.msg.FRAME_FINISH)
   check("another weapon's fire leaves both alone", w.state == "jump_falling" and #M.sounds == 0
-    and #M.spawned == 0)
+    and #drawn() == 0)
 
   -- The Hang-Glider, the same way: its own pack-away in place of WA's parachute's.
   new_match()
@@ -4788,15 +4805,15 @@ do
   M.message(w, wa.msg.WEAPON_RELEASED)
   w.state, w.vx, w.vy = "jump_falling", 0, 0
   M.message(w, wa.msg.FRAME_FINISH)
-  local pack = M.spawned[#M.spawned]
-  check("the glider packs away in place of WA's parachute", pack and pack.sprite == "sprites/hang_glider/pack.png"
-    and #M.spawned == 1 and w.body_visible == false and M.sounds[#M.sounds]:find("hangclose"))
+  local pack = drawn("sprites/hang_glider/pack.png")[1]
+  check("the glider packs away in place of WA's parachute", pack and #drawn() == 1
+    and w.body_visible == false and M.sounds[#M.sounds]:find("hangclose"))
   check("the worm let go at rest", not w.taken and w.state == "falling" and w.vx == 0 and w.vy == 0)
   w.state = "standing"
   for _ = 1, 20 do
     M.message(w, wa.msg.FRAME_FINISH)
   end
-  check("the pack-away plays out, the worm shown again", pack.dead and w.body_visible == true)
+  check("the pack-away plays out, the worm shown again", #drawn() == 0 and w.body_visible == true)
 end
 
 print("hang-glider: PX's glider, flown by the pack")
@@ -4811,29 +4828,31 @@ do
   function w:set_state() error("the glider takes and releases the worm; it sets no state") end
   M.spawned, M.sounds = {}, {}
   M.message(w, wa.msg.FRAME_FINISH)
-  check("nothing while it just falls", #M.spawned == 0 and w.body_visible == true)
+  check("nothing while it just falls", #drawn() == 0 and w.body_visible == true)
   -- WA opens the parachute and clears the selection: the pack takes over.
   w.state, w.weapon = "parachuting", "none"
   local x0, y0 = w.x, w.y
   M.message(w, wa.msg.FRAME_FINISH)
-  local art = M.spawned[1]
+  local art = drawn("sprites/hang_glider/glider.png")[1]
   check("opens: taken, the glider sound and art, the body hidden", w.taken and w.taken.turn == "run"
     and M.sounds[1] and M.sounds[1]:find("hangopen")
-    and art and art.sprite == "sprites/hang_glider/glider.png" and w.body_visible == false)
-  check("its art faces left, as WA's worms: mirrored facing right", art.facing == -1)
+    and art and w.body_visible == false and #M.spawned == 0)
+  check("its art faces left, as WA's worms: mirrored facing right", art.mirrored and art.glow)
   -- Level, the wing's up side is straight up: a quarter of the fall goes.
   check("the speed carries on into the glide; the wing takes a quarter of the fall",
     math.abs((w.x - x0) - 3) <= 1 and math.abs((w.y - y0) - (1 + 0.014373779296875 * 0.75) * 0.75) <= 1,
     (w.x - x0) .. " " .. (w.y - y0))
   for _ = 1, 30 do M.message(w, wa.msg.FRAME_FINISH) end
-  check("and the nose follows the flight path", art.angle ~= 0, tostring(art.angle))
-  check("it opens over 25 frames", art.shown == 9, tostring(art.shown))
+  art = drawn("sprites/hang_glider/glider.png")[1]
+  check("and the nose follows the flight path", math.abs(art.angle) > 1e-9, tostring(art.angle))
+  check("it opens over 25 frames", art.frame == 9, tostring(art.frame))
   check("weapons fire while it glides", M.message(w, wa.msg.FIRE_WEAPON) ~= "eat" and w.taken)
   -- Nose up: the nose angle drops, faster the faster it flies.
   w.keys = { up = true }
   for _ = 1, 10 do M.message(w, wa.msg.FRAME_FINISH) end
   w.keys = {}
-  check("up turns the nose up", art.angle and art.angle > 180, tostring(art.angle))
+  art = drawn("sprites/hang_glider/glider.png")[1]
+  check("up turns the nose up", art.angle > 180, tostring(art.angle))
   local function glide_again(vy)
     w.state, w.weapon, w.vx, w.vy = "falling", "parachute", 3, vy or 1
     M.message(w, wa.msg.FRAME_FINISH)
@@ -4843,17 +4862,16 @@ do
   end
   -- Into something ahead, no land below: a crash, the worm back to WA with
   -- the glider's speed, and no pack-away.
-  local n = #M.spawned
   local wall = w.x + 7
   M.solid = function(x) return x >= wall end
   M.message(w, wa.msg.FRAME_FINISH)
   M.solid = nil
   check("a crash: let go, falling on", not w.taken and w.state == "falling" and w.vx > 0)
   check("closed: the sound, the art gone, the body back",
-    M.sounds[#M.sounds]:find("hangclose") and art.dead and w.body_visible == true)
+    M.sounds[#M.sounds]:find("hangclose") and #drawn() == 0 and w.body_visible == true)
   w.state = "standing"
   M.message(w, wa.msg.FRAME_FINISH)
-  check("and no pack-away; stood up where it hit, released again", #M.spawned == n
+  check("and no pack-away; stood up where it hit, released again", #drawn() == 0
     and w.state == "falling")
   -- Coming down onto land: let go, then begin the pack-away at WA's terrain
   -- contact instead of waiting for its delayed standing state.
@@ -4863,28 +4881,28 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   M.solid = nil
   check("about to land: let go", not w.taken and w.state == "falling")
-  local landing_art = M.spawned[#M.spawned]
   check("gentle landing keeps the wing over the worm until contact",
-    landing_art.sprite == "sprites/hang_glider/glider.png" and not landing_art.dead
-    and w.body_visible == false)
+    #drawn("sprites/hang_glider/glider.png") == 1 and w.body_visible == false)
   w.state, w.x, w.y = "jump_falling", w.x + 1, w.y + 1
   M.message(w, wa.msg.FRAME_FINISH)
+  local landing_art = drawn("sprites/hang_glider/glider.png")[1]
   check("the wing follows the falling worm without exposing its body",
-    landing_art.x == w.x and landing_art.y == w.y and not landing_art.dead
-    and w.body_visible == false)
+    landing_art and near(landing_art.cx, w.x) and near(landing_art.cy, w.y) and w.body_visible == false)
   M.contact(w, { kind = "land" }, { vx = w.vx, vy = w.vy, flags = 0 })
-  local pack = M.spawned[#M.spawned]
+  local pack = drawn("sprites/hang_glider/pack.png")[1]
   check("land contact immediately replaces the wing with pack-away, before WA stands the worm",
-    landing_art.dead and pack.sprite == "sprites/hang_glider/pack.png"
-    and w.state == "jump_falling" and w.body_visible == false and pack.facing == -1)
+    #drawn("sprites/hang_glider/glider.png") == 0 and pack
+    and w.state == "jump_falling" and w.body_visible == false and pack.mirrored)
   M.message(w, wa.msg.FRAME_FINISH)
+  pack = drawn("sprites/hang_glider/pack.png")[1]
   check("pack-away runs while WA is still in the landing handoff",
-    not pack.dead and pack.shown == 0 and w.body_visible == false)
+    pack and pack.frame == 0 and w.body_visible == false)
   w.state = "standing"
   for _ = 1, 12 do M.message(w, wa.msg.FRAME_FINISH) end
-  check("six frames at 24 a second", pack.shown == 5 and not pack.dead, tostring(pack.shown))
+  pack = drawn("sprites/hang_glider/pack.png")[1]
+  check("six frames at 24 a second", pack and pack.frame == 5, tostring(pack and pack.frame))
   M.message(w, wa.msg.FRAME_FINISH)
-  check("then the worm again", pack.dead and w.body_visible == true)
+  check("then the worm again", #drawn() == 0 and w.body_visible == true)
   -- A movement key interrupts the pack-away even before WA has changed the
   -- worm's landing state to walking.
   check("gliding again", glide_again())
@@ -4893,11 +4911,11 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   M.solid = nil
   M.contact(w, { kind = "land" }, { vx = w.vx, vy = w.vy, flags = 0 })
-  local interrupted_pack = M.spawned[#M.spawned]
+  check("packing away", #drawn("sprites/hang_glider/pack.png") == 1)
   w.keys = { left = true }
   M.message(w, wa.msg.FRAME_FINISH)
   check("moving interrupts pack-away and returns to WA's worm immediately",
-    interrupted_pack.dead and w.body_visible == true)
+    #drawn() == 0 and w.body_visible == true)
   w.keys = {}
   check("gliding again", glide_again())
   floor = w.y + 13 * (1 / 2)
@@ -4905,19 +4923,18 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   M.solid = nil
   M.contact(w, { kind = "land" }, { vx = w.vx, vy = w.vy, flags = 0 })
-  local jump_pack = M.spawned[#M.spawned]
+  check("packing away", #drawn("sprites/hang_glider/pack.png") == 1)
   check("jump interrupts pack-away without eating WA's jump",
-    M.message(w, wa.msg.JUMP) ~= "eat" and jump_pack.dead and w.body_visible == true)
+    M.message(w, wa.msg.JUMP) ~= "eat" and #drawn() == 0 and w.body_visible == true)
   check("gliding again", glide_again())
   floor = w.y + 13 * (1 / 2)
   M.solid = function(_, y) return y >= floor end
   M.message(w, wa.msg.FRAME_FINISH)
   M.solid = nil
-  n = #M.spawned
   w.keys = { right = true }
   M.contact(w, { kind = "land" }, { vx = w.vx, vy = w.vy, flags = 0 })
   check("a held movement key skips the pack-away at contact",
-    #M.spawned == n and w.body_visible == true)
+    #drawn() == 0 and w.body_visible == true)
   w.keys = {}
   -- A fast downward arrival: the glider sets the worm down under WA's fall
   -- damage, and packs away as from a gentle landing.
@@ -4931,8 +4948,7 @@ do
     and not (w.release_options and w.release_options.suppress_auto_parachute),
     string.format("taken=%s state=%s vy=%s", tostring(w.taken), tostring(w.state), tostring(w.vy)))
   M.contact(w, { kind = "land" }, { vx = w.vx, vy = w.vy, flags = 0 })
-  check("hard landing: the pack-away plays", M.spawned[#M.spawned].sprite == "sprites/hang_glider/pack.png"
-    and not M.spawned[#M.spawned].dead)
+  check("hard landing: the pack-away plays", #drawn("sprites/hang_glider/pack.png") == 1)
   w.state = "standing"
   for _ = 1, 14 do M.message(w, wa.msg.FRAME_FINISH) end
   -- The jump key lets go of it.
@@ -4974,14 +4990,9 @@ do
   -- The balloon's parachute is not a glider.
   w.state, w.weapon = "falling", "bungee"
   M.message(w, wa.msg.FRAME_FINISH)
-  n = #M.spawned
   w.state = "parachuting"
   M.message(w, wa.msg.FRAME_FINISH)
-  local glider = false
-  for i = n + 1, #M.spawned do
-    if M.spawned[i].sprite == "sprites/hang_glider/glider.png" then glider = true end
-  end
-  check("the Hot Air Balloon's parachute is left alone", not glider)
+  check("the Hot Air Balloon's parachute is left alone", #drawn("sprites/hang_glider/glider.png") == 0)
   M.message(w, wa.msg.JUMP)
 end
 
@@ -5030,9 +5041,10 @@ do
   local dx, dy = w.x - x0, w.y - y0
   check("the speed capped at 5 (2.5 times the swim speed 2), then eased", dx < 5 and dy < 5
     and dx > 4 and dy > 4, dx .. " " .. dy)
-  check("the swim animation in its place, facing left art mirrored", w.body_visible == false
-    and M.spawned[#M.spawned].sprite == "sprites/swim_suit/swim.png" and M.spawned[#M.spawned].facing == -1)
-  check("replacement body inherits Invisibility while the native body is hidden", M.spawned[#M.spawned].spec.visibility == w)
+  local swim = drawn("sprites/swim_suit/swim.png")[1]
+  check("the swim animation in its place, facing left art mirrored, glowing as the worm", w.body_visible == false
+    and swim and swim.mirrored and swim.glow)
+  check("replacement body inherits Invisibility while the native body is hidden", swim.visibility.id == w.id)
   -- Swimming left: a push that way, turned.
   x0, w.keys = w.x, { left = true }
   M.message(w, wa.msg.FRAME_FINISH)
@@ -5050,7 +5062,8 @@ do
   -- Still, no key: the float animation, once it has glided to a stop.
   w.keys = {}
   frames(120)
-  check("still: floating", M.spawned[#M.spawned].sprite == "sprites/swim_suit/float.png" and w.taken)
+  check("still: floating", #drawn("sprites/swim_suit/float.png") == 1 and #drawn("sprites/swim_suit/swim.png") == 0
+    and w.taken)
   -- Up out of the water: released as from a jump, the suit still on.
   w.keys = { up = true }
   frames(200, function() return not w.taken end)
@@ -5852,48 +5865,58 @@ print("px missile sprites: WeapSprite at run time")
 do
   new_match()
   frame()
+  local BOLT, BULLET = "sprites/shadow_bolt/bolt.png", "sprites/igniter/flight.png"
+  local sizes = { [BOLT] = { 40, 20 }, [BULLET] = { 30, 30 } }
+  wa.draw.sheet_size = function(sheet) return table.unpack(sizes[sheet] or { 32, 32 }) end
   local m = { id = 77, phase = "post", weapon = "longbow", x = 10, y = 20, vx = 3, vy = 0 }
   M.missile(m)
-  check("no current worm: nothing drawn (PX's WeapSprite needs one)", not M.spawned)
-  local shooter = worm(16)
-  shooter.turn = true
-  M.missile(m)
-  local bolt = M.spawned and M.spawned[#M.spawned]
-  check("a bolt on the Shadow-Bolt's missile, owned by the current worm", bolt
-    and bolt.sprite == "sprites/shadow_bolt/bolt.png" and bolt.x == m.x and bolt.y == m.y
-    and bolt.owner == shooter)
-  check("flying right, turned to its flight", bolt.facing == 1 and math.abs(bolt.angle - 90) < 1e-6,
+  local bolt = drawn(BOLT)[1]
+  check("a bolt on the Shadow-Bolt's missile, with no worm's turn, and no actor", bolt and not M.spawned
+    and near(bolt.cx, m.x) and near(bolt.cy, m.y))
+  local p = bolt.points
+  check("at its sheet's own size", math.abs(math.sqrt((p[2][1] - p[1][1]) ^ 2 + (p[2][2] - p[1][2]) ^ 2) - 40) < 1e-6
+    and math.abs(math.sqrt((p[4][1] - p[1][1]) ^ 2 + (p[4][2] - p[1][2]) ^ 2) - 20) < 1e-6)
+  check("flying right, turned to its flight", not bolt.mirrored and math.abs(bolt.angle - 90) < 1e-6,
     tostring(bolt.angle))
-  local before = #M.spawned
-  m.vx = -3
+  m.vx, m.x = -3, 7
   M.missile(m)
-  check("one bolt per missile, mirrored flying left", #M.spawned == before and bolt.facing == -1)
+  M.fraction = 0.5
+  bolt = drawn(BOLT)[1]
+  M.fraction = nil
+  check("one bolt per missile, mirrored flying left", #drawn(BOLT) == 1 and bolt.mirrored)
+  check("moved on between frames by its last step, as an actor", near(bolt.cx, 5.5), tostring(bolt.cx))
   local shown = {}
   for _ = 1, 26 do
     M.missile(m)
-    shown[bolt.shown] = true
+    shown[drawn(BOLT)[1].frame] = true
   end
-  check("steps through all six frames", shown[0] and shown[5], tostring(bolt.shown))
+  check("steps through all six frames", shown[0] and shown[5])
   m.phase = "pre"
   M.missile(m)
   m.phase, m.weapon, m.id = "post", "bazooka", 78
   M.missile(m)
-  check("nothing for another weapon's missile", #M.spawned == before)
+  check("nothing for another weapon's missile", #drawn() == 1)
 
   -- The Igniter's bullet, climbing up and to the left: turned, not upright.
   m.weapon, m.id, m.vx, m.vy = "homing_missile", 79, -3, -3
   M.missile(m)
-  local bullet = M.spawned[#M.spawned]
-  check("a bullet on the Igniter's missile", #M.spawned == before + 1
-    and bullet.sprite == "sprites/igniter/flight.png")
-  check("turned to its flight, mirrored flying left", bullet.facing == -1
+  local bullet = drawn(BULLET)[1]
+  check("a bullet on the Igniter's missile", bullet and #drawn() == 2)
+  check("turned to its flight, mirrored flying left", bullet.mirrored
     and math.abs(bullet.angle - 315) < 1e-6, tostring(bullet.angle))
   shown = {}
   for _ = 1, 40 do
     M.missile(m)
-    shown[bullet.shown] = true
+    shown[drawn(BULLET)[1].frame] = true
   end
   check("steps through all sixteen frames", shown[0] and shown[15])
+  M.game_frame()
+  M.missile(m)
+  M.game_frame()
+  check("a missile not seen in a frame is gone, its art with it", #drawn(BOLT) == 0 and #drawn(BULLET) == 1)
+  M.game_frame()
+  check("and the last one too", #drawn() == 0)
+  wa.draw.sheet_size = nil
 end
 
 print("Super Tele: frozen click, 50-frame delay, three cuts and cavern ceiling")
@@ -6261,19 +6284,19 @@ do
   m.phase = "post"
   M.missile(m)
   check("thrown: nothing of WA's drawn, PX's bomb follows it", m.sprite == 0
-    and M.spawned[1] and M.spawned[1].sprite == "sprites/sticky_bomb/bomb.png")
+    and #drawn("sprites/sticky_bomb/bomb.png") == 1 and #M.spawned == 0)
   -- Its next frame: hidden already, it is still the bomb thrown.
   m.phase = "pre"
   M.missile(m)
   m.phase = "post"
   M.missile(m)
-  check("its next frame keeps the one bomb", m.sprite == 0 and #M.spawned == 1)
+  check("its next frame keeps the one bomb", m.sprite == 0 and #drawn() == 1)
   -- The bit it bursts into flies with its own cluster sheet, drawn by WA.
   local bit = { id = 602, phase = "pre", weapon = "grenade", x = 10, y = 20, vx = 0, vy = 0, sprite = 900 }
   M.missile(bit)
   bit.phase = "post"
   M.missile(bit)
-  check("the bit keeps its own sheet, nothing drawn over it", bit.sprite == 900 and #M.spawned == 1)
+  check("the bit keeps its own sheet, nothing drawn over it", bit.sprite == 900 and #drawn() == 1)
   owner.turn = false
 end
 
@@ -6327,11 +6350,10 @@ do
   m.phase = "post"
   M.missile(m)
   check("thrown: nothing of WA's drawn, PX's grenade follows it", m.sprite == 0
-    and M.spawned[1] and M.spawned[1].sprite == "sprites/px_hold/electric_grenade.png")
-  -- Its sprite's owner when no worm holds the turn: the last turn's worm;
-  -- if that one died since (WA frees a dead worm, its handle dangles), a
-  -- living worm, never the dead one, so PX's grenade is still drawn (WA
-  -- draws none).
+    and #drawn("sprites/px_hold/electric_grenade.png") == 1)
+  -- When no worm holds the turn, and the last turn's worm died since (WA
+  -- frees a dead worm, its handle dangles), PX's grenade is still drawn
+  -- (WA draws none): the art needs no worm.
   do
     local before = M.spawned
     owner.turn = false
@@ -6349,23 +6371,23 @@ do
     M.missile(late)
     late.phase = "post"
     M.missile(late)
-    check("a grenade flying after the last turn's worm died is drawn for a living worm,"
-      .. " WA's own sprite hidden", #M.spawned == 1 and M.spawned[1].owner ~= owner
-      and M.spawned[1].owner ~= nil and late.sprite == 0)
+    check("a grenade flying after the last turn's worm died is drawn, WA's own sprite hidden",
+      #drawn("sprites/px_hold/electric_grenade.png") == 2 and #M.spawned == 0 and late.sprite == 0)
     wa.worms.all = listed
-    M.spawned = {}
-    local later = { id = 503, phase = "post", weapon = "earthquake", x = 10, y = 20, vx = 1, vy = 0, sprite = 0 }
-    M.missile(later)
-    check("while that worm lives, it owns the sprite", M.spawned[1] and M.spawned[1].owner == owner)
     owner.turn = true
     M.spawned = before
   end
+  -- Two frames without them: both grenades' art is gone.
+  M.game_frame()
+  M.game_frame()
+  check("a missile no longer flying leaves no art", #drawn() == 0)
   -- It spins as a grenade (its record's WAT_Rotation), not faces its flight:
   -- flying right at 4 px a frame, 0.5 * 4 * 0.15 = 0.3 rad a frame.
   m.vx, m.vy = 4, 0
-  local before = M.spawned[1].angle
   M.missile(m)
-  local turned = (M.spawned[1].angle - before) % 360
+  local before = drawn("sprites/px_hold/electric_grenade.png")[1].angle
+  M.missile(m)
+  local turned = (drawn("sprites/px_hold/electric_grenade.png")[1].angle - before) % 360
   check("thrown: it spins with its speed, as PX's grenade", math.abs(turned - math.deg(0.3)) < 1e-6,
     tostring(turned))
   owner.turn = false
@@ -6561,7 +6583,7 @@ do
   nearby = { owner, enemy }
   impact(8, -4, function(missile)
     owner.turn, enemy.turn = false, true
-    M.missile({ weapon = "prod", id = missile, phase = "post", vx = 8, vy = -4 })
+    M.missile({ weapon = "prod", id = missile, phase = "post", x = 0, y = 0, vx = 8, vy = -4 })
   end)
   check("the thrower's identity survives a control/turn change", owner.hp == owner_hp and enemy.hp == enemy_hp - 80)
   owner.turn, enemy.turn = true, false
@@ -6886,7 +6908,7 @@ do
     local w = worm(16)
     w.facing = -1
     claim.on_click({ worm = w, x = 1000, y = 500 })
-    local body = M.spawned[#M.spawned - 2]
+    local body = M.spawned[#M.spawned] -- its one actor: the aim and gun are drawn on it
     while not body.dead and ticks < 8000 do
       ticks = ticks + 1
       body.on(body)

@@ -118,20 +118,21 @@ local function wake()
   end
 end
 
-function M.mark(sheet, x, y, size, angle, colour, blend, depth, frame)
-  local half = size / 2
-  local c, s = wa.math.cos(angle) * half, wa.math.sin(angle) * half
-  local p = M._quad.points
-  p[1][1], p[1][2] = x - c + s, y - s - c
-  p[2][1], p[2][2] = x + c + s, y + s - c
-  p[3][1], p[3][2] = x + c - s, y + s + c
-  p[4][1], p[4][2] = x - c - s, y - s + c
-  M._quad.sprite, M._quad.frame = sheet, frame
-  M._quad.color, M._quad.blend, M._quad.depth = colour, blend, depth
-  wa.draw.quad(M._quad)
-end
+-- One brush for each sheet, blend and depth the marks use, made at its first mark.
+local brushes = {}
 
-M._quad = { frame = 0, points = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } } }
+function M.mark(sheet, x, y, size, angle, colour, blend, depth, frame)
+  local by_blend = brushes[sheet] or {}
+  brushes[sheet] = by_blend
+  local by_depth = by_blend[blend or "alpha"] or {}
+  by_blend[blend or "alpha"] = by_depth
+  local brush = by_depth[depth or 0]
+  if not brush then
+    brush = wa.draw.brush({ sprite = sheet, blend = blend, depth = depth })
+    by_depth[depth or 0] = brush
+  end
+  brush:box(x, y, size, size, angle, frame or 0, colour)
+end
 
 function M.register(spec)
   if not hooks_registered then

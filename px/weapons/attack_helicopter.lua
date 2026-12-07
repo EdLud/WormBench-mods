@@ -2,6 +2,7 @@
 
 local trail = require("lib/px_trail")
 local placed = require("lib/placed")
+local rider_art = require("lib/rider_art")
 
 return {
   defaults = {
@@ -86,7 +87,7 @@ return {
     end
 
     local function place(h)
-      local a, aim, gun = h.body, h.aim, h.gun_actor
+      local a = h.body
       local right = h.dir >= 0
       local face = right and -1 or 1
       local aface = FLIP_AIM and -face or face -- the worm's own mirror
@@ -96,15 +97,10 @@ return {
       a:frame(h.frame)
       a:gfx({ angle = math.deg(h.rot) % 360, depth = wa.depth.OBJECTS + 2 })
 
-      local gx = h.x + (right and 5 or -5)
-      aim.x, aim.y, aim.facing = gx - 2, h.y + 6, aface
-      aim:frame(h.worm_frame)
-      aim:gfx({ angle = math.deg(h.rot * 0.9) % 360, depth = wa.depth.OBJECTS + 1 })
-
+      -- The worm aiming and its gun, drawn on the body (wa.on.draw below).
       local final = right and h.gun or (math.pi - h.gun) -- mirror left
-      gun.x, gun.y, gun.facing = gx, h.y + 12, gface
-      gun:frame(h.firing and 1 or 0)
-      gun:gfx({ angle = -math.deg(HALF_PI + final) % 360, depth = wa.depth.OBJECTS })
+      h.right, h.aim_mirror, h.gun_mirror = right, aface < 0, gface < 0
+      h.aim_angle, h.gun_angle = h.rot * 0.9, -(HALF_PI + final)
     end
 
     local function despawn(a)
@@ -112,8 +108,6 @@ return {
     end
     local function drop(h)
       helis[h.body.id] = nil
-      despawn(h.aim)
-      despawn(h.gun_actor)
       despawn(h.body)
     end
 
@@ -354,10 +348,6 @@ return {
         owner = worm, body = { hits = { land = true, worms = true } }, grab = "projectile",
         on = { frame = frame, hit = hit },
       })
-      h.aim = wa.actors.spawn({ sprite = ART .. "aim.png", x = h.x, y = h.y,
-        owner = worm, on = function() end })
-      h.gun_actor = wa.actors.spawn({ sprite = ART .. "gun.png", x = h.x, y = h.y,
-        owner = worm, on = function() end })
       helis[h.body.id] = h
     end
 
@@ -406,7 +396,18 @@ return {
     end
     local CASING = wa.sprites.key(ART .. "casing.png")
     local BULLET_SHEET = wa.sprites.key(BULLET)
+    local AIM = wa.draw.brush{ sprite = wa.sprites.key(ART .. "aim.png"), depth = wa.depth.OBJECTS + 1 }
+    local GUN = wa.draw.brush{ sprite = wa.sprites.key(ART .. "gun.png"), depth = wa.depth.OBJECTS }
     wa.on.draw(function()
+      -- The worm aiming from the body and its gun, at the body's drawn place.
+      for _, h in pairs(helis) do
+        local b = h.body
+        if h.aim_angle and b.alive then
+          local gx, by = b.x + (h.right and 5 or -5), b.y
+          rider_art.draw(AIM, nil, gx - 2, by + 6, 60, 60, h.worm_frame, h.aim_angle, h.aim_mirror)
+          rider_art.draw(GUN, nil, gx, by + 12, 90, 90, h.firing and 1 or 0, h.gun_angle, h.gun_mirror)
+        end
+      end
       local now, f = wa.world.frame(), wa.draw.fraction()
       for _, c in ipairs(casings) do
         local age = now - c.born

@@ -90,7 +90,8 @@ wa = {
         quads[#quads + 1] = { sprite = spec.sprite, depth = spec.depth, list = list, n = n }
       end,
       box = function(_, x, y, w, h, angle, f)
-        quads[#quads + 1] = { sprite = spec.sprite, depth = spec.depth, box = { x, y, w, h, angle, f } }
+        quads[#quads + 1] = { sprite = spec.sprite, depth = spec.depth, blend = spec.blend, box = { x, y, w, h, angle, f },
+          points = { { x - w / 2, y - h / 2 }, { x + w / 2, y - h / 2 }, { x + w / 2, y + h / 2 }, { x - w / 2, y + h / 2 } } }
       end,
     } end,
     random = function() return 0.5 end,

@@ -8,6 +8,7 @@ local FIRE, FINISH = 1, 2
 local hook, launched, arrows, sounds, next_id
 local shooter = { id = 7, turn = true, hp = 100 }
 
+local ground
 local function reset()
   hook, launched, arrows, sounds, next_id = nil, {}, {}, {}, 0x5000
   wa = {
@@ -22,6 +23,10 @@ local function reset()
     arrows = { spawn = function(spec) arrows[#arrows + 1] = spec; return #arrows end },
     sound = { play = function(_, id) sounds[#sounds + 1] = id end },
     worms = { all = function() return { shooter } end },
+    -- Land below `ground` (nil: none), as WA's collision test sees it.
+    world = { collides = function(spec)
+      return ground ~= nil and spec.y + spec.radius >= ground
+    end },
   }
 end
 
@@ -199,6 +204,17 @@ assert(weightless == 2)
 assert(arrows[1].x == 200 and arrows[1].y == 70 and arrows[1].vx == 2 and arrows[1].vy == -8)
 hook(shooter, FINISH)
 assert(#arrows == 21, "one burst, once")
+-- On the ground: an arrow starting within 4 pixels of land is never fired
+-- (WA's would refuse it and hit the thrower with its damage).
+reset()
+nb.setup()
+fire("px.ninja_bomb")
+ground = 100
+def.on_explode({ missile = 0x101, x = 200, y = 100 })
+hook(shooter, FINISH)
+for _, a in ipairs(arrows) do assert(a.y + 4 < ground, "an arrow at " .. a.y .. " starts in the land") end
+assert(#arrows == 12, "only those clear of the land: " .. #arrows)
+ground = nil
 print("Ninja Bomb passed")
 
 -- TeleNade: the teleport sound, then the worm where it went off.

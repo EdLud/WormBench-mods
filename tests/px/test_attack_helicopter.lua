@@ -17,12 +17,12 @@ reset()
 local next_id = 0
 local function actor(spec)
   next_id = next_id + 1
-  local a = { id = next_id, x = spec.x, y = spec.y, on = spec.on }
+  local a = { id = next_id, x = spec.x, y = spec.y, on = spec.on, alive = true }
   function a:frame() end
   function a:gfx() end
   function a:gravity() end
   function a:move() end
-  function a:remove() self.dead = true end
+  function a:remove() self.dead, self.alive = true, false end
   actors[#actors + 1] = a
   return a
 end
@@ -78,6 +78,8 @@ wa = {
   },
 }
 
+dofile(root .. "../tests/brush_mock.lua")(wa)
+
 local component = dofile(root .. "weapons/attack_helicopter.lua")
 component.install({
   option = function(k) assert(k == "bullets"); return 17 end,
@@ -109,7 +111,8 @@ local function draw()
   local by = {}
   for _, q in ipairs(quads) do
     assert(q.sprite:find("px.attack_helicopter:", 1, true) == 1, "a sheet drawn by path: " .. q.sprite)
-    local k = q.sprite:match("casing") and "casing" or q.sprite:match("bullet") and "bullet" or q.sprite
+    local k = q.sprite:match("casing") and "casing" or q.sprite:match("bullet") and "bullet"
+      or q.sprite:match("aim") and "aim" or q.sprite:match("gun") and "gun" or q.sprite
     by[k] = (by[k] or 0) + 1
   end
   return by
@@ -137,6 +140,8 @@ do
   check("the magazine was not spent on refusals: 17 rounds fly", launched == 17)
   check("a sound per round", shot_sounds() == 17)
   check("a casing per round, drawn, none of them an actor", draw().casing == 17)
+  local shown = draw()
+  check("the worm aiming and its gun drawn on the body, neither an actor", shown.aim == 1 and shown.gun == 1)
   check("no actor per shot (the trail module's one driver at most)", #actors - before <= 1)
   run(body, 101)
   check("a casing is gone after its 100 frames", (draw().casing or 0) == 0)
