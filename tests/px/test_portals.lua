@@ -287,4 +287,17 @@ keys={ctrl=true}; frame=frame+1; draws={}; hooks.draw()
 assert(tip_sparks(2)==1 and tip_sparks(1)==1, "Ctrl shows blue at the tip")
 worm.aiming, keys = false, {}
 assert(#hooks.body_move_opts.kinds==7, "bolts and magnets excluded from transport")
+-- A slow missile still in its exit portal when the gone bodies' exits are
+-- forgotten (every 150 frames) keeps its exit and isn't sent back.
+local net=shared.portals
+local slow=body("missile",268,265,100,8,0)
+assert(net:move(slow) and slow.warps==1 and net.last_exit["missile:268"])
+slow.vx, slow.vy = 0, 0
+wa.missiles.all=function() return {slow} end
+repeat hooks.frame() until net.age % 150 == 0
+assert(net.last_exit["missile:268"], "a live missile keeps its exit")
+assert(not net:move(slow) and slow.warps==1, "not sent back through its exit portal")
+wa.missiles.all=function() return {} end
+repeat hooks.frame() until net.age % 150 == 0
+assert(not net.last_exit["missile:268"], "a gone missile's exit is forgotten")
 print("Portal Gun: placement, controls, air aim, transport, visibility across turns and PX effects passed")
