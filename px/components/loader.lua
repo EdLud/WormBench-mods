@@ -22,6 +22,7 @@ local ORDER = {
   "weapons/digging_cluster_bomb",
   "weapons/homing_digger",
   "weapons/homing_cluster_bomb",
+  "weapons/sticky_bomb",
   "weapons/ninja_bomb",
   "weapons/nuke_rocket",
   "weapons/helicopter",

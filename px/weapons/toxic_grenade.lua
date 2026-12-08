@@ -23,7 +23,7 @@ weapon.definition = {
     hand_radial_rotation=1.05,weap_radial_rotation=0.9,weap_rotation=0.5,
     weap_radius=10,hand_type=1,hand_scale=0.8,thrown=true},
 }
-weapon.missile_sprite={sheet=ART.."poisongren.png",frames=1,hide=true}
+weapon.missile_sprite={sheet=ART.."poisongren.png",frames=1,spin=true,hide=true}
 
 function weapon.configure(ctx)
   poison = ctx.option("poison") or 2

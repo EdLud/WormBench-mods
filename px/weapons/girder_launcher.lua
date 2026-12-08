@@ -7,6 +7,7 @@ local launch, impact
 weapon.definition = {
   copy_from = "stock.bazooka",
   name = "Girder Launcher",
+  crosshair = false, -- the laser sight aims it
   panel_icon = "sprites/girder_launcher/ico_girderl.png",
   sprite = "bazooka",
   fires = {launch_power_pct=45},
@@ -110,6 +111,9 @@ function weapon.setup()
       if worm.turn then wa.sound.play(worm,"sounds/girder_launcher/mgirder_impact.wav"); break end
     end
   end
+  -- Where the laser last met the land: traced again only when it starts
+  -- elsewhere, turns, or 10 game frames have passed (land may be gone).
+  local beam={}
   wa.on.draw(function()
     for _,worm in ipairs(wa.worms.all()) do
       if worm.turn and worm.hp>0 and worm.aiming and worm.weapon=="px.girder_launcher" then
@@ -117,9 +121,14 @@ function weapon.setup()
         if worm.facing<0 then angle=2*math.pi-angle end
         local dx,dy=math.sin(angle),-math.cos(angle)
         local x,y=worm.x+12*dx,worm.y+12*dy
-        local x1,y1=x+15000*dx,y+15000*dy
-        local hit=wa.world.trace{x0=x,y0=y,x1=x1,y1=y1,radius=1,with={"terrain"}}
-        if hit and hit.hit then x1,y1=hit.x,hit.y end
+        local now=wa.world.frame()
+        if beam.x~=x or beam.y~=y or beam.angle~=angle or now-beam.at>=10 then
+          local x1,y1=x+15000*dx,y+15000*dy
+          local hit=wa.world.trace{x0=x,y0=y,x1=x1,y1=y1,radius=1,with={"terrain"}}
+          if hit and hit.hit then x1,y1=hit.x,hit.y end
+          beam.x,beam.y,beam.angle,beam.at,beam.x1,beam.y1=x,y,angle,now,x1,y1
+        end
+        local x1,y1=beam.x1,beam.y1
         wa.draw.ribbon{sprite="sprites/girder_launcher/laser.png",visibility=worm,
           blend="add",depth=wa.depth.FRONT,points={
             {x=x,y=y,width=2,u=0,color=0xC0FF6060},
