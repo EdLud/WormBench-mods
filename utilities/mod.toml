@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.24.0"
+version = "0.25.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -501,6 +501,22 @@ min = 0
 max = 255
 label = "Blue"
 description = "The glow's colour, blue part: 0 to 255."
+
+[[components.options]]
+key = "poison_green"
+type = "bool"
+default = true
+label = "Green when poisoned"
+description = "A poisoned worm glows green, matching its green body."
+
+[[components.options]]
+key = "poison_light"
+type = "int"
+default = 0
+min = 0
+max = 300
+label = "Poisoned light (pixels)"
+description = "How far a poisoned worm's green light reaches. It shows the worm through the fog of war. 0 turns it off."
 
 # Crate pop: the turn drop and Crate Shower pop their crates in.
 [[components]]
