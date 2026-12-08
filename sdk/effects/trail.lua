@@ -97,6 +97,10 @@ local function start_driver(t, owner)
           -- Its round stopped firing frames: hit, exploded or gone from the map.
           v.live = false
           live[v.id] = nil
+        elseif v.live and #v.pts > 0 and tick - (v.moved or v.seen) >= math.max(STALE, v.every) and tick % v.vanish == 0 then
+          -- A live round at rest still posts zero-velocity frames; retract its
+          -- tail without dropping `live`, so rolling again resumes trailing.
+          table.remove(v.pts, 1)
         end
         if not v.live and tick % v.vanish == 0 then
           table.remove(v.pts, 1)
@@ -118,7 +122,7 @@ function trail.add(id, owner, opts)
   if not usable(owner) then owner = current_worm() end
   if not usable(owner) then return nil end
   local t = {
-    id = id, pts = {}, live = true, seen = tick,
+    id = id, pts = {}, live = true, seen = tick, moved = tick,
     max = trail.MAX, every = trail.EVERY, vanish = trail.VANISH,
     core_w = trail.CORE_W, glow_w = trail.GLOW_W,
     noise = trail.NOISE, rainbow = trail.RAINBOW,
@@ -168,7 +172,6 @@ function trail.sample(id, x, y, vx, vy)
   local t = live[id]
   if not t then return end
   t.seen = tick
-  if tick % t.every ~= 0 then return end
   if math.abs(vx) < 0.15 and math.abs(vy) < 0.15 then return end
   local pts = t.pts
   local last = pts[#pts]
@@ -176,6 +179,8 @@ function trail.sample(id, x, y, vx, vy)
       and (last[1] - x) * (last[1] - x) + (last[2] - y) * (last[2] - y) <= 0.01 then
     return
   end
+  t.moved = tick
+  if tick % t.every ~= 0 then return end
   pts[#pts + 1] = { x, y }
   if #pts > t.max then table.remove(pts, 1) end
 end

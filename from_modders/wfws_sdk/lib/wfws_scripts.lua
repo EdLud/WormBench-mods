@@ -156,6 +156,52 @@ local function target_key(prefix, obj, fallback_idx)
   return prefix .. ":idx:" .. tostring(fallback_idx)
 end
 
+local function make_missile_role_filter(target_mode, role_fn)
+  local classified = {}
+  local main_seen = {}
+
+  local function forget(id)
+    classified[id] = nil
+    main_seen[id] = nil
+  end
+
+  local function allow(m, now)
+    if target_mode == "all" then return true end
+    local mid = m.id
+    local role = classified[mid]
+    if role == nil then
+      if role_fn then
+        local r = role_fn(mid)
+        if r == nil then return false end
+        role = (r == "main") and "main" or "bit"
+        classified[mid] = role
+      elseif m.bit ~= nil then
+        role = m.bit and "bit" or "main"
+        classified[mid] = role
+      else
+        local other_main = false
+        local mk = next(main_seen)
+        while mk ~= nil do
+          if mk ~= mid and (now - main_seen[mk]) <= 1 then
+            other_main = true
+            break
+          end
+          mk = next(main_seen, mk)
+        end
+        role = other_main and "bit" or "main"
+        classified[mid] = role
+      end
+    end
+    if role == "main" then
+      main_seen[mid] = now
+    end
+    if target_mode == "main" then return role == "main" end
+    return role == "bit"
+  end
+
+  return allow, forget
+end
+
 -- Contact Aura: per-tick proximity hit & knockback loop modelled after PX's
 -- Bulldozer (without terrain digging), supporting worms, mines, crates, oil
 -- drums, custom solid actors (magnets, turrets, etc.), optional native contact
@@ -403,19 +449,17 @@ function M.contact_aura(spec)
   local first_frame = {}
   local last_tick_frame = {}
   local last_seen = {}
-  local classified = {}
   local hit_stamp = {}
-  local main_seen = {}
   local claimed_mines = {}
   local tick_count = 0
+  local allow_missile, forget_role = make_missile_role_filter(target_mode, role_fn)
 
   local function forget_source(key)
     first_frame[key] = nil
     last_tick_frame[key] = nil
     last_seen[key] = nil
-    classified[key] = nil
     hit_stamp[key] = nil
-    main_seen[key] = nil
+    forget_role(key)
   end
 
   local function gc_stale(now)
@@ -432,37 +476,7 @@ function M.contact_aura(spec)
   end
 
   local function is_missile_allowed(m, now)
-    if target_mode == "all" then return true end
-    local mid = m.id
-    local role = classified[mid]
-    if role == nil then
-      if role_fn then
-        local r = role_fn(mid)
-        if r == nil then return false end
-        role = (r == "main") and "main" or "bit"
-        classified[mid] = role
-      elseif m.bit ~= nil then
-        role = m.bit and "bit" or "main"
-        classified[mid] = role
-      else
-        local other_main = false
-        local mk = next(main_seen)
-        while mk ~= nil do
-          if mk ~= mid and (now - main_seen[mk]) <= 1 then
-            other_main = true
-            break
-          end
-          mk = next(main_seen, mk)
-        end
-        role = other_main and "bit" or "main"
-        classified[mid] = role
-      end
-    end
-    if role == "main" then
-      main_seen[mid] = now
-    end
-    if target_mode == "main" then return role == "main" end
-    return role == "bit"
+    return allow_missile(m, now)
   end
 
   local function can_hit(cd_map, key, now)
@@ -752,6 +766,407 @@ function M.contact_aura(spec)
   end
 
   return handle
+end
+
+-- ---- Owner rides weapon & teleport landing -------------------------------
+-- Shared lockstep terrain guards (adapted from PX's `tele_landing` 11x11 scan)
+-- used on drop/dismount/teleport so worms don't finish buried inside land.
+local function worm_by_id(id)
+  if id == nil or id == 0 then return nil end
+  if not (wa and wa.worms and wa.worms.all) then return nil end
+  local all = wa.worms.all()
+  if not all then return nil end
+  for _, w in ipairs(all) do
+    if w.id == id then return w end
+  end
+  return nil
+end
+
+local function worm_dead(w)
+  if not w then return true end
+  if w.hp ~= nil and w.hp <= 0 then return true end
+  local st = w.state
+  return st == "dying" or st == "drowning" or st == "dead"
+end
+
+local function above_water(y)
+  local water = wa and wa.world and wa.world.water and wa.world.water() or nil
+  if not water then return true end
+  return y < water - 4
+end
+
+local function worm_fits_safe(w, x, y, mask_only)
+  if not w or not w.fits then return true end
+  if mask_only then
+    return w:fits(x, y, mask_only)
+  end
+  return w:fits(x, y)
+end
+
+local function find_safe_landing(w, x, y, max_radius)
+  if not w then return nil, nil end
+  if above_water(y) and worm_fits_safe(w, x, y) then
+    return x, y
+  end
+  local bx, by = math.floor(x), math.floor(y)
+  -- PX's tele_landing 11x11 window around the target spot.
+  for row = 0, 10 do
+    for col = 0, 10 do
+      local px = bx - 4 + col
+      local py = by - 4 + row
+      if above_water(py) and worm_fits_safe(w, px, py) then
+        return px, py
+      end
+    end
+  end
+  -- Expanding radial fallback using lockstep wa.math trig.
+  local cap = max_radius or 96
+  local sin_fn = (wa and wa.math and wa.math.sin) or math.sin
+  local cos_fn = (wa and wa.math and wa.math.cos) or math.cos
+  for r = 8, cap, 4 do
+    for step = 0, 15 do
+      local rad = step * (PI / 8)
+      local px = bx + math.floor(r * cos_fn(rad) + 0.5)
+      local py = by + math.floor(r * sin_fn(rad) + 0.5)
+      if above_water(py) and worm_fits_safe(w, px, py) then
+        return px, py
+      end
+    end
+  end
+  return nil, nil
+end
+
+function M.owner_ride(opts)
+  opts = opts or {}
+  local weapon_id = opts.weapon
+  local visible = opts.visible ~= false
+  local ox = tonumber(opts.offset_x) or 0
+  local oy = tonumber(opts.offset_y) or 0
+  local terrain_guard = opts.terrain_guard ~= false
+  local inherit_velocity = opts.inherit_velocity == true
+  local dismount_key = type(opts.dismount_key) == "string" and opts.dismount_key ~= "" and opts.dismount_key
+    or (opts.dismount_on_space == true and "space" or nil)
+  local is_bit = type(opts.is_bit) == "function" and opts.is_bit or nil
+  local DISMOUNT_JUMP_VY = -4.0
+
+  local ride = nil
+  local saw_missiles = {}
+
+  local function restore_visible(w, cur)
+    if cur and cur.hidden and w then
+      pcall(function() w.visible = true end)
+    end
+  end
+
+  local function end_ride(x, y, release_worm, reason)
+    local cur = ride
+    if not cur then return false end
+    ride = nil
+    local w = worm_by_id(cur.worm_id)
+    if not w then return false end
+    restore_visible(w, cur)
+    if worm_dead(w) then return false end
+
+    local bvx = cur.blast_vx ~= nil and cur.blast_vx or (tonumber(w.vx) or 0)
+    local bvy = cur.blast_vy ~= nil and cur.blast_vy or (tonumber(w.vy) or 0)
+
+    local tx = tonumber(x) or cur.last_safe_x
+    local ty = tonumber(y) or cur.last_safe_y
+    local lx, ly
+    if terrain_guard then
+      lx, ly = find_safe_landing(w, tx, ty, 96)
+      if not lx then
+        lx, ly = find_safe_landing(w, cur.last_safe_x, cur.last_safe_y, 96)
+      end
+      if not lx then
+        lx = tx
+        ly = above_water(ty) and ty or cur.last_safe_y
+        if not worm_fits_safe(w, lx, ly) and wa and wa.land and wa.land.cut then
+          pcall(wa.land.cut, { x = lx, y = ly, shape = "circle", radius = 16 })
+        end
+      end
+    else
+      lx, ly = tx, ty
+    end
+
+    if w.carry then
+      w:carry(lx, ly)
+    end
+    if release_worm ~= false and w.release then
+      if reason == "blast" then
+        w:release(bvx, bvy, { tumble = true })
+      elseif reason == "dismount" then
+        if inherit_velocity then
+          w:release(cur.last_vx or 0, cur.last_vy or 0)
+        else
+          w:release(0, DISMOUNT_JUMP_VY)
+        end
+      elseif inherit_velocity then
+        w:release(cur.last_vx or 0, cur.last_vy or 0)
+      else
+        w:release(0, 0)
+      end
+    end
+    return true
+  end
+
+  if wa and wa.on and wa.on.missile_frame and weapon_id then
+    wa.on.missile_frame(function(m)
+      if not m or m.weapon ~= weapon_id or m.phase ~= "post" then return end
+      local mid = m.id
+      if mid == nil then return end
+
+      if not ride then
+        if saw_missiles[mid] then return end
+        saw_missiles[mid] = true
+        if is_bit and is_bit(mid) then return end
+        local w = turn_worm()
+        if not w or worm_dead(w) then return end
+        if not (w.take and w:take({ turn = "run", fire = false })) then return end
+        local hidden = false
+        if not visible then
+          pcall(function() w.visible = false end)
+          hidden = true
+        end
+        local facing = (w.facing ~= nil and w.facing < 0) and -1 or 1
+        ride = {
+          worm_id = w.id,
+          missile_id = mid,
+          last_safe_x = tonumber(w.x) or tonumber(m.x) or 0,
+          last_safe_y = tonumber(w.y) or tonumber(m.y) or 0,
+          last_vx = tonumber(m.vx) or 0,
+          last_vy = tonumber(m.vy) or 0,
+          facing = facing,
+          hidden = hidden,
+          space_released = false,
+          ticks = 0,
+        }
+      end
+
+      if not ride or mid ~= ride.missile_id then return end
+      local w = worm_by_id(ride.worm_id)
+      if not w or worm_dead(w) or w.taken == false then
+        end_ride(m.x, m.y, false)
+        return
+      end
+
+      ride.ticks = ride.ticks + 1
+      ride.last_vx = tonumber(m.vx) or 0
+      ride.last_vy = tonumber(m.vy) or 0
+      if math.abs(ride.last_vx) > 0.05 then
+        ride.facing = ride.last_vx < 0 and -1 or 1
+      end
+
+      if dismount_key and wa.world and wa.world.keys then
+        local keys = wa.world.keys()
+        if keys then
+          local held = (dismount_key == "digit") and (keys.digit ~= nil) or (keys[dismount_key] and true or false)
+          if not held then
+            ride.space_released = true
+          elseif ride.space_released then
+            end_ride((tonumber(m.x) or ride.last_safe_x) + ox * ride.facing, (tonumber(m.y) or ride.last_safe_y) + oy, true, "dismount")
+            return
+          end
+        end
+      end
+
+      local mx = tonumber(m.x) or ride.last_safe_x
+      local my = tonumber(m.y) or ride.last_safe_y
+      local tx = mx + ox * ride.facing
+      local ty = my + oy
+
+      if not above_water(ty) then
+        if above_water(my) then
+          tx, ty = mx, my
+        else
+          end_ride(ride.last_safe_x, ride.last_safe_y, true)
+          return
+        end
+      end
+
+      if not terrain_guard or worm_fits_safe(w, tx, ty) then
+        ride.last_safe_x, ride.last_safe_y = tx, ty
+      end
+      if w.carry then w:carry(tx, ty) end
+    end, { weapons = { weapon_id } })
+  end
+
+  if wa and wa.on and wa.on.worm_message and wa.msg and wa.msg.FRAME_FINISH then
+    wa.on.worm_message(function()
+      if not ride then return end
+      local w = worm_by_id(ride.worm_id)
+      if not w or worm_dead(w) or w.taken == false then
+        end_ride(ride.last_safe_x, ride.last_safe_y, false)
+        return
+      end
+      if ride.ticks > 0 and wa.missiles and wa.missiles.all then
+        local alive = false
+        local list = wa.missiles.all()
+        if list then
+          for _, m in ipairs(list) do
+            if m and m.id == ride.missile_id then
+              alive = true
+              break
+            end
+          end
+        end
+        if not alive then
+          end_ride(ride.last_safe_x, ride.last_safe_y, true)
+        end
+      end
+    end, { msgs = { wa.msg.FRAME_FINISH } })
+  end
+
+  if wa and wa.on then
+    if wa.on.turn_end then
+      wa.on.turn_end(function()
+        if ride then end_ride(ride.last_safe_x, ride.last_safe_y, true) end
+      end)
+    end
+    if wa.on.turn_cleanup then
+      wa.on.turn_cleanup(function()
+        if ride then end_ride(ride.last_safe_x, ride.last_safe_y, true) end
+      end)
+    end
+    if wa.on.death then
+      wa.on.death(function(ev)
+        if ride and ev and ev.victim and ev.victim.id == ride.worm_id then
+          end_ride(ride.last_safe_x, ride.last_safe_y, false)
+        end
+      end)
+    end
+    if wa.on.hurt then
+      wa.on.hurt(function(hit)
+        if not ride or not hit or hit.phase ~= "post" then return end
+        local w = hit.worm
+        if not w or w.id ~= ride.worm_id then return end
+        ride.blast_vx = tonumber(w.vx) or 0
+        ride.blast_vy = tonumber(w.vy) or 0
+        end_ride(w.x, w.y, true, "blast")
+      end)
+    end
+  end
+
+  local handle = {}
+  function handle.on_explode(ev)
+    if not ride then return false end
+    if ev and ev.missile ~= nil and ev.missile ~= ride.missile_id then return false end
+    local ex = (ev and tonumber(ev.x)) or ride.last_safe_x
+    local ey = (ev and tonumber(ev.y)) or ride.last_safe_y
+    return end_ride(ex + ox * ride.facing, ey + oy, true, "explode")
+  end
+  function handle.dismount()
+    if not ride then return false end
+    return end_ride(ride.last_safe_x, ride.last_safe_y, true, "dismount")
+  end
+  function handle.active()
+    return ride ~= nil
+  end
+  return handle
+end
+
+function M.owner_teleport(opts)
+  opts = opts or {}
+  local ox = tonumber(opts.offset_x) or 0
+  local oy = tonumber(opts.offset_y) or 0
+  local terrain_guard = opts.terrain_guard ~= false
+  local is_bit = type(opts.is_bit) == "function" and opts.is_bit or nil
+
+  local handle = {}
+  function handle.on_explode(ev)
+    if not ev or ev.x == nil or ev.y == nil then return false end
+    if is_bit and ev.missile ~= nil and is_bit(ev.missile) then return false end
+    local w = matching_worm(ev.worm) or turn_worm()
+    if not w or worm_dead(w) then return false end
+    local facing = (w.facing ~= nil and w.facing < 0) and -1 or 1
+    if ev.vx ~= nil and math.abs(tonumber(ev.vx) or 0) > 0.05 then
+      facing = (tonumber(ev.vx) < 0) and -1 or 1
+    end
+    local tx = (tonumber(ev.x) or 0) + ox * facing
+    local ty = (tonumber(ev.y) or 0) + oy
+    local lx, ly = tx, ty
+    if terrain_guard then
+      lx, ly = find_safe_landing(w, tx, ty, 96)
+      if not lx and (ox ~= 0 or oy ~= 0) then
+        lx, ly = find_safe_landing(w, tonumber(ev.x) or 0, tonumber(ev.y) or 0, 96)
+      end
+      if not lx then return false end
+    end
+    if w.warp then
+      return w:warp({ x = lx, y = ly })
+    end
+    return false
+  end
+  return handle
+end
+
+-- Dig Land Every: carves a circular tunnel every N physics frames along
+-- matching projectiles (`main`, `bit`, or `all`).
+function M.dig_land(spec)
+  if type(spec) ~= "table" then
+    error("wfws_scripts.dig_land: spec must be a table")
+  end
+  local weapon_id = spec.weapon
+  if type(weapon_id) ~= "string" or weapon_id == "" then
+    error("wfws_scripts.dig_land: spec.weapon must be a non-empty string")
+  end
+  local target_mode = spec.target or "main"
+  if target_mode ~= "main" and target_mode ~= "bit" and target_mode ~= "all" then
+    error("wfws_scripts.dig_land: target must be 'main', 'bit', or 'all'")
+  end
+  local radius = clamp_int(spec.radius, 1, 200, 14)
+  local every = clamp_int(spec.every, 1, 250, 1)
+  local delay = clamp_int(spec.delay, 0, 250, 0)
+  local role_fn = is_callable(spec.role_fn) and spec.role_fn or nil
+
+  local alive_ticks = {}
+  local last_seen = {}
+  local tick_count = 0
+  local allow_missile, forget_role = make_missile_role_filter(target_mode, role_fn)
+
+  local function forget_id(id)
+    alive_ticks[id] = nil
+    last_seen[id] = nil
+    forget_role(id)
+  end
+
+  local function gc_stale(now)
+    tick_count = tick_count + 1
+    if tick_count % 256 ~= 0 then return end
+    local k = next(last_seen)
+    while k ~= nil do
+      local nxt = next(last_seen, k)
+      if now - last_seen[k] > 1500 then
+        forget_id(k)
+      end
+      k = nxt
+    end
+  end
+
+  if wa and wa.on and wa.on.missile_frame then
+    wa.on.missile_frame(function(m)
+      if not m or m.weapon ~= weapon_id or m.phase ~= "post" then return end
+      local mid = m.id
+      if mid == nil or m.x == nil or m.y == nil then return end
+      local now = frame_now()
+      gc_stale(now)
+      last_seen[mid] = now
+      if not allow_missile(m, now) then return end
+      local ticks = (alive_ticks[mid] or 0) + 1
+      alive_ticks[mid] = ticks
+      if ticks <= delay or ((ticks - 1 - delay) % every ~= 0) then return end
+      if not above_water(m.y) then return end
+      if wa.land and wa.land.cut then
+        pcall(wa.land.cut, { x = m.x, y = m.y, shape = "circle", radius = radius })
+      end
+    end, { weapons = { weapon_id }, phase = "post" })
+  end
+
+  return {
+    forget = function(id)
+      if id ~= nil then forget_id(id) end
+    end,
+  }
 end
 
 return M

@@ -27,7 +27,7 @@ end
 -- added to the drawn one, a dx/dy in sheet pixels, a size multiplier, an
 -- optional strip frame and alpha, and the easing that reaches it. `M.clip_pose`
 -- is a pure function of the ticks since the press, which is what keeps the two
--- halves honest: the simulation decides *when* (the key edge, the finish) and
+-- halves honest: the simulation decides *when* (the key edge, the clip end) and
 -- the draw decides *how it looks*, from the same arithmetic the editor's
 -- preview runs. Nothing here reads the render clock, and nothing writes state
 -- from inside `wa.on.draw`.
@@ -120,7 +120,6 @@ function M.prepare_clip(clip)
   return {
     keys = keys,
     ticks = math.max(1, math.floor(clip.ticks or keys[#keys].t or 1)),
-    finish = clip.finish,
     -- The trail behind a swing: the same clip evaluated at earlier ticks, each
     -- ghost fainter than the last. Nothing is recorded, because the pose is a
     -- pure function of the tick, so a ghost costs one `clip_pose` and one quad.
@@ -219,6 +218,7 @@ function M.prepare_melee(raw_melee, clip)
   end
   if not melee_spec or not clip then return nil end
   local push = melee_spec.push
+  local raw_targets = type(melee_spec.targets) == "table" and melee_spec.targets or nil
   local melee = {
     radius = math.max(1, melee_spec.radius or 32),
     width = math.max(0, melee_spec.width or 16),
@@ -240,6 +240,15 @@ function M.prepare_melee(raw_melee, clip)
     once = melee_spec.once ~= false,
     spare_shooter = melee_spec.spare_shooter ~= false,
     log = melee_spec.log and true or false,
+    hit_kind = (type(melee_spec.hit_kind) == "string" and melee_spec.hit_kind ~= "")
+      and melee_spec.hit_kind or "baseball_bat",
+    targets = {
+      worms = not raw_targets or raw_targets.worms ~= false,
+      actors = not raw_targets or raw_targets.actors ~= false,
+      mines = raw_targets and raw_targets.mines == true or false,
+      crates = raw_targets and raw_targets.crates == true or false,
+      oil = raw_targets and raw_targets.oil == true or false,
+    },
     hit = melee_spec.hit,
     on_taze_mine = type(melee_spec.on_taze_mine) == "function" and melee_spec.on_taze_mine or nil,
     hits = melee_hits(melee_spec, push == nil or push == "aim"),
@@ -308,11 +317,11 @@ function M.melee_strike(entry, w, st, index)
     push_x, push_y = (hit.vx or m.fvx), (hit.vy or m.fvy)
   end
   push_y = push_y - hit.lift
-  -- One table per strike: a worm can take hit 1 and hit 2, but not hit 2 twice.
+  -- One table per strike: a worm or object can take hit 1 and hit 2, but not hit 2 twice.
   st.hit = st.hit or {}
   local done = st.hit[index] or {}
   st.hit[index] = done
-  local worms = wa.worms.all()
+  local worms = (m.targets.worms and wa.worms and wa.worms.all and wa.worms.all()) or {}
   local hits = 0
   local first_hit = nil
   for i = 1, #worms do
@@ -342,6 +351,56 @@ function M.melee_strike(entry, w, st, index)
       -- `hit.damage` instead of one number baked into the closure.
       if m.hit then pcall(m.hit, o, push_x, push_y, hit) end
     end
+  end
+  local function scan_objects(list, done_map, kind_label)
+    if type(list) ~= "table" then return end
+    for i = 1, #list do
+      local obj = list[i]
+      if obj and obj.x ~= nil and obj.y ~= nil and obj.hit ~= nil then
+        local key = obj.id ~= nil and obj.id or obj
+        local skip = (m.once and done_map[key]) and "already hit" or nil
+        local dx, dy = obj.x - w.x, obj.y - w.y
+        local along = dx * vx + dy * vy
+        local across = -dx * vy + dy * vx
+        local inside = along >= -MELEE_SLACK and along <= m.radius and math.abs(across) <= m.width
+        local accepted = false
+        if inside and not skip then
+          local ok, res = pcall(obj.hit, obj, hit.damage, push_x, push_y, m.hit_kind)
+          if ok and res ~= false then
+            done_map[key] = true
+            hits = hits + 1
+            first_hit = first_hit or obj
+            accepted = true
+          end
+        end
+        if m.log then
+          wa.log(string.format("[melee] %s %s: d %.1f,%.1f along %.1f across %.1f %s%s",
+            kind_label, tostring(obj.id or i), dx, dy, along, across,
+            inside and (accepted and "hit" or (skip or "refused")) or "outside",
+            skip and (" [" .. skip .. "]") or ""))
+        end
+      end
+    end
+  end
+  if m.targets.actors and wa.actors and wa.actors.all then
+    st.hit_actors = st.hit_actors or {}
+    st.hit_actors[index] = st.hit_actors[index] or {}
+    scan_objects(wa.actors.all(), st.hit_actors[index], "actor")
+  end
+  if m.targets.mines and wa.mines and wa.mines.all then
+    st.hit_mines = st.hit_mines or {}
+    st.hit_mines[index] = st.hit_mines[index] or {}
+    scan_objects(wa.mines.all(), st.hit_mines[index], "mine")
+  end
+  if m.targets.crates and wa.crates and wa.crates.all then
+    st.hit_crates = st.hit_crates or {}
+    st.hit_crates[index] = st.hit_crates[index] or {}
+    scan_objects(wa.crates.all(), st.hit_crates[index], "crate")
+  end
+  if m.targets.oil and wa.oil and wa.oil.all then
+    st.hit_oil = st.hit_oil or {}
+    st.hit_oil[index] = st.hit_oil[index] or {}
+    scan_objects(wa.oil.all(), st.hit_oil[index], "oil")
   end
   if type(m.on_taze_mine) == "function" and wa.mines and wa.mines.all then
     st.tazed_mines = st.tazed_mines or {}
@@ -477,14 +536,8 @@ function M.ensure(hold_entries, clamp_aim)
               wa.log(("[melee] swing done: %d ticks, %d hit(s)")
                 :format(entry.clip.ticks, st.hits or 0))
             end
-            -- A melee swing fires a ghost shot and WA owns the turn; zeroing
-            -- the clock here would skip the retreat window and end the turn
-            -- the frame the clip ran out. `finish` belongs to a clip-only
-            -- weapon that ate the fire and has nothing else to end it.
-            if not entry.melee and entry.clip.finish == "end_turn"
-              and wa.world.set_turn_clock then
-              --wa.world.set_turn_clock(0)
-            end
+            -- The clip ends here. The scheme and the weapon's native handling
+            -- own turn flow, so nothing in the swing changes the turn clock.
           end
         elseif holds and space and not st.space then
           -- One press, one swing: the edge is the turn player's synchronised

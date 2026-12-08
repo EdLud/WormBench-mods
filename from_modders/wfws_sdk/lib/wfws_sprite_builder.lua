@@ -264,10 +264,18 @@ local DIG_HOLD = 3      -- frames a clear nose keeps the dig animation on
 local DIG_NEED = 2      -- probes that must be solid
 local DIG_OFFSETS = { -1.0, -0.34, 0.34, 1.0 }
 
-local function dig_settings(o, size)
+local function dig_settings(o, size, offset, resolve_fn)
   if o == nil or o == false then return nil end
   local t = type(o) == "table" and o or {}
   local anim = t.anim
+  local trail = type(t.trail) == "table" and trail_lib.create(t.trail) or nil
+  local swap_cfg = nil
+  if type(t.swap) == "table" and t.swap.sheet and resolve_fn then
+    swap_cfg = resolve_fn(t.swap, size, offset)
+    swap_cfg.trigger = t.swap.trigger or "time"
+    swap_cfg.after_ms = math.max(0, tonumber(t.swap.after_ms) or 0)
+    if not swap_cfg.trail and trail then swap_cfg.trail = trail end
+  end
   return {
     probe = t.probe or DIG_PROBE,
     spread = t.spread or DIG_SPREAD,
@@ -283,7 +291,8 @@ local function dig_settings(o, size)
     scale = t.scale ~= nil and (t.scale * (size or 1.0)) or nil,
     mirror = t.mirror,
     z = t.z,
-    trail = type(t.trail) == "table" and trail_lib.create(t.trail) or nil,
+    trail = trail,
+    swap_cfg = swap_cfg,
   }
 end
 
@@ -386,7 +395,21 @@ local function resolve(o, size, offset)
     h.time = o.homing.time or 0
     cfg.homing = h
   end
+  if type(o.swap) == "table" and o.swap.sheet then
+    local sw = resolve(o.swap, size, offset)
+    sw.trigger = o.swap.trigger or "time"
+    sw.after_ms = math.max(0, tonumber(o.swap.after_ms) or 0)
+    -- Inherit the owning role's trail unless the swap defines its own brush.
+    if not sw.trail and cfg.trail then sw.trail = cfg.trail end
+    cfg.swap = sw
+  end
   return cfg
+end
+
+local function key_held(keys, name)
+  if not keys or type(name) ~= "string" then return false end
+  if name == "digit" then return keys.digit ~= nil end
+  return keys[name] and true or false
 end
 
 -- Homing is timed, not detected: WA arms the missile `arm` ms after it is
@@ -570,7 +593,7 @@ function M.flight(ctx, opts)
   local cycl_phase = {}
   local dig_dir = {}     -- [id] = last heading, for the terrain probes
   local dig_hold = {}    -- [id] = frames left of "digging"
-  local dig = dig_settings(opts.dig, size)
+  local dig = dig_settings(opts.dig, size, offset, resolve)
   -- Roaming animals: WA draws the walk from the record `sprite` (the ground
   -- pose) and the flown art from `sheep.flight_1/2`. `roam` carries the ids
   -- the generator wrote, when there are any:
@@ -596,8 +619,33 @@ function M.flight(ctx, opts)
   -- anim = ..., ... }`) instead of the primary sheet. It is still WA's animal
   -- until Space, so this only takes over from the takeoff on.
   local roam_cfg = roam_ids and roam_ids.sheet and resolve(roam_ids, size, offset) or nil
+  local watch_keys = {}
+  local watch_seen = {}
+  local function add_watch_key(trigger)
+    if type(trigger) ~= "string" or trigger == "" or trigger == "time" then return end
+    local k = trigger == "either" and "space" or trigger
+    if not watch_seen[k] then
+      watch_seen[k] = true
+      watch_keys[#watch_keys + 1] = k
+    end
+  end
+  local function collect_swap_keys(cfg)
+    if type(cfg) ~= "table" or cfg == NATIVE then return end
+    if cfg.swap then add_watch_key(cfg.swap.trigger) end
+    if cfg.homing and cfg.homing.swap then add_watch_key(cfg.homing.swap.trigger) end
+  end
+  collect_swap_keys(main)
+  collect_swap_keys(bit_cfg)
+  collect_swap_keys(roam_cfg)
+  if dig and dig.swap_cfg then add_watch_key(dig.swap_cfg.trigger) end
+  for i = 1, #extra do collect_swap_keys(extra[i].cfg) end
+  for i = 1, #states do collect_swap_keys(states[i].cfg) end
+
   local flying = {}      -- [id] = true once WA has the animal airborne
   local armed = {}       -- [id] = Space was seen up since the missile appeared
+  local swapped = {}     -- [id][cfg] = true once that role's swap has triggered
+  local swap_armed = {}  -- [id][key] = true once that key was seen released
+  local swap_edge = {}   -- [id][key] = frame on which an armed key transitioned down
   local age = {}         -- [id] = frames since first sight, for homing ms
   local logged = {}      -- [id] = frames logged so far (opts.log)
   local gen = 0
@@ -625,6 +673,7 @@ function M.flight(ctx, opts)
       end
       if not follow[id] then
         kind[id], sig[id], age[id], armed[id] = nil, nil, nil, nil
+        swapped[id], swap_armed[id], swap_edge[id] = nil, nil, nil
         flying[id], logged[id], dig_dir[id], dig_hold[id] = nil, nil, nil, nil
         active[id], spin_ang[id], cycl_phase[id], roam_side[id] = nil, nil, nil, nil
         deferred[id], deferred_at[id] = nil, nil
@@ -716,12 +765,43 @@ function M.flight(ctx, opts)
       dig_hold[id] = nil
       flying[id] = nil
       armed[id] = nil
+      swapped[id] = nil
+      swap_armed[id] = nil
+      swap_edge[id] = nil
       logged[id] = nil
       age[id] = nil
       deferred[id], deferred_at[id] = nil, nil
       trail_lib.forget_all(id)
       b:remove()
     end
+  end
+
+  local function swap_art(cfg, id, ms, now, latch_key)
+    local sw = cfg and cfg.swap
+    if not sw then return cfg end
+    local lk = latch_key or cfg
+    local st = swapped[id]
+    if st and st[lk] then return sw end
+    local hit = false
+    local trig = sw.trigger
+    if trig == "time" then
+      hit = ms >= (sw.after_ms or 0)
+    elseif trig == "either" then
+      local ed = swap_edge[id]
+      hit = ms >= (sw.after_ms or 0) or (ed ~= nil and ed["space"] == now)
+    else
+      local ed = swap_edge[id]
+      hit = ed ~= nil and ed[trig] == now
+    end
+    if hit then
+      if not st then
+        st = {}
+        swapped[id] = st
+      end
+      st[lk] = true
+      return sw
+    end
+    return cfg
   end
 
   local function drop_follower(id)
@@ -816,6 +896,30 @@ function M.flight(ctx, opts)
         active[id] = NATIVE
         return
       end
+      if #watch_keys > 0 then
+        local keys = wa.world.keys and wa.world.keys() or nil
+        local armed_tbl = swap_armed[id]
+        if not armed_tbl then
+          armed_tbl = {}
+          swap_armed[id] = armed_tbl
+        end
+        local now_frame = frame_now()
+        for i = 1, #watch_keys do
+          local k = watch_keys[i]
+          local held = key_held(keys, k)
+          if not held then
+            armed_tbl[k] = true
+          elseif armed_tbl[k] then
+            local edge_tbl = swap_edge[id]
+            if not edge_tbl then
+              edge_tbl = {}
+              swap_edge[id] = edge_tbl
+            end
+            edge_tbl[k] = now_frame
+            armed_tbl[k] = false
+          end
+        end
+      end
       if m.sprite ~= 0 then sig[id] = m.sprite end   -- read BEFORE zeroing
       local cfg = pick(m, ent)
       if roam_cfg and ent.ident == "main" then cfg = roam_cfg end
@@ -845,7 +949,9 @@ function M.flight(ctx, opts)
       return
     end
     age[id] = (age[id] or 0) + 1
-    local cfg = homing_art(base, age[id] * MS_PER_FRAME)
+    local ms_now = age[id] * MS_PER_FRAME
+    local now_frame = frame_now()
+    local cfg = swap_art(homing_art(base, ms_now), id, ms_now, now_frame)
 
     -- Digging: terrain probes around the nose decide whether the round is in
     -- the land. When `dig = true`, it locks to `track` and cycles the owning
@@ -853,7 +959,15 @@ function M.flight(ctx, opts)
     -- `z`, or `sheet` in `dig = { ... }` overrides the owning role while in
     -- the dirt and reverts smoothly in open air.
     local digging = (dig and update_dig(m, dig, dig_dir, dig_hold)) or false
-    if digging and dig.sheet and dig.sheet ~= cfg.sheet then
+    local dig_swapped = false
+    if digging and dig and dig.swap_cfg then
+      local sw_cfg = swap_art({ swap = dig.swap_cfg }, id, ms_now, now_frame, dig)
+      if sw_cfg == dig.swap_cfg then
+        cfg = dig.swap_cfg
+        dig_swapped = true
+      end
+    end
+    if digging and not dig_swapped and dig.sheet and dig.sheet ~= cfg.sheet then
       local dig_cfg = {
         sheet = dig.sheet,
         anim = dig.anim or "track",
@@ -913,7 +1027,7 @@ function M.flight(ctx, opts)
     local active_scale = cfg.scale
     local active_z = cfg.z
 
-    if digging then
+    if digging and not dig_swapped then
       active_anim = dig.anim or "track"
       active_anim_type = dig.anim_type or ANIM_TYPE[active_anim]
       if dig.spin ~= nil then active_spin = dig.spin end
@@ -1016,7 +1130,7 @@ function M.flight(ctx, opts)
       b.x = m.x + ox * cr - oy * sr
       b.y = m.y + ox * sr + oy * cr
     end
-    local trail = (digging and dig.trail) or cfg.trail
+    local trail = (digging and not dig_swapped and dig.trail) or cfg.trail
     if trail then
       trail_lib.emit(trail, id, b.x, b.y, m.vx or 0, m.vy or 0,
         world_deg, b.facing, frame_now())

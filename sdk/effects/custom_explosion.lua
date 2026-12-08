@@ -54,7 +54,48 @@ local function play_sound(o)
   if s and s ~= false and o.owner then wa.sound.play(o.owner, s) end
 end
 
+local hurt_installed = false
+local hurt_ignored = nil
+
+local function ensure_hurt_guard()
+  if hurt_installed then return end
+  if wa and wa.on and wa.on.hurt then
+    hurt_installed = true
+    wa.on.hurt(function(hit)
+      if not hurt_ignored or hit.phase ~= "pre" then return end
+      local w = hit.worm
+      if w and w.id ~= nil and hurt_ignored[w.id] then
+        return "eat"
+      end
+    end)
+  end
+end
+
+local function build_ignored(o)
+  local ignored = {}
+  local has_ignored = false
+  local function add_id(v)
+    if type(v) == "number" then
+      ignored[v] = true
+      has_ignored = true
+    elseif (type(v) == "table" or type(v) == "userdata") and v.id ~= nil and v.id ~= 0 then
+      ignored[v.id] = true
+      has_ignored = true
+    end
+  end
+  if o.exclude_owner and o.owner ~= nil then
+    add_id(o.owner)
+  end
+  if type(o.ignore) == "table" then
+    for i = 1, #o.ignore do
+      add_id(o.ignore[i])
+    end
+  end
+  return has_ignored and ignored or nil
+end
+
 -- o = { x, y, damage, push, radius, hole, destroy, owner, sound,
+--       exclude_owner = bool, ignore = { worm_or_id, ... },
 --       effect = false | px_effects burst fields, fx = module }
 function M.explode(o)
   o = o or {}
@@ -62,6 +103,7 @@ function M.explode(o)
   if not x or not y then return 0 end
   local damage, push, radius, hole, effect_radius = numbers(o)
   local fx = o.fx or require("wf-lib/effects/px_effects")
+  local ignored = build_ignored(o)
   local hits = 0
 
   play_sound(o)
@@ -82,10 +124,20 @@ function M.explode(o)
     -- would be hit a second time here.
     local zero = {}
     for _, w in ipairs(wa.worms.all()) do
-      if w.hp <= 0 and not dead(w) then zero[w.id] = true end
+      if w.hp <= 0 and not dead(w) and not (ignored and ignored[w.id]) then
+        zero[w.id] = true
+      end
     end
-    hits = wa.world.blast{ owner = o.owner, x = x, y = y, damage = damage,
-      radius = math.ceil(radius), push_pct = push, kind = o.kind }
+    local prev_ignored = hurt_ignored
+    if ignored then
+      ensure_hurt_guard()
+      hurt_ignored = ignored
+    end
+    local ok, res = pcall(wa.world.blast, { owner = o.owner, x = x, y = y, damage = damage,
+      radius = math.ceil(radius), push_pct = push, kind = o.kind })
+    hurt_ignored = prev_ignored
+    if not ok then error(res) end
+    hits = res
     local r2 = radius * radius
     for _, w in ipairs(wa.worms.all()) do
       if zero[w.id] and not dead(w) then
@@ -114,7 +166,7 @@ function M.explode(o)
     local dose_radius = poison_area(o, radius, effect_radius)
     local r2 = dose_radius * dose_radius
     for _, w in ipairs(wa.worms.all()) do
-      if w.hp > 0 and not dead(w) then
+      if w.hp > 0 and not dead(w) and not (ignored and ignored[w.id]) then
         local dx, dy = (w.x or 0) - x, (w.y or 0) - y
         if dx * dx + dy * dy <= r2 then
           pcall(w.poison, w, poison)

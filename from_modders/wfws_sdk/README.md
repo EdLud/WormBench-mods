@@ -493,7 +493,7 @@ a hold needs no second library and the art follows the aim geometry exactly.
 
 ### The Space swing (`swing`)
 
-`swing = { ticks, finish, keys = { { t, angle, dx, dy, scale, frame, alpha, fade, ease }, ... } }`
+`swing = { ticks, keys = { { t, angle, dx, dy, scale, frame, alpha, fade, ease }, ... } }`
 plays a keyframed clip on the held art when the turn player presses Space. It is
 data, not Lua: `M.clip_pose` is a pure function of the ticks since the press, so
 the simulation decides *when* and the draw decides *how it looks*, from the same
@@ -515,7 +515,8 @@ arithmetic the editor's preview runs.
   turn timer stops for the clip, so a swing of any length plays in full and a
   worm can't walk away mid-cut. The aim and facing at the press are latched for
   the whole clip (a swing is one committed motion). When it ends the worm is
-  given back with `worm:release(0, 0)`; `finish = "end_turn"` then ends the turn.
+  given back with `worm:release(0, 0)`. The clip never sets the turn clock:
+  whether the turn ends stays with the scheme and the weapon's native handling.
 - **The art is drawn while the swing runs, not while the worm aims.** The draw
   pass keeps rendering the clip's quads for every tick even if WA has moved the
   worm out of its aim pose (which is what stopped a firing animation after a
@@ -542,12 +543,6 @@ arithmetic the editor's preview runs.
   `inout_quad`, `in_cubic`, `out_cubic`, `inout_cubic`, `out_back`,
   `out_elastic` and `hold`. A frame is an index, not a number to blend, so it
   steps at the end of the segment that names it.
-- **`finish = "end_turn"`** hands the turn back (`wa.world.set_turn_clock(0)`)
-  when the clip runs out. A weapon whose claim eats WA's fire
-  (`eat_fire = true`, which the editor writes whenever the swing is on) never
-  leaves a projectile, so without it the worm would sit in its aim pose for ever.
-  Leave it out (`finish = "none"`) when a hit box or a custom `on_fire` ends the
-  shot itself.
 
 ### The ghost trail (`swing.echo`)
 
