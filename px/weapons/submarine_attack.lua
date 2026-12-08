@@ -61,7 +61,7 @@ function weapon.setup()
     },
   }
 
-  local subs = {}
+  local subs = {} -- attacks under way, in the order they started
 
   local function sign(n)
     if n > 0 then return 1 elseif n < 0 then return -1 end
@@ -94,20 +94,26 @@ function weapon.setup()
     s.bomb_vx, s.bomb_vy, s.back = vx, -vy, back
   end
 
-  local function drop_bomb(s, a)
+  -- At the click: a speaker actor on a DLL up to 1.0.0, which plays sounds
+  -- only from a body.
+  local function play(s, sound)
+    wa.sound.play(s.speaker or { x = s.tx, y = s.ty }, sound)
+  end
+
+  local function drop_bomb(s)
     local x = s.tx - s.back * s.dir + sign(wa.random(-10, 10)) * wa.random(0, 15)
     wa.weapons.launch({
       weapon = "stock.bazooka", owner = s.owner, x = x, y = wa.world.water() - 2,
       vx = s.bomb_vx * s.dir, vy = s.bomb_vy, missile = BOMB,
     })
-    wa.sound.play(a, BOMB_SOUND)
+    play(s, BOMB_SOUND)
   end
 
-  local function plane_frame(s, a)
+  local function plane_frame(s)
     s.counter = s.counter + 1
     if s.counter >= FRAMES_BETWEEN then
       s.counter = 0
-      if s.drop > 0 and s.drop <= NUM_BOMBS then drop_bomb(s, a) end
+      if s.drop > 0 and s.drop <= NUM_BOMBS then drop_bomb(s) end
       s.drop = s.drop + 1
     end
     s.plane_x = s.plane_x + s.dir * PLANE_SPEED
@@ -116,14 +122,11 @@ function weapon.setup()
       or (s.dir < 0 and s.plane_x < -APPEAR_X))
   end
 
-  local function sub_frame(s, a)
+  -- One frame of an attack; false once it's over.
+  local function sub_frame(s)
     s.tick = s.tick + 1
     if s.before <= 0 then
-      if not plane_frame(s, a) then
-        subs[s.id] = nil
-        a:remove()
-        return
-      end
+      if not plane_frame(s) then return false end
       s.after = s.after - 1
       if s.after <= 0 then s.fade = math.min(255, s.fade + 2) end
     end
@@ -132,7 +135,26 @@ function weapon.setup()
       s.x = s.x0 + s.tick * 0.6 * s.dir
       s.y = s.y0 - 15.0 * math.sqrt(s.tick * 1.25)
     end
+    return true
   end
+
+  local function finish(s)
+    for i = #subs, 1, -1 do
+      if subs[i] == s then table.remove(subs, i) end
+    end
+  end
+
+  wa.on.frame(function()
+    local kept = 0
+    for i = 1, #subs do
+      local s = subs[i]
+      subs[i] = nil
+      if s.speaker or sub_frame(s) then
+        kept = kept + 1
+        subs[kept] = s
+      end
+    end
+  end)
 
   shared.submarine_click = function(ev)
     local water = wa.world.water()
@@ -143,19 +165,25 @@ function weapon.setup()
     s.x0, s.y0 = ev.x - (110 + s.back) * dir, water + 220
     s.x, s.y = s.x0, s.y0
     plane_start(s, water, wa.world.size().w)
-    local a = wa.actors.spawn({
-      sprite = false, owner = ev.worm, x = ev.x, y = ev.y, on = function(a) sub_frame(s, a) end,
+    subs[#subs + 1] = s
+    if pcall(wa.sound.play, { x = ev.x, y = ev.y }, SUB_SOUND) then return end
+    s.speaker = wa.actors.spawn({
+      sprite = false, owner = ev.worm, x = ev.x, y = ev.y,
+      on = function(a)
+        if not sub_frame(s) then
+          finish(s)
+          a:remove()
+        end
+      end,
     })
-    s.id = a.id
-    subs[s.id] = s
-    wa.sound.play(a, SUB_SOUND)
+    wa.sound.play(s.speaker, SUB_SOUND)
   end
 
   local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
   local ROT = math.pi / 4 * 0.75
   if wa.on.draw and wa.draw.quad then
     wa.on.draw(function()
-      for _, s in pairs(subs) do
+      for _, s in ipairs(subs) do
         local rot = ROT * s.dir
         local c, sn = math.cos(rot), math.sin(rot)
         local h = SIZE / 2

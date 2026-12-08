@@ -38,6 +38,11 @@ function weapon.setup()
   local PLANE = "airjetb"
   local PLANE_SOUND = 52 -- WA's air strike sound (its Sound)
   local PLANE_EDGE = 16 -- PX's PlaneAppearXOffset
+  local rider_art = require("lib/rider_art")
+  -- After 1.0.0 the plane is drawn in wa.on.draw and its sound is a voice at
+  -- the plane; on 1.0.0 it's an actor.
+  local drawn = rider_art.sized()
+  local planes = {} -- strikes in flight, in the order they started
 
   local function drift(y0, y1, vx)
     local g = wa.world.gravity()
@@ -68,6 +73,11 @@ function weapon.setup()
       lead = lead + 1
     end
     local x0 = drops[1] - lead * STRIKE_SPACING * dir
+    if drawn then
+      planes[#planes + 1] = { worm = ev.worm, drops = drops, lead = lead, dir = dir, step = 0, x0 = x0,
+        x = x0, px = x0, y = y0, width = width, voice = wa.sound.play({ x = x0, y = y0 }, PLANE_SOUND) }
+      return
+    end
     local step = 0
     local plane = wa.actors.spawn({
       sprite = PLANE, x = x0, y = y0, owner = ev.worm,
@@ -86,6 +96,46 @@ function weapon.setup()
     plane.facing = -dir
     wa.sound.play(plane, PLANE_SOUND)
   end
+
+  if not drawn then return end
+  wa.assets.load{ wa_sprites = { PLANE } }
+
+  -- A ball at each drop point the plane passes, then on to the next point;
+  -- false once it has left the map.
+  local function fly(p)
+    local k = p.step - p.lead + 1
+    if k >= 1 and k <= STRIKE_BALLS then
+      spawn_ball(p.worm, p.drops[k], p.y, STRIKE_SPEED * p.dir, 0)
+    end
+    p.step = p.step + 1
+    p.px, p.x = p.x, p.x0 + p.step * STRIKE_SPACING * p.dir
+    return not ((p.dir > 0 and p.x > p.width + PLANE_EDGE) or (p.dir < 0 and p.x < -PLANE_EDGE))
+  end
+
+  wa.on.frame(function()
+    local kept = 0
+    for i = 1, #planes do
+      local p = planes[i]
+      planes[i] = nil
+      if fly(p) then
+        p.voice:move(p.x, p.y)
+        kept = kept + 1
+        planes[kept] = p
+      end
+    end
+  end)
+
+  local brush = wa.draw.brush{ sprite = PLANE, depth = wa.depth.BEHIND_TERRAIN }
+  wa.on.draw(function()
+    if #planes == 0 then return end
+    local w, h, f = brush.width, brush.height, wa.draw.fraction()
+    if not w then return end
+    for i = 1, #planes do
+      local p = planes[i]
+      -- The stock sprite faces left: mirrored flying right.
+      rider_art.draw(brush, nil, p.x + (p.x - p.px) * f, p.y, w, h, 0, 0, p.dir > 0)
+    end
+  end)
 end
 
 return weapon

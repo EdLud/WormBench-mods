@@ -2,6 +2,8 @@
 
 local lights = require("lib/lights")
 local ART = "sprites/far_sight/"
+local REVEAL = "sounds/far_sight/reveal.wav"
+local RADIUS = 155
 
 return {
   defaults = {ammo = {round_start = 2}, delay = 0},
@@ -33,7 +35,7 @@ return {
       end},
       handling = {remember_selection = false, ends_turn = false, retreat = 3000},
       sprites = {ART .. "reveal.png"},
-      sounds = {"sounds/far_sight/reveal.wav"},
+      sounds = {REVEAL},
       params = {gpu_prefix = ART},
       on_click = function(ev)
         local worm = ev.worm
@@ -42,15 +44,18 @@ return {
           require("wf-lib/tooltip").notice(worm, "Far Sight can't be placed\ninside terrain.")
           return
         end
-        local actor = wa.actors.spawn{
-          owner = ev.worm, sprite = false, x = ev.x, y = ev.y,
-          persist = true,
-        }
-        lights.attach(actor, 155, terrain_blocking)
+        local marker = {x = ev.x, y = ev.y, colour = lights.colour(worm), born = wa.world.frame()}
+        if pcall(wa.sound.play, {x = ev.x, y = ev.y}, REVEAL) then
+          marker.light = wa.fog.light(lights.spec(RADIUS, terrain_blocking, {x = ev.x, y = ev.y, owner = worm}))
+        else
+          -- A DLL up to 1.0.0 plays sounds only from a body: the light's own actor.
+          local actor = wa.actors.spawn{owner = worm, sprite = false, x = ev.x, y = ev.y, persist = true}
+          lights.attach(actor, RADIUS, terrain_blocking)
+          marker.actor, marker.id = actor, actor.id
+          wa.sound.play(actor, REVEAL)
+        end
         worm:ammo(ctx.id, -1)
-        markers[#markers + 1] = {actor = actor, id = actor.id,
-          colour = lights.colour(ev.worm), born = wa.world.frame()}
-        wa.sound.play(actor, "sounds/far_sight/reveal.wav")
+        markers[#markers + 1] = marker
       end,
     }
     wa.on.turn_start(function(ev) start_cursor(ev.worm) end)
@@ -61,11 +66,11 @@ return {
       for i = #markers, 1, -1 do
         local marker = markers[i]
         local actor = marker.actor
-        if actor.id ~= marker.id then
+        if actor and actor.id ~= marker.id then
           table.remove(markers, i)
-        elseif actor.y >= water - 1 then
+        elseif marker.y >= water - 1 then
           -- Rising water puts it out a pixel before it reaches it.
-          actor.light = false
+          if actor then actor.light = false else marker.light:remove() end
           table.remove(markers, i)
         else
           local age = tick - marker.born
@@ -76,7 +81,7 @@ return {
             local half, turn = 150 * ring.scale, ring.turn * math.pi * 2
             local s, c = math.sin(turn), math.cos(turn)
             local function point(x, y)
-              return {actor.x + x * c - y * s, actor.y + x * s + y * c}
+              return {marker.x + x * c - y * s, marker.y + x * s + y * c}
             end
             wa.draw.quad{sprite = ART .. "reveal.png", frame = 0,
               depth = wa.depth.OBJECTS, blend = "add", color = 0xFF000000 | marker.colour,

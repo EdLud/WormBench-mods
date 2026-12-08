@@ -49,7 +49,11 @@ local function mock()
       return a
     end },
     magnetism = { field = function(spec) M.fields[#M.fields + 1] = spec; return spec end },
-    sound = { play = function(target, s, p) M.sounds[#M.sounds + 1] = { target, s, p } end },
+    sound = { play = function(target, s, p)
+      -- A DLL up to 1.0.0 plays only from a body, and refuses a point.
+      if M.bodies_only and target.spec == nil then error("not a body") end
+      M.sounds[#M.sounds + 1] = { target, s, p }
+    end },
     view = { ripple = function(r) M.ripples[#M.ripples + 1] = r end },
     draw = { quad = function(q) M.quads[#M.quads + 1] = q end, fraction = function() return 0 end },
     on = {
@@ -101,9 +105,9 @@ do
   local mine = { id = 9, x = 500, y = 200, vx = 0, vy = 0 }
   M.mines[1] = mine
   local v = vortex.start(500, 300, owner)
-  check("a hole and its speaker, both the owner's", v and #M.actors == 2 and M.actors[1].spec.owner == owner
-    and M.actors[2].spec.owner == owner)
-  check("the void sound plays at once", M.sounds[1] and M.sounds[1][2] == "sounds/oil_drums/black_hole.wav")
+  check("a hole, the owner's", v and #M.actors == 1 and M.actors[1].spec.owner == owner)
+  check("the void sound plays at once, at the hole", M.sounds[1] and M.sounds[1][2] == "sounds/oil_drums/black_hole.wav"
+    and M.sounds[1][1].x == 500 and M.sounds[1][1].y == 300 and M.sounds[1][3] == 10)
   check("an attract field of half the grenade's reach", M.fields[1] and M.fields[1].range == 175
     and M.fields[1].polarity == "attract" and M.fields[1].native == false)
   for _ = 1, 60 do step() end
@@ -155,9 +159,21 @@ do
   check("the hole goes 4 frames on", M.actors[1].dead and #vortex.vortices == 0)
 end
 
+print("vortex: a DLL that plays sounds only from a body")
+do
+  local vortex = mock()
+  M.bodies_only = true
+  local owner = worm(1, 0, 0)
+  vortex.start(500, 300, owner)
+  local speaker = M.actors[2]
+  check("a hidden speaker at the hole plays the sound", speaker and speaker.spec.x == 500 and speaker.spec.y == 300
+    and M.sounds[1] and M.sounds[1][1] == speaker and M.sounds[1][2] == "sounds/oil_drums/black_hole.wav")
+end
+
 print("vortex: no team's")
 do
   local vortex = mock()
+  M.bodies_only = true
   vortex.start(500, 300, nil)
   check("its actors are no team's", M.actors[1].spec.owner == "none" and M.actors[2].spec.owner == "none")
   for _ = 1, vortex.BLAST_AT do step() end

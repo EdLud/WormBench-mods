@@ -211,10 +211,11 @@ local function scatter(v)
   end
 end
 
--- The void sound at the hole, on a hidden speaker that frees itself once the
--- clip has run (8.6 s, past the blast).
+-- The void sound at the hole. A DLL up to 1.0.0 plays only from a body: a
+-- hidden speaker that frees itself once the clip has run (8.6 s, past the blast).
 local SOUND_LIFE = 450
 local function play_at(x, y, owner)
+  if pcall(wa.sound.play, { x = x, y = y }, M.SOUND, 10) then return end
   local born = wa.world.frame()
   local a = wa.actors.spawn{
     sprite = false, visible = false, owner = owner or "none", x = x, y = y, persist = true,

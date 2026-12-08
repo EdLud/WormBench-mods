@@ -699,6 +699,12 @@ local function new_match(opts)
           end
           if not registered then unregistered_sounds[name] = true end
         end
+        -- A point (after 1.0.0) plays with no body and returns its voice.
+        if target.kind == nil and target.id == nil then
+          local voice = { x = target.x, y = target.y }
+          function voice:move(x, y) self.x, self.y = x, y end
+          return voice
+        end
       end,
     },
     actors = {
@@ -3770,36 +3776,60 @@ do
   local function run(n)
     for _ = 1, n do
       for _, a in ipairs(M.spawned or {}) do if not a.dead then a.on(a) end end
+      if M.game_frame then M.game_frame() end
+    end
+  end
+  -- The plane as drawn now: its quad, if it is on the map.
+  local function plane_drawn()
+    M.quads = {}
+    M.draw()
+    for _, q in ipairs(M.quads) do
+      if q.sprite == "airjetb" then
+        -- Corners running the other way round: drawn mirrored.
+        local p1, p2, p4 = q.points[1], q.points[2], q.points[4]
+        q.mirrored = (p2[1] - p1[1]) * (p4[2] - p1[2]) - (p2[2] - p1[2]) * (p4[1] - p1[1]) < 0
+        return q
+      end
     end
   end
   -- The click, then the plane flown until it has dropped its three balls:
-  -- the plane, and each ball with where it was dropped and the plane's x then.
+  -- the plane's sound, and each ball with where it was dropped and the plane's x then.
   local function strike(ev)
-    M.spawned, M.sounds = {}, {}
-    local spawn, balls, plane = wa.actors.spawn, {}, nil
+    M.spawned, M.sounds, M.sound_targets = {}, {}, {}
+    local spawn, balls, voice = wa.actors.spawn, {}, nil
     wa.actors.spawn = function(s)
       local a = spawn(s)
       if s.sprite == "sprites/bowling_ball/ball.png" then
-        balls[#balls + 1] = { a = a, x = s.x, y = s.y, plane_x = plane and plane.x }
+        balls[#balls + 1] = { a = a, x = s.x, y = s.y, plane_x = voice and voice.x }
       end
       return a
     end
+    local play = wa.sound.play
+    wa.sound.play = function(...)
+      local v = play(...)
+      voice = voice or v
+      return v
+    end
     spec.on_click(ev)
-    plane = M.spawned[1]
+    wa.sound.play = play
+    local first = plane_drawn()
     local frames = 0
     while #balls < 3 and frames < 200 do run(1); frames = frames + 1 end
     wa.actors.spawn = spawn
-    return plane, balls, frames
+    return first, voice, balls, frames
   end
   local w = worm(16)
   M.gravity = (1 / 4)
   M.solid = function(_, y) return y >= 200 end
   -- WA's arrow turned to the right-to-left: the shot's x speed negative.
   -- The click is on the floor.
-  local plane, balls, frames = strike({ worm = w, x = 300, y = 200, vx = -5, vy = 0 })
-  check("WA's air strike jet flies in from off the map's right edge, facing left, with WA's air strike sound",
-    plane and plane.sprite == "airjetb" and plane.facing == 1 and plane.y == -128
-    and M.sounds[1] == 52 and frames > 10, frames)
+  local plane, voice, balls, frames = strike({ worm = w, x = 300, y = 200, vx = -5, vy = 0 })
+  local plane_x = plane and (plane.points[1][1] + plane.points[3][1]) / 2
+  check("WA's air strike jet flies in from off the map's right edge, facing left, drawn behind the terrain",
+    plane and not plane.mirrored and plane.depth == wa.depth.BEHIND_TERRAIN and plane_x > 300 and frames > 10
+    and (plane.points[1][2] + plane.points[3][2]) / 2 == -128, frames)
+  check("with WA's air strike sound, played at the plane and moved with it",
+    M.sounds[1] == 52 and voice and voice.y == -128 and voice.x < plane_x)
   local xs = {}
   for i, b in ipairs(balls) do xs[i] = b.x // 1 end
   check("three balls 48 apart from PX's plane height, set back upwind of the click, dropped as it passes",
@@ -3817,7 +3847,7 @@ do
   end
   check("the middle ball comes down on the click", landed_x and math.abs(landed_x - 300) <= 6,
     landed_x and tostring(landed_x))
-  check("the plane gone past the left edge", plane.dead)
+  check("the plane gone past the left edge", plane_drawn() == nil and voice.x < 0)
   check("drawn in front of the terrain", ball.depth == wa.depth.OBJECTS)
   run(600)
   local rest = ball.y
@@ -3837,10 +3867,10 @@ do
   M.gravity = (1 / 4)
   M.solid = function(x, y) return 2 * (y // 1) >= 400 + x // 1 end
   -- No arrow pressed: the strike comes from the left (x speed 0 or more).
-  plane, balls = strike({ worm = w, x = 200, y = 0, vx = 0, vy = 0 })
+  plane, voice, balls = strike({ worm = w, x = 200, y = 0, vx = 0, vy = 0 })
   ball = balls[2].a
   local start2 = balls[2].x
-  check("unturned, the strike comes from the left: its jet mirrored", plane.facing == -1
+  check("unturned, the strike comes from the left: its jet mirrored", plane and plane.mirrored
     and start2 < 200 and balls[1].x < balls[2].x and ball.x > start2)
   run(120)
   local landed = ball.x
@@ -4105,29 +4135,36 @@ do
     and spec.wep == "weps/mine_strike.wep" and spec.panel_icon == "sprites/submarine_attack/icon.png"
     and type(spec.on_click) == "function" and spec.on_select and spec.on_select.cursor)
   local SHEET = "sprites/submarine_attack/submarine.png"
+  local function sub_quad()
+    M.quads = {}
+    M.draw()
+    for _, q in ipairs(M.quads) do
+      if q.sprite == SHEET then return q end
+    end
+  end
   local function attack(vx, y)
-    M.water, M.launched, M.sounds, M.quads = 600, {}, {}, {}
+    M.water, M.launched, M.sounds, M.sound_targets = 600, {}, {}, {}
     M.gravity = 15728 / 65536 -- the scheme's default
     local before = #(M.spawned or {})
     spec.on_click({ worm = worm(16), x = 1000, y = y or 400, vx = vx, sky = wa.world.sky() })
-    local a = M.spawned[#M.spawned]
-    local r = { actor = #M.spawned == before + 1 and a, at = {}, sounds = M.sounds }
-    M.draw()
-    r.first_quad = M.quads[1]
+    local r = { actors = #(M.spawned or {}) - before, at = {}, sounds = M.sounds, targets = M.sound_targets }
+    r.first_quad = sub_quad()
     -- Until the invisible plane leaves the map, or long past it.
     for f = 1, 400 do
-      if a.dead then break end
       local n = #M.launched
-      a.on(a)
+      M.game_frame()
       if #M.launched > n then r.at[#r.at + 1] = f end
       r.frames = f
+      if not sub_quad() then r.over = true; break end
     end
     M.quads = {}
     return r
   end
   local r = attack(1)
-  check("one actor runs the strike, the submarine's sound plays at the click",
-    r.actor and r.sounds[1] == "sounds/submarine_attack/substrike.wav")
+  local at_click = #r.targets == 21
+  for _, t in ipairs(r.targets) do at_click = at_click and t.x == 1000 and t.y == 400 and t.kind == nil end
+  check("no actor runs the strike; the submarine's sound and each missile's play at the click",
+    r.actors == 0 and r.sounds[1] == "sounds/submarine_attack/substrike.wav" and at_click)
   -- PxAirstrike: 20 bombs, 3 frames apart, after 120 frames; the plane starts
   -- 12 bomb slots before the click (x 1000 on a 2000-wide map).
   local even = #r.at == 20
@@ -4169,7 +4206,7 @@ do
     if s == "sounds/submarine_attack/substrikem.wav" then bombs = bombs + 1 end
   end
   check("each missile its sound", bombs == 20)
-  check("over when the plane leaves the map, at frame 332", r.frames == 332 and r.actor.dead, tostring(r.frames))
+  check("over when the plane leaves the map, at frame 332", r.frames == 332 and r.over, tostring(r.frames))
   local q = r.first_quad
   check("the submarine drawn in front of the water, tinted, opaque at first", q and q.sprite == SHEET
     and q.depth == 0x20000 and q.color == 0xFF7878FF and q.points[1][1] < q.points[2][1])

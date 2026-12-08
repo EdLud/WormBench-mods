@@ -9,6 +9,7 @@ end
 local lantern = require("weapons/lantern")
 local sight = require("weapons/far_sight")
 local claims, actors, draws, sounds, hooks, frame = {}, {}, {}, {}, {}, 0
+local lights, bodies_only = {}, true
 local solid, solid_reads, denied, water = false, 0, 0, 2000
 wa = {
   depth = {OBJECTS = 5},
@@ -31,7 +32,17 @@ wa = {
     return actor
   end},
   draw = {quad = function(spec) draws[#draws + 1] = spec end},
-  sound = {play = function(target, path) sounds[#sounds + 1] = {target, path} end},
+  sound = {play = function(target, path)
+    -- A DLL up to 1.0.0 plays only from a body, and refuses a point.
+    if bodies_only and target.spec == nil and target.remove == nil then error("not a body") end
+    sounds[#sounds + 1] = {target, path}
+  end},
+  fog = {light = function(spec)
+    local light = {spec = spec}
+    function light:remove() self.removed = true end
+    lights[#lights + 1] = light
+    return light
+  end},
   world = {frame = function() return frame end, water = function() return water end, keys = function() return {shift = false} end},
   on = {turn_start = function() end, turn_end = function() end, draw = function(fn) hooks[#hooks + 1] = fn end,
     missile_frame = function(fn) hooks.missile = fn end},
@@ -169,5 +180,36 @@ assert(solid_reads == reads and not actors[3].light.shadow_cast)
 ammo = -1
 spec.on_click{worm = owner, x = 500.5, y = 300.25}
 assert(#actors == 4 and ammo == -1 and spent == 3)
+
+-- After 1.0.0: a free light and the reveal sound at the point, no actor.
+bodies_only = false
+sight.install{id = "px.far_sight", option = function() return true end}
+spec = claims[4]
+local before = #actors
+sounds, draws = {}, {}
+solid, ammo = false, 2
+spec.on_click{worm = owner, x = 500.5, y = 300.25}
+local light = lights[1]
+assert(#actors == before and ammo == 1, "no actor")
+assert(sounds[1][1].x == 500.5 and sounds[1][1].y == 300.25 and sounds[1][1].spec == nil
+  and sounds[1][2] == "sounds/far_sight/reveal.wav", "the reveal sound at the point")
+assert(light and light.spec.x == 500.5 and light.spec.y == 300.25 and light.spec.owner == owner
+  and light.spec.circle == 155 and light.spec.seen_by == "owner" and light.spec.shadow_cast
+  and light.spec.cone.length == 0 and not light.spec.discover, "the same light, free, its owner's side's")
+hooks[#hooks]()
+assert(#draws == 2, "its rings drawn")
+owner.hp = 0
+draws = {}
+hooks[#hooks]()
+assert(#draws == 2 and not light.removed, "the planter's death doesn't put it out")
+owner.hp = 100
+water = 301.25
+draws = {}
+hooks[#hooks]()
+assert(#draws == 0 and light.removed, "rising water puts it out a pixel before it")
+draws = {}
+hooks[#hooks]()
+assert(#draws == 0, "and it stops drawing")
+water = 2000
 
 print("Mole Shopper lights, lifetimes and throw velocity passed")

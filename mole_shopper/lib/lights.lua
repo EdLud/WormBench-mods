@@ -7,14 +7,22 @@ function M.colour(worm)
   return colours[(worm.alliance or 0) + 1] or 0xFFFFFF
 end
 
-function M.attach(actor, radius, terrain_blocking)
-  actor.light = {
+-- A circle of light seen by its owner's side; `extra` adds keys (a free
+-- light's place and owner).
+function M.spec(radius, terrain_blocking, extra)
+  local spec = {
     circle = radius,
     cone = {length = 0},
     shadow_cast = terrain_blocking ~= false,
     seen_by = "owner",
     discover = false,
   }
+  for k, v in pairs(extra or {}) do spec[k] = v end
+  return spec
+end
+
+function M.attach(actor, radius, terrain_blocking)
+  actor.light = M.spec(radius, terrain_blocking)
 end
 
 return M

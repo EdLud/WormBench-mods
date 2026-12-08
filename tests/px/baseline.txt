@@ -59,7 +59,7 @@ cluster_bomb { cluster_sprite = "sprites/windy_cluster/cluster.png", clusters = 
 # hooks registered, by event
 contact 3
 death 1
-draw 19
+draw 20
 hud 1
 hurt 1
 missile_frame 5
