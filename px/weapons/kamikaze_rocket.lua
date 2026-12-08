@@ -72,7 +72,10 @@ function weapon.setup()
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON then
-      if worm.weapon ~= "px.kamikaze_rocket" or require("lib/tool_fire")(worm) then return end
+      if worm.weapon ~= "px.kamikaze_rocket" then return end
+      -- Off the rope, Space throws it again (StartFiring, 0x51BEF8). In a jump or fall WA
+      -- fires the selected weapon, and its Kamikaze goes there too, so the same rules apply.
+      if worm.state == "after_rope" and not worm.taken then return end
       if not wa.world.keys().ctrl then
         require("lib/weapon_hint").notice(worm, "Hold Ctrl and press Space\nto use the Kamikaze Rocket.")
         return "eat"

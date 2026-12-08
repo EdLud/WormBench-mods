@@ -2850,6 +2850,20 @@ do
   M.message(w, wa.msg.FRAME_FINISH)
   check("when WA's Kamikaze ends, the worm is shown again and the rocket gone",
     w.visible == true and next(require("lib/shared").kamikaze_rockets) == nil)
+  -- Mid-air WA fires its Kamikaze too: the same Ctrl and the same rocket.
+  w.x, w.y, w.visible, w.state = 100, 100, true, "jumping"
+  M.ctrl = false
+  check("in a jump, without Ctrl the fire is eaten too", M.message(w, wa.msg.FIRE_WEAPON) == "eat")
+  M.ctrl = true
+  check("in a jump, with Ctrl it fires", M.message(w, wa.msg.FIRE_WEAPON) == nil)
+  w.state = "kamikaze"
+  M.message(w, wa.msg.FRAME_FINISH)
+  check("and the rocket flies from there", w.x == 108 and w.visible == false, w.x .. "," .. w.y)
+  w.state = nil
+  M.message(w, wa.msg.FRAME_FINISH)
+  w.visible, w.state = true, "after_rope"
+  M.ctrl = false
+  check("just off the rope Space is the rope's: nothing eaten", M.message(w, wa.msg.FIRE_WEAPON) == nil)
   M.ctrl, M.water = nil, nil
 end
 
