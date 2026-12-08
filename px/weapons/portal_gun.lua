@@ -79,11 +79,14 @@ function weapon.setup()
         for colour = 1,2 do effects:ambient(pair[colour]) end
       end
     end
+    -- Forget the exits of bodies that are gone, keyed "kind:id" as the
+    -- network keys them: a body still in its exit portal keeps its exit.
     if network.age % 150 == 0 then
       local alive = {}
       for _, worm in ipairs(wa.worms.all()) do alive["worm:" .. worm.id] = true end
-      for _, list in ipairs({wa.missiles, wa.mines, wa.crates, wa.oil, wa.graves, wa.arrows}) do
-        for _, body in ipairs(list.all()) do alive[body.id] = true end
+      for _, list in ipairs({ {"missile", wa.missiles}, {"mine", wa.mines}, {"crate", wa.crates},
+          {"oil", wa.oil}, {"grave", wa.graves}, {"arrow", wa.arrows} }) do
+        for _, body in ipairs(list[2].all()) do alive[list[1] .. ":" .. body.id] = true end
       end
       if shared.portal_bowling_balls then
         for _, body in ipairs(shared.portal_bowling_balls()) do alive["actor:" .. body.id] = true end
