@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.23.0"
+version = "0.24.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -148,6 +148,15 @@ type = "bool"
 default = false
 label = "Changing wind"
 description = "During turns the wind moves to a new random strength every 10 to 20 seconds."
+
+[[components.options]]
+key = "grave_gravity"
+type = "int"
+default = 0
+min = 0
+max = 100
+label = "Grave gravity (%)"
+description = "Graves in the air are pulled down by this share of the match's gravity, on top of the gravity WA gives them. For schemes whose RubberWorm gravity leaves graves floating: 100 makes them fall as usual. 0 is off."
 
 # +N Seconds: extra turn time from utility crates.
 # instant utilities.
