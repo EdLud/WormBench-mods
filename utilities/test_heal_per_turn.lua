@@ -14,6 +14,7 @@ env.require = function(name) return assert(loadfile(root .. name .. ".lua", "t",
 local install = assert(loadfile(root .. "features/utilities.lua", "t", env))()
 install{ option = function(key)
   if key == "heal_per_turn" then return 10 end
+  if key == "grave_gravity" then return 0 end
   return false
 end }
 

@@ -25,7 +25,7 @@ for _, instant in ipairs({ "off", "settled", "in_flight", true }) do
     end
     local install = assert(loadfile(root .. "features/utilities.lua", "t", env))()
     install{ option = function(key)
-      if key == "heal_per_turn" then return 0 end
+      if key == "heal_per_turn" or key == "grave_gravity" then return 0 end
       if key == "instant_death" then return instant end
       if key == "live_hp" then return live_hp end
       return false

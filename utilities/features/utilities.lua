@@ -48,6 +48,12 @@ return function(ctx)
     on[#on + 1] = "damage_numbers"
   end
 
+  local grave_gravity = ctx.option("grave_gravity")
+  if grave_gravity > 0 then
+    require("features/grave_gravity")(grave_gravity)
+    on[#on + 1] = "grave_gravity"
+  end
+
   if ctx.option("fps_counter") and wa.hud.fps_counter then
     wa.hud.fps_counter()
     on[#on + 1] = "fps_counter"
