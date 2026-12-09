@@ -18,6 +18,8 @@ M.SOUNDS = {
   NS .. "sounds/bzz3.wav",
   NS .. "sounds/bzz4.wav",
 }
+-- A carrying map bee's hum, looped (see `hum`), in place of the buzzes.
+M.HUM = NS .. "sounds/bzz5.wav"
 M.HAT = NS .. "sprites/gray_hat.png"
 M.ANGRY_GLOW = NS .. "sprites/angry_glow.png"
 
@@ -1187,7 +1189,7 @@ function mapBee.ride(a, s)
       mapBee.dropRider(s, 0, 0)
     end
   end
-  if s.ticks % 15 == 0 then playBuzz(a) end
+  if s.ticks % 15 == 0 then playBuzz(a, s.hum ~= nil) end
 end
 
 -- A waiting bee's way to its drop point with a worm under it, from its place,
@@ -1268,7 +1270,7 @@ function mapBee.carry(a, s)
       and w:take({ turn = "run" }) then
     s.rider, s.phase, s.lag = w, "ride", 0
     s.rpath, s.rpathI, s.rjob, s.rbest = s.ridePath, 1, nil, nil
-    playBuzz(a)
+    playBuzz(a, s.hum ~= nil)
     log("[BEE] map: took worm " .. tostring(w.id))
   end
 end
@@ -1326,7 +1328,8 @@ local function think(a, s, step)
   if s.spin or s.softSpin then
     -- The spin a bee's launch starts on its first frame is silent: a swarm
     -- placed at the round's start would buzz all at once.
-    if s.spinN == 0 then playBuzz(a, s.launched) end
+    -- A humming bee's hum follows the spin's speed instead.
+    if s.spinN == 0 then playBuzz(a, s.launched or s.hum ~= nil) end
     s.rot = (s.rot + (s.dead and 9 or 7)) % 360
     turn(a, s, s.rot)
     s.gfxAngle = s.rot
@@ -1507,6 +1510,32 @@ local function nearFoe(s)
   return w ~= nil and distPx(s, w.x, w.y) < CONTACT_RADIUS_PX * 2
 end
 
+-- A carrying map bee hums all the while instead of buzzing: the louder the
+-- faster it flies, silent as it hovers, a little higher as it speeds up. Full
+-- volume at its flying speed. A DLL without wa.sound.loop keeps the buzzes.
+ROUTE.HUM = { FADE_MS = 80, STOP_MS = 150, LOW = 0.95, RISE = 0.07 }
+
+function mapBee.hum(a, s)
+  local HUM = ROUTE.HUM
+  if not s.home or not wa.sound.loop then return end
+  if s.dead or s.inWater or state[s.id] ~= s then
+    if s.hum then s.hum:stop({ fade_ms = HUM.STOP_MS }) end
+    s.hum = nil
+    return
+  end
+  local t = speedOf(s) / (ROUTE.SPEED * SPEED_SCALE * s.chaseScale)
+  local v = math.min(1, t)
+  v = v * (2 - v) -- quick to rise from a hover
+  local pitch = HUM.LOW + HUM.RISE * math.min(1.5, t)
+  if not s.hum then
+    s.hum = wa.sound.loop(a, M.HUM, { volume = v, pitch = pitch, fade_ms = HUM.FADE_MS })
+    s.humV, s.humP = v, pitch
+  elseif math.abs(v - s.humV) > 0.01 or math.abs(pitch - s.humP) > 0.002 then
+    s.hum:set({ volume = v, pitch = pitch, fade_ms = HUM.FADE_MS })
+    s.humV, s.humP = v, pitch
+  end
+end
+
 local function brain(a, s, ev)
   if not s or state[s.id] ~= s then return end
   s.asleep = false
@@ -1528,6 +1557,7 @@ local function brain(a, s, ev)
   end
   think(a, s, step)
   s.launched = nil
+  mapBee.hum(a, s)
   if state[s.id] == s then
     -- A carrying bee keeps to its ride's path, which leaves the worm under it room.
     if not (s.sting or s.inWater or s.rider) then keepClear(s, nearFoe(s)) end
@@ -1928,7 +1958,9 @@ function M.install_map()
     end
   end
   if #list == 0 then return end
-  wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
+  local sounds = { M.HUM } -- a carrying bee's
+  for _, snd in ipairs(M.SOUNDS) do sounds[#sounds + 1] = snd end
+  wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = sounds,
                    gpu_prefix = NS .. "sprites/" })
   loadHealthLabel()
   installHat()

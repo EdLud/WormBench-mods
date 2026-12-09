@@ -283,6 +283,57 @@ do
   check("nor at once at the next turn's start", not rider.taken)
 end
 
+print("map bees: a carry hums")
+do
+  -- A carry's flight with the worm, counting buzzes and following its hum.
+  local function ride(with_loop)
+    local buzzes, hum = 0, nil
+    wa.sound.play = function(_, snd)
+      if type(snd) == "string" and snd:find("bzz", 1, true) then buzzes = buzzes + 1 end
+    end
+    wa.sound.loop = with_loop and function(target, path, opts)
+      hum = { target = target, path = path, volume = opts.volume, pitch = opts.pitch, top = 0,
+        pitches = {}, stopped = false }
+      function hum:set(t)
+        self.volume, self.pitch = t.volume or self.volume, t.pitch or self.pitch
+      end
+      function hum:stop() self.stopped = true end
+      return hum
+    end or nil
+    local floor = { { 0, 1300, 4000, 1600 } }
+    local rider = worm(1, 1, 1200, 1292, true)
+    match({ bee_object("carry", 1000, 1262, { drop = { x = 1400, y = 1290 } }) }, { rider }, floor)
+    local a = actors[1]
+    step(60)
+    local waiting = hum and hum.volume
+    rider.x = 1005
+    for _ = 1, 400 do
+      step(1)
+      if hum then
+        hum.top = math.max(hum.top, hum.volume)
+        hum.pitches[#hum.pitches + 1] = hum.pitch
+      end
+    end
+    return a, buzzes, hum, waiting, rider
+  end
+
+  local a, buzzes, hum, waiting = ride(true)
+  check("hums at the bee, bzz5", hum and hum.target == a and hum.path:find("bzz5.wav", 1, true) ~= nil)
+  check("no buzzes while it hums", buzzes == 0, buzzes)
+  check("near silent while it waits", waiting < 0.05, waiting)
+  check("loud as it flies with the worm", hum.top > 0.9, hum.top)
+  local lo, hi = math.huge, 0
+  for _, p in ipairs(hum.pitches) do lo, hi = math.min(lo, p), math.max(hi, p) end
+  check("its pitch moves, a little", hi > lo and lo >= 0.95 and hi <= 1.06, lo .. ".." .. hi)
+  a.on.hit(a, { kind = "blast", damage = 1000, vx = 0, vy = 0 })
+  step(1)
+  check("the hum stops as it bursts", hum.stopped)
+
+  local _, old_buzzes, none = ride(false)
+  check("a DLL without wa.sound.loop keeps the buzzes", none == nil and old_buzzes > 0, old_buzzes)
+  wa.sound.play, wa.sound.loop = function() end, nil
+end
+
 print("map bees: a carry that goes for no worm")
 do
   local floor = { { 0, 1300, 4000, 1600 } }
