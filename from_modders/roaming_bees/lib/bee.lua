@@ -244,9 +244,11 @@ end
 local BUZZ_GAP_FRAMES = 10
 local lastBuzzFrame
 
-local function playBuzz(target)
+-- `quiet`: the sound is still drawn, but not played.
+local function playBuzz(target, quiet)
   if not target or #M.SOUNDS == 0 then return end
   local snd = M.SOUNDS[rand(1, #M.SOUNDS)] -- drawn even when muted: the game's RNG
+  if quiet then return end
   local frame = wa.world.frame() or 0
   if lastBuzzFrame and frame >= lastBuzzFrame and frame - lastBuzzFrame < BUZZ_GAP_FRAMES then
     return
@@ -1322,7 +1324,9 @@ local function think(a, s, step)
   if s.rider and not s.dead then s.spin, s.softSpin, s.knocked = false, false, false end
 
   if s.spin or s.softSpin then
-    if s.spinN == 0 then playBuzz(a) end
+    -- The spin a bee's launch starts on its first frame is silent: a swarm
+    -- placed at the round's start would buzz all at once.
+    if s.spinN == 0 then playBuzz(a, s.launched) end
     s.rot = (s.rot + (s.dead and 9 or 7)) % 360
     turn(a, s, s.rot)
     s.gfxAngle = s.rot
@@ -1523,6 +1527,7 @@ local function brain(a, s, ev)
     s.softSpin, s.spinN = true, 0
   end
   think(a, s, step)
+  s.launched = nil
   if state[s.id] == s then
     -- A carrying bee keeps to its ride's path, which leaves the worm under it room.
     if not (s.sting or s.inWater or s.rider) then keepClear(s, nearFoe(s)) end
@@ -1668,6 +1673,7 @@ function M.spawn_actor(opts)
       gfxAngle        = 0, -- last angle handed to `a:angle`, for the hat
       hatLost         = 0, -- frames until the hat grows back
       lastSpeed       = 0,
+      launched        = true, -- its first frame: no buzz for the spin its launch starts
       wasChasing      = false,
       supercharged    = false,
       startX          = opts.x,

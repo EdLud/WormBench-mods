@@ -49,7 +49,7 @@ return {
         local h = next_hazard(hazards, total)
         local x, y = spot.find(ground, taken)
         if not x then break end
-        h.t.spawn_neutral(x, y, x < middle and 1 or -1) -- facing the middle of the map
+        h.t.spawn_neutral(x, y, x < middle and 1 or -1, true) -- facing the middle of the map
         made = made + 1
       end
       if made < count then

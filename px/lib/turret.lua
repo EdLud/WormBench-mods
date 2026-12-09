@@ -584,8 +584,11 @@ function turret.new(cfg)
         s.landed_once = true
         s.phase = s.planter and 2 or 3
         a.hit_by = s.phase == 3 and t.hit_by or t.passage_hit_by
+        if not s.quiet then play(a, t.sounds.place) end
+        s.quiet = nil
+      else
+        play(a, t.sounds.place)
       end
-      play(a, t.sounds.place)
     end
     s.planted = planted
     if s.planted then
@@ -848,9 +851,12 @@ function turret.new(cfg)
     return body, s
   end
 
-  -- A neutral sentry no team owns, dropped at x, y.
-  function t.spawn_neutral(x, y, facing)
+  -- A neutral sentry no team owns, dropped at x, y. `quiet`: its first landing
+  -- makes no sound (placed at the round's start with the other objects, whose
+  -- sounds would all play at once).
+  function t.spawn_neutral(x, y, facing, quiet)
     local body, s = spawn(x, y, "none", turret.NEUTRAL, facing)
+    s.quiet = quiet
     wa.log(string.format("Sentry spawned %s id=%d at=(%.2f,%.2f) neutral", t.kind, body.id, x, y))
     return body, s
   end

@@ -451,11 +451,13 @@ function M.spawn(o)
   s.controller = spawn_controller(s)
   if not s.controller then return nil end
   saws[#saws + 1] = s
-  if o.electric then M.zap(s) end
+  if o.electric then M.zap(s, true) end
   return s
 end
 
-function M.zap(s)
+-- `quiet`: no shock sound, for a saw that starts electric (placed with the
+-- round's other objects, whose sounds would all play at once).
+function M.zap(s, quiet)
   if not s or s.electric then return end
   s.electric = true
   local kind = wa.random(1, 3)
@@ -474,7 +476,7 @@ function M.zap(s)
   opts.x, opts.y, opts.owner = s.x, s.y, s.controller
   opts.follow = function() return s.x, s.y end
   s.ring = kind == 2 and fx.thin_spin(opts) or fx.ring(opts)
-  play(s, SHOCK)
+  if not quiet then play(s, SHOCK) end
 end
 
 function M.on_weapon_explode(ev, size, sound1, sound2)

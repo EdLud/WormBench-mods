@@ -90,7 +90,7 @@ return {
       local middle = wa.world.size().w / 2
       for i, o in ipairs(sentries) do
         if turrets[i] then
-          turrets[i].spawn_neutral(o.x, o.y, FACING[o.params.facing] or (o.x < middle and 1 or -1))
+          turrets[i].spawn_neutral(o.x, o.y, FACING[o.params.facing] or (o.x < middle and 1 or -1), true)
         end
       end
     end)
