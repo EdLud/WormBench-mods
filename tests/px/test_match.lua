@@ -1800,13 +1800,21 @@ do
     and math.abs(dx * dx + dy * dy - 121) < 0.02
     and math.abs(bullet.dx * bullet.dx + bullet.dy * bullet.dy - 1) < 0.001)
   check("rounds create no explosion actors", #M.actor_booms == 0)
-  for _, a in ipairs(M.spawned) do
-    check("only body and ejected casings", a == body or a.sprite == "sprites/sentry_gun/casing.png")
-  end
+  check("its casings are no actors: the body is all it spawned", #M.spawned == 1)
   M.quads = {}; M.draw()
-  local head
-  for _, q in ipairs(M.quads) do if q.sprite == "sprites/sentry_gun/turret_head.png" then head = q end end
+  local head, casings = nil, 0
+  for _, q in ipairs(M.quads) do
+    if q.sprite == "sprites/sentry_gun/turret_head.png" then head = q end
+    if q.sprite == "sprites/sentry_gun/casing.png" and q.depth == wa.depth.OBJECTS then casings = casings + 1 end
+  end
   check("its head is drawn in its coalition colour", head and (head.color & 0xFFFFFF) == 0xFF6447 and head.depth == wa.depth.FRONT)
+  check("a casing drawn per round", casings == impacts(), casings .. " of " .. impacts())
+  local frame = M.frame
+  M.frame = (M.frame or 0) + 100; M.quads = {}; M.draw()
+  casings = 0
+  for _, q in ipairs(M.quads) do if q.sprite == "sprites/sentry_gun/casing.png" then casings = casings + 1 end end
+  check("a casing is gone after its 100 frames", casings == 0, casings)
+  M.frame = frame
   local ammo_left, fired = state.ammo, impacts()
   enemy.state = "frozen"
   run(30) -- still moving: a frozen worm slides on its ice

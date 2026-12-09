@@ -63,25 +63,39 @@ function weapon.setup()
   local TEAM_TINT = { 0xFF6447, 0x4764FF, 0x47FF64, 0xE6E647, 0xE647E6, 0x47E6E6 }
   shared.sentry_team_tint = TEAM_TINT
 
+  -- Casings touch nothing, so they are no actors: a shot records each one's
+  -- start and wa.on.draw works out where it is, as the Attack Helicopter does.
+  local casings = {} -- in the order they left: { x, y, vx, vy, g, born }
   local function casing(t, a, s, rad)
     local jitter = wa.random(-CASING_JITTER_DEG, CASING_JITTER_DEG)
     local eject = rad + math.rad(90 * s.side + jitter)
     local speed = wa.random(CASING_SPEED_MIN, CASING_SPEED_MAX) / 100
-    local life, spin = CASING_LIFE, 0
-    wa.actors.spawn({
-      sprite = CASING, x = a.x, y = a.y - t.muzzle_up,
-      vx = (wa.math.sin(eject) * speed), vy = (wa.math.cos(eject) * speed),
-      owner = t.owner(a, s),
-      on = function(c)
-        life = life - 1
-        if life <= 0 then c:remove(); return end
-        c.vy = c.vy + wa.world.gravity()
-        c:move({ terrain = false, worms = false })
-        spin = (spin + 1) % CASING_FRAMES
-        c:frame(spin)
-      end,
-    })
+    local now = wa.world.frame()
+    while casings[1] and now - casings[1].born >= CASING_LIFE do table.remove(casings, 1) end
+    casings[#casings + 1] = {
+      x = a.x, y = a.y - t.muzzle_up,
+      vx = wa.math.sin(eject) * speed, vy = wa.math.cos(eject) * speed,
+      g = wa.world.gravity(), born = now,
+    }
   end
+
+  local CASINGS = turret.batch(CASING, wa.depth.OBJECTS) -- in front of terrain, behind the head
+  wa.on.draw(function()
+    if not casings[1] then return end
+    local now, f = wa.world.frame(), wa.draw.fraction()
+    local left, top, right, bottom = turret.on_screen(30)
+    for _, c in ipairs(casings) do
+      local age = now - c.born
+      if age < CASING_LIFE then
+        local t = age + f
+        local x, y = c.x + c.vx * t, c.y + c.vy * t + c.g * t * (t + 1) / 2
+        if not left or (x >= left and x <= right and y >= top and y <= bottom) then
+          CASINGS:put(x, y, 60, 60, 0, age % CASING_FRAMES, 0xFFFFFFFF)
+        end
+      end
+    end
+    CASINGS:flush()
+  end)
 
   local function fire(t, a, s)
     local owner = t.owner(a, s)
