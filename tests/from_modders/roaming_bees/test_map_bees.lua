@@ -20,7 +20,13 @@ local wa = {
     turn_start = function(f) on.turn_start[#on.turn_start + 1] = f end,
     turn_end = function(f) on.turn_end[#on.turn_end + 1] = f end,
   },
-  map = { objects = function() return objects end },
+  map = { objects = function(kind)
+    local out = {}
+    for _, o in ipairs(objects) do
+      if o.type == kind then out[#out + 1] = o end
+    end
+    return out
+  end },
   world = {
     frame = function() return frame end,
     water = function() return 1500 end,
@@ -49,7 +55,10 @@ local wa = {
 local land = land_mock.new()
 land_mock.install(wa, land)
 local env = setmetatable({ wa = wa }, { __index = _G })
-env.require = function(name) return assert(loadfile(PACK_ROOT .. name .. ".lua", "t", env))() end
+-- The wf.sdk modules the pack takes (its dependency), from their own folder.
+local SDK = { ["wf-lib/map_clear"] = HERE .. "../../../sdk/map_clear.lua",
+  ["wf-lib/map_shapes"] = HERE .. "../../../sdk/map_shapes.lua" }
+env.require = function(name) return assert(loadfile(SDK[name] or (PACK_ROOT .. name .. ".lua"), "t", env))() end
 local bee = env.require("lib/bee")
 
 local function check(what, ok, detail)
@@ -129,6 +138,21 @@ local function logged(text)
     if l:find(text, 1, true) then return true end
   end
   return false
+end
+
+print("map bees: object clearers")
+do
+  local function clearer(bees)
+    return { index = 2, type = "core.object_clearer", name = "", x = 500, y = 500, params = { shape = "rectangle",
+      size = { x1 = 400, y1 = 400, x2 = 600, y2 = 600 }, bees = bees } }
+  end
+  local w = worm(1, 1, 2000, 1000, true)
+  match({ bee_object("roam", 500, 500), clearer(true) }, { w })
+  check("a bee in a clearer isn't placed", #actors == 0 and logged("Bee1 is in an object clearer"))
+  match({ bee_object("roam", 500, 500), clearer(false) }, { w })
+  check("one that leaves bees keeps it", #actors == 1)
+  match({ bee_object("roam", 700, 500), clearer(true) }, { w })
+  check("a bee outside it is placed", #actors == 1)
 end
 
 print("map bees: patrol")

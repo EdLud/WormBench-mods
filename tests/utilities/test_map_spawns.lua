@@ -1,7 +1,10 @@
 -- Spawn zones (features/map_spawns.lua) against a mock match: flat ground, worms 9 by 16 about their middle.
 -- From the mods root: lua tests/utilities/test_map_spawns.lua
-local root = (arg[0]:match("^(.*[/\\])") or "") .. "../../utilities/"
+local here = arg[0]:match("^(.*[/\\])") or ""
+local root = here .. "../../utilities/"
 package.path = root .. "?.lua;" .. package.path
+package.preload["wf-lib/map_shapes"] = function() return dofile(here .. "../../sdk/map_shapes.lua") end
+package.preload["wf-lib/map_clear"] = function() return dofile(here .. "../../sdk/map_clear.lua") end
 
 local failed = 0
 local function check(name, ok, detail)
@@ -52,15 +55,18 @@ local function zone(team, x1, y1, x2, y2, facing)
   }
 end
 
-local kings = {}
+local kings, clear_zones, mines = {}, {}, {}
 
 wa = {
   log = function(s) logs[#logs + 1] = s end,
   map = { objects = function(kind)
     if kind == "core.spawn_zone" then return objects end
     if kind == "px.king" then return kings end
+    if kind == "core.object_clearer" then return clear_zones end
     return {}
   end },
+  mines = { all = function() return mines end },
+  oil = { all = function() return {} end },
   worms = { all = function() return worms end },
   world = { water = function() return WATER end },
   land = { column = function(x, y0, y1)
@@ -83,7 +89,7 @@ wa = {
 local feature = assert(loadfile(root .. "features/map_spawns.lua"))()
 
 local function reset()
-  land, worms, objects, hooks, logs, kings = {}, {}, {}, {}, {}, {}
+  land, worms, objects, hooks, logs, kings, clear_zones, mines = {}, {}, {}, {}, {}, {}, {}, {}
 end
 
 local function run()
@@ -168,6 +174,22 @@ kings[1] = { x = 250, y = GROUND - 1, params = {} }
 local k = worm(1, 0)
 run()
 check("clear of the King", math.abs(k.x - 250) >= 36, k.x)
+
+-- An object clearer over the zone takes its mines before any worm moves in (features/clearers.lua).
+reset()
+zone("Red", 100, 400, 400, 520)
+clear_zones[1] = { type = "core.object_clearer", name = "", x = 250, y = 460, params = { shape = "rectangle",
+  size = { x1 = 100, y1 = 400, x2 = 400, y2 = 520 }, mines = true, drums = true } }
+local mover = worm(1, 0, 700)
+local worm_at_clear
+mines[1] = { x = 249, y = GROUND - 4, remove = function()
+  worm_at_clear = mover.x
+  table.remove(mines, 1)
+  return true
+end }
+run()
+check("mine cleared before the worms are placed", worm_at_clear == 700 and #mines == 0, worm_at_clear)
+check("then the worm placed", mover.x == 249, mover.x)
 
 -- A shelf in the zone is a floor too; under the water isn't.
 reset()

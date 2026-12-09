@@ -11,6 +11,8 @@ author = "reddaz"
 api_version = 5
 format_version = 2
 mod_icon = "mod_icon.png"
+# wf-lib/map_clear: no bee starts in a map's object clearers.
+dependencies = ["wf.sdk"]
 # Other packs spawn these bees too (px.ports' Bee drum): they declare
 # `dependencies = ["spawn.bees"]`, `require("wf-lib/bees")` and call
 # `install_spawner()` from an install, then `spawn_actor{...}`. The bee's art

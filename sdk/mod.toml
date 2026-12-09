@@ -22,6 +22,7 @@ replaces = ["effects.sdk"]
 "wf-lib/effects/px_effects" = "effects/px_effects.lua"
 "wf-lib/effects/custom_explosion" = "effects/custom_explosion.lua"
 "wf-lib/map_shapes" = "map_shapes.lua"
+"wf-lib/map_clear" = "map_clear.lua"
 "wf-lib/zone_glow" = "zone_glow.lua"
 
 [sprites."sprites/px_hold/aim.png"]

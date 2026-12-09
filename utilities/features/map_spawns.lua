@@ -73,10 +73,13 @@ return {
     end
 
     -- The automatic placement is done by the first frame; the first turn may start on that frame too.
+    -- The map's object clearers empty their areas first (features/clearers.lua).
+    local clear = require("features/clearers").clear
     local placed = false
     local function once()
       if placed then return end
       placed = true
+      clear()
       place()
     end
     wa.on.turn_start(once)

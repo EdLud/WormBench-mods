@@ -635,6 +635,34 @@ layers = [
   { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
 ]
 
+# Object clearers: areas a map's layer keeps clear of mines, drums, sentries, bees and magnets at the start.
+[[components]]
+id = "core.map_clearers"
+type = "feature"
+name = "Object clearers"
+description = "Keeps the areas a map marks clear of hazards at the start, before its spawn zones place worms there. A map with object clearers adds it automatically."
+entry = "features/map_clearers.lua"
+
+[[components.map_objects]]
+id = "core.object_clearer"
+label = "Object clearer"
+category = "Zones"
+description = "An area nothing hazardous starts in: the scheme's mines and oil drums there are removed before the spawn zones place worms, and the map's own hazards, sentries and bees aren't placed there. Draw one over a spawn zone, down to its floor, to keep its worms clear of mines."
+params = [
+  { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make." },
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the clearer's place: Map Studio drags them." },
+  { key = "mines", type = "bool", label = "Mines", default = true, description = "Clears mines: the scheme's and the map's." },
+  { key = "drums", type = "bool", label = "Oil drums", default = true, description = "Clears oil drums of every kind: the scheme's and the map's." },
+  { key = "sentries", type = "bool", label = "Sentries", default = true, description = "Clears sentries: the map's, and those Hazardous Sentries places." },
+  { key = "bees", type = "bool", label = "Bees", default = true, description = "Clears bees: the map's, and those the Map bee swarm places." },
+  { key = "magnets", type = "bool", label = "Magnets", default = true, description = "Clears the map's magnets." },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x40FFA030, behind = true }]
+
 # Checkpoints: gates a map's layer places for the turn's worm to pass in order, and where it goes back to.
 [[components]]
 id = "core.map_checkpoints"

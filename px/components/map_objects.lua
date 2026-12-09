@@ -1,8 +1,25 @@
 -- Map objects: the sentries, turrets, oil drums, magnets, mines, portals and zones a map's layer places (wa.map). The
 -- sentries are neutral and grey like Hazardous Sentries'; the drums, magnets and mines are lib/map_hazards.lua's, the
--- portals lib/map_portals.lua's, the zones lib/map_zones.lua's and lib/map_damage_zones.lua's.
+-- portals lib/map_portals.lua's, the zones lib/map_zones.lua's and lib/map_damage_zones.lua's. A sentry, drum,
+-- magnet or mine in one of the map's object clearers isn't placed.
 
 local FACING = { left = -1, right = 1 }
+
+-- The objects in `list` outside the map's object clearers that clear `what` (wf-lib/map_clear).
+local function outside(list, what)
+  local clearers = require("wf-lib/map_clear")
+  local zones = clearers.zones(what)
+  if #zones == 0 then return list end
+  local out = {}
+  for _, o in ipairs(list) do
+    if clearers.covers(zones, o.x, o.y) then
+      wa.log("Map objects: " .. (o.name ~= "" and o.name or o.type) .. " is in an object clearer, so it isn't placed")
+    else
+      out[#out + 1] = o
+    end
+  end
+  return out
+end
 
 return {
   install = function(ctx)
@@ -12,7 +29,7 @@ return {
     local by_name = {}
     for _, kind in ipairs(kinds.LIST) do by_name[kind.name] = kind end
 
-    local sentries = wa.map.objects("px.sentry")
+    local sentries = outside(wa.map.objects("px.sentry"), "sentries")
     local wanted = {}
     for _, o in ipairs(sentries) do
       local kind = by_name[o.params.kind]
@@ -22,7 +39,9 @@ return {
       end
     end
     local hazards = require("lib/map_hazards")
-    local drums, magnets, mines = wa.map.objects("px.oil_drum"), wa.map.objects("px.magnet"), wa.map.objects("px.mine")
+    local drums = outside(wa.map.objects("px.oil_drum"), "drums")
+    local magnets = outside(wa.map.objects("px.magnet"), "magnets")
+    local mines = outside(wa.map.objects("px.mine"), "mines")
     if #drums > 0 then
       loader.also("lib/electrical")
       loader.also("weapons/nuke_rocket")

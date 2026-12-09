@@ -48,6 +48,21 @@ function spot.ground()
   return out
 end
 
+-- `ground` without the points where a hazard would stand in one of `zones`, the map's object clearers
+-- that clear sentries (wf-lib/map_clear): the hazard's middle is HALF above its ground point.
+function spot.outside(ground, zones)
+  local covers = require("wf-lib/map_clear").covers
+  local out = {}
+  for i = 1, #ground, 2 do
+    local x, g = ground[i], ground[i + 1]
+    if not covers(zones, x, g - HALF) then
+      local n = #out
+      out[n + 1], out[n + 2] = x, g
+    end
+  end
+  return out
+end
+
 -- The square root of n, rounded down, in integers (the same on every machine).
 local function isqrt(n)
   local x, y = n, (n + 1) // 2

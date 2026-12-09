@@ -1710,6 +1710,9 @@ function M.spawn_map_bees(quantity, ownerWorm, opts)
   if waterY <= 0 then waterY = math.floor(size.h) end
   local sliceWidth = math.floor(levelSX / quantity)
   local planted = 0
+  -- The map's object clearers that clear bees (wf-lib/map_clear): no bee starts in one.
+  local clearers = require("wf-lib/map_clear")
+  local cleared = clearers.zones("bees")
 
   log("[BEE SPAWN] Starting slice spawner. Quantity=" .. tostring(quantity) ..
       " MapWidth=" .. tostring(levelSX) .. " WaterY=" .. tostring(waterY) ..
@@ -1740,7 +1743,7 @@ function M.spawn_map_bees(quantity, ownerWorm, opts)
         local spawnY = hit.y - 8
 
         spawnX, spawnY = checkSpawnPointNoLOS(ownerWorm, spawnX, spawnY, 130, 14)
-        if spawnX ~= nil then
+        if spawnX ~= nil and not clearers.covers(cleared, spawnX, spawnY) then
           M.spawn_actor({
             x     = spawnX,
             y     = spawnY,
@@ -1906,9 +1909,18 @@ end
 
 -- The bees a map's layer places (spawn.bee), no team's, at the first turn
 -- start: roaming, patrolling or carrying, each with its own health, speed
--- and attack.
+-- and attack. A bee in one of the map's object clearers isn't placed.
 function M.install_map()
-  local list = wa.map.objects(M.MAP_KIND)
+  local clearers = require("wf-lib/map_clear")
+  local cleared = clearers.zones("bees")
+  local list = {}
+  for _, o in ipairs(wa.map.objects(M.MAP_KIND)) do
+    if clearers.covers(cleared, o.x, o.y) then
+      wa.log(("Map bees: %s is in an object clearer, so it isn't placed"):format(o.name ~= "" and o.name or ("bee " .. o.index)))
+    else
+      list[#list + 1] = o
+    end
+  end
   if #list == 0 then return end
   wa.assets.load({ sprites = { M.SPRITE, M.HAT, M.ANGRY_GLOW }, sounds = M.SOUNDS,
                    gpu_prefix = NS .. "sprites/" })

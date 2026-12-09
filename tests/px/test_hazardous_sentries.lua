@@ -4,6 +4,8 @@
 --   lua mods/tests/px/test_hazardous_sentries.lua        (from the engine repo root)
 local root = HIGHLANDER_ROOT or ((arg[0]:match("^(.*[/\\])") or "") .. "../../px/")
 package.path = root .. "?.lua;" .. package.path
+package.preload["wf-lib/map_shapes"] = function() return dofile(root .. "../sdk/map_shapes.lua") end
+package.preload["wf-lib/map_clear"] = function() return dofile(root .. "../sdk/map_clear.lua") end
 
 local failed = 0
 local function check(name, ok, detail)
@@ -328,6 +330,31 @@ do
     end
   end
   check("drawn grey", grey == 3, grey)
+end
+
+print("Hazardous Sentries: none placed in an object clearer that clears sentries")
+do
+  mock()
+  local red = M.worm(1, 1, 0, 900, 300)
+  -- the left 700 px kept clear (wf-lib/map_clear); the mock's first random pick is the first ground point
+  local clearer = { type = "core.object_clearer", name = "", x = 350, y = 300, params = { shape = "rectangle",
+    size = { x1 = 0, y1 = 0, x2 = 700, y2 = 600 }, sentries = true } }
+  wa.map = { objects = function(kind) return kind == "core.object_clearer" and { clearer } or {} end }
+  install({ density = 30, sentry_gun_share = 100 })
+  turn_start(red)
+  local placed = hazards()
+  local left = 0
+  for _, h in ipairs(placed) do
+    if h.s.body.x < 700 then left = left + 1 end
+  end
+  check("placed past the clearer", #placed >= 1 and left == 0, #placed .. " placed, " .. left .. " in it")
+  -- one that leaves sentries is no clearer for them
+  clearer.params.sentries = false
+  mock()
+  wa.map = { objects = function(kind) return kind == "core.object_clearer" and { clearer } or {} end }
+  install({ density = 30, sentry_gun_share = 100 })
+  turn_start(M.worm(1, 1, 0, 900, 300))
+  check("one that leaves sentries: the first spot is in it", hazards()[1].s.body.x < 700, hazards()[1].s.body.x)
 end
 
 print("Hazardous Sentries: the other turrets' fixed ammo per turn")

@@ -39,6 +39,8 @@ return {
       if placed then return end
       placed = true
       local ground = spot.ground()
+      local clear = require("wf-lib/map_clear").zones("sentries")
+      if #clear > 0 then ground = spot.outside(ground, clear) end
       local count = spot.count(density)
       local taken = {}
       local middle = wa.world.size().w / 2
