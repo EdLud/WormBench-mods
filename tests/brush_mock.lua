@@ -23,7 +23,7 @@ return function(wa)
       wa.draw.quad({
         sprite = spec.sprite, frame = frame or spec.frame or 0, blend = spec.blend, depth = spec.depth,
         color = color or spec.color, colors = not color and spec.colors or nil, uv = spec.uv,
-        points = points, visibility = visibility, glow = spec.glow,
+        points = points, visibility = visibility, glow = spec.glow, over_labels = spec.over_labels,
       })
     end
     function brush:boxes(list, count, visibility)
@@ -37,7 +37,7 @@ return function(wa)
         local k = i * 10
         wa.draw.quad({
           sprite = spec.sprite, frame = list[k + 9], blend = spec.blend, depth = spec.depth, color = list[k + 10],
-          uv = spec.uv, visibility = visibility, glow = spec.glow,
+          uv = spec.uv, visibility = visibility, glow = spec.glow, over_labels = spec.over_labels,
           points = { { list[k + 1], list[k + 2] }, { list[k + 3], list[k + 4] }, { list[k + 5], list[k + 6] }, { list[k + 7], list[k + 8] } },
         })
       end

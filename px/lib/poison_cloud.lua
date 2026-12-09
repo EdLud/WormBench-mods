@@ -136,9 +136,10 @@ function cloud.setup()
   end, { msgs = { FINISH_TURN, wa.msg.TURN_STARTED } })
   -- One brush and one list of boxes, refilled each frame: no tables made.
   local MAX = 4096 * 7
-  -- Depth 0, the nearest there is: a cloud covers everything in the world,
-  -- held weapons and the front water too. Only fog and the HUD go over it.
-  local PUFF = wa.draw.brush{ sprite = SMOKE, depth = 0 }
+  -- Depth 0 and over the worms' labels: only fog and HUD items such as the crosshair cover a cloud.
+  -- DLLs up to 1.0.0 lack `over_labels` and draw the labels over it.
+  local ok, PUFF = pcall(wa.draw.brush, { sprite = SMOKE, depth = 0, over_labels = true })
+  if not ok then PUFF = wa.draw.brush{ sprite = SMOKE, depth = 0 } end
   local list = {}
   wa.on.draw(function()
     if not clouds[1] then return end

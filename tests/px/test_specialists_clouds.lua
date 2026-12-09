@@ -105,7 +105,7 @@ for _,d in ipairs(draws) do
   local p=d.points
   local function side(a,b)return math.sqrt((p[b][1]-p[a][1])^2+(p[b][2]-p[a][2])^2)end
   local s1,s2,s3,s4=side(1,2),side(2,3),side(3,4),side(4,1)
-  assert(d.sprite==draws[1].sprite and d.depth==0)
+  assert(d.sprite==draws[1].sprite and d.depth==0 and d.over_labels)
   assert(math.abs(s1-s2)<1e-6 and math.abs(s2-s3)<1e-6 and math.abs(s3-s4)<1e-6 and s1>0)
   assert(d.color>>24>0 and d.color&0xFFFFFF==0x80DC80)
 end
