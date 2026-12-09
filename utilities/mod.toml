@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.25.0"
+version = "0.26.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -430,6 +430,30 @@ min = 0
 max = 100
 label = "Minimum brightness (%)"
 description = "Fog brightness floor, percent. 0 is full darkness; higher values lift the whole map toward visibility."
+
+# CPU teams: computer teams fire the profile's weapons, not only WA's own.
+[[components]]
+id = "core.cpu_teams"
+type = "feature"
+name = "CPU teams"
+description = "Computer teams fire the profile's weapons. WA's AI plays first; when it would skip or stands idle, the team aims one of its weapons at the nearest enemies and fires it."
+entry = "features/cpu_teams.lua"
+
+[[components.options]]
+key = "wait"
+type = "int"
+default = 4
+min = 1
+max = 30
+label = "Idle time (s)"
+description = "How long WA's AI may stand idle without shooting before the team fires one of the profile's weapons."
+
+[[components.weapon_options]]
+key = "cpu"
+type = "bool"
+default = true
+label = "Computer teams fire it"
+description = "Off keeps computer teams from firing this weapon."
 
 # Worm glow: every worm lit from within, the fog's look of worms as lights.
 [[components]]

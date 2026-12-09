@@ -1,6 +1,6 @@
 id = "wf.sdk"
 name = "WormBench shared helpers"
-version = "0.4.1"
+version = "0.5.0"
 author = "WormBench / Project X authors"
 api_version = 5
 format_version = 2
@@ -24,6 +24,8 @@ replaces = ["effects.sdk"]
 "wf-lib/map_shapes" = "map_shapes.lua"
 "wf-lib/map_clear" = "map_clear.lua"
 "wf-lib/zone_glow" = "zone_glow.lua"
+"wf-lib/cpu/aim" = "cpu/aim.lua"
+"wf-lib/cpu/kinds" = "cpu/kinds.lua"
 
 [sprites."sprites/px_hold/aim.png"]
 fps = 15

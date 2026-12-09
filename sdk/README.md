@@ -41,6 +41,17 @@ once a frame of the worm's (a push, a damping, a timer) it repeats
 speed it hands the worm from something on the world's time it divides by
 `own_time.scale(worm)`. Both are 1 for a worm at the world's pace.
 
+`require("wf-lib/cpu/kinds")` and `require("wf-lib/cpu/aim")` are for a pack
+that plays computer teams' turns (`wa.cpu`, a DLL newer than 1.0.0).
+`kinds.classify(wa.weapons.data(id))` says how a worm fires the weapon:
+`"throw"`, `"drop"`, `"gun"`, `"spray"`, `"strike"`, `"melee"`, or nil when it
+has no shot to aim. `kinds.launch(data)` gives a thrown weapon's top speed,
+charging, gravity, wind and fuse. For a target, `aim.cases(shot, from, to)`
+lists the flight times or angles to try, and
+`aim.evaluate(shot, env, from, to, case, wa.land.trace)` gives the aim, power
+and charging frames a worm can give one, with where the shot ends. Core
+utilities' CPU teams (`features/cpu_teams.lua`) plays a whole turn with them.
+
 These are public helpers, separate from Highlander's internal match state.
 Module tables and private globals are separate for each consuming bundle.
 
