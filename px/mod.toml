@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.124"
+version = "0.20.125"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -1063,6 +1063,14 @@ type = "bool"
 default = true
 label = "Show king HP"
 description = "Draw each king's remaining HP on the HUD."
+
+[[components]]
+id = "ktk.rules"
+type = "feature"
+name = "KTK rules"
+authors = ["Genia", "0rang3"]
+description = "Each turn starts with one Crate Collector until the attackers have 30 seconds left. Shows the KTK rules at the first turn and with Shift + T."
+entry = "components/ktk_rules.lua"
 
 [[components]]
 id = "px.oil_drums"
@@ -2906,6 +2914,15 @@ description = "Secure grenade."
 entry = "weapons/security_grenade.lua"
 icon = "sprites/security_grenade/icon.png"
 default_position = { row = "F2", column = 6 }
+
+[[components.options]]
+key = "rings"
+type = "int"
+min = 1
+max = 2
+default = 1
+label = "Rings"
+description = "How many times the ring of eight blasts goes off. Project X's KTK scheme sets 2."
 
 [[components]]
 id = "px.ninja_star"

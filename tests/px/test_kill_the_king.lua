@@ -473,6 +473,8 @@ do
     hud_lines())
   map_step(51, true)
   check("King: 1 minute line", #sounds == 1 and sounds[1].sound:find("1_minute"), #sounds)
+  local ktk_clock = require("lib/ktk_clock")
+  check("King: the KTK rules read the attack time left", ktk_clock.left() == 59980, ktk_clock.left())
   turn(blue)
   map_step(2000, true)
   check("King: a blue turn costs no attack time", #sounds == 1 and #surrendered == 0)
@@ -483,6 +485,7 @@ do
   check("King: both red teams surrender at 0:00",
     #surrendered == 2 and surrendered[1] == 2 and surrendered[2] == 3, table.concat(surrendered, ","))
   check("King: the clock leaves the HUD", not hud_lines():find("Red's attack time", 1, true), hud_lines())
+  check("King: no attack time left to read once red is out", ktk_clock.left() == nil, ktk_clock.left())
 end
 
 -- Defenders add time: each frame of a blue turn gives red time back.
@@ -511,6 +514,7 @@ do
   map_step(51, true)
   check("King: only red's clock runs on red's turn", hud_lines():find("Red's attack time: 03:59", 1, true)
     and hud_lines():find("Blue's attack time: 02:00", 1, true), hud_lines())
+  check("King: the KTK rules read the least attack time", require("lib/ktk_clock").left() == 120000)
   hit(bodies()[1], 500)
   check("King: red's King falls, red surrenders, blue doesn't",
     #surrendered == 2 and surrendered[1] == 2 and surrendered[2] == 3, table.concat(surrendered, ","))

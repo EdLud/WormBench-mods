@@ -10,6 +10,8 @@ local MODES = {
   { name = "Invisible Mine, 3 SEC", arm = 2000, fuse = 3000, keep = 96, hidden = true },
 }
 local SELECT_WEAPON = 51
+-- Project X throws at the charge x 20 pixels/frame; WA's shot is the charge x 24.
+local SPEED = 20 / 24
 
 local mode = 1
 local sticky = {}
@@ -32,7 +34,8 @@ end
 local function launch(fire)
   local m = MODES[mode]
   local mine = wa.mines.spawn({
-    owner = fire.worm, x = fire.worm.x, y = fire.worm.y, vx = fire.vx, vy = fire.vy,
+    owner = fire.worm, x = fire.worm.x, y = fire.worm.y,
+    vx = fire.worm.vx + fire.vx * SPEED, vy = fire.worm.vy + fire.vy * SPEED,
     arm = m.arm, fuse = m.fuse, damage = 50, radius = 48,
     terrain_keep_speed_pct = m.keep,
     on_contact = m.sticky and bump or nil,

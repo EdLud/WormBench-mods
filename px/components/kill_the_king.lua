@@ -60,6 +60,15 @@ return function(ctx)
   local turn_worm, last_clock = nil, nil
   local placed = false
 
+  require("lib/ktk_clock").set(function()
+    local least
+    for _, attackers in ipairs(order) do
+      local ms = clocks[attackers].ms
+      if not out[attackers] and (not least or ms < least) then least = ms end
+    end
+    return least
+  end)
+
   local function surrender(alliance, reason)
     if out[alliance] then return end
     out[alliance] = true

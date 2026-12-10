@@ -1083,6 +1083,59 @@ taunt soundboard on the Magic Bullet slot, isn't ported. Neither are the
 cosmetic `script_fire_realistic`, `sprite_worms_teleport_1` and PyroMan's
 explosion sprites, nor `script_antiglitch` and `script_weapon_panel`.
 
+## KTK 3.3
+
+The profile is PX's `KTK - Genia+0rang3 - 3.3.pxs` (September 2026 build):
+its WSC (`KTK.wsc`) for the scheme, its records for the panel, made by a
+local script (`local/ktk/make_profile.py`) as Team17 3.3's is. All 67
+weapons are on the panel. The Girder keeps the cursor within 300 pixels
+(`script_girder_restrictor`). Every weapon that ends the turn retreats: 3
+seconds (the scheme's), 5 for the Dynamite, Friendly Mine and Barrel
+Launcher (`record.handling.retreat`), with Automatic End-of-Turn Retreat on.
+Panel highlight marks the weapons that don't end the turn.
+
+PX's scheme brings no King: a PX KTK map places one (`map_object_ktk_control`),
+and here a map places `px.king` objects, which add `ktk.control` to the
+match. Against `ktk_control.txt` 1.3 (Danylo, improved by 0rang3):
+
+- The same: sides by colour, the attack clock running only while an
+  attacking team's turn clock runs (20 ms a frame), 300 seconds by default,
+  Defenders add time at 5 ms a frame of a defenders' turn (PX's
+  DefendAndCompensate), the 1-minute and 30-second lines, every team of the
+  losing colour out, and nothing cleared near a King at the start (PX's
+  separate ObjectCleaner, radius 100).
+- The King is an actor with health that falls and drowns, not land that
+  loses 75% of its pixels. A losing colour surrenders; PX set its worms'
+  health to 0. The land in the King's widest box (its outline's widest
+  columns and rows) goes when it's placed.
+- Two Kings for one attacking colour share the first King's clock; PX ran
+  one clock per King, both ticking on the attackers' turns.
+- Not matched yet: PX plays the 1-minute and 30-second lines at full volume
+  everywhere, while here they play at the turn's worm.
+
+`scheme_ktk` maps onto settings and the rules window:
+
+- `ktk.rules` (`scheme/ktk.lua`) sets the turn's team's Crate Collectors to
+  one at each turn's start while the attackers have more than 30 seconds
+  left (`lib/ktk_clock.lua`, the least of the colours still attacking), or
+  every turn with no King. In the last 30 seconds no team gets a new one, so
+  the defenders, who have no clock, can't sweep up the crates; one a team
+  still holds stays usable. PX's script got the same by giving the turn's
+  team's back at its turn's end; the profile starts each team with one.
+- `ktk.rules` also shows the rules in the rules window at the first turn and
+  with Shift + T.
+- `security_fix` runs the Security Grenade's explosion twice. Its record's
+  blast power is 0, so only PyroMan's ring of eight blasts goes off, twice:
+  the profile sets the Security Grenade's Rings to 2.
+
+The other libraries map onto settings: `fireangle` is Fast aim,
+`script_live_hp` Live HP. `script_safe_kamikaze` guards only weapons named
+Kamikaze, Suicide Bomber and Die; the panel has the Javelin and Stone in
+those slots, and the Die carries its own Ctrl rule. `script_fire_extention`
+is switched off in PX. Not ported: `script_antiglitch`,
+`script_weapon_panel` and `script_chat_sound`, as in Team17 3.3; `psprites`
+only points other libraries' sprites at the Crate Collector's.
+
 ## Anti Fall Damage
 
 `px.anti_fall_damage` is PyroMan's `utility_no_fall_damage`. PX's script
@@ -1268,7 +1321,7 @@ Forbidden Fruit.
 
 `px.weap_util_crate` is PX's Weap/Util Crate (`utility_all_crates`, the
 Weapon Crate's library), KTK 3.3's Skip Go slot. It takes everything from
-`px.weapon_crate` but its icon (PX's KTK one) and what it teleports in 40
+`px.weapon_crate` but its icon (PX's `w_u crate_ico.png`) and what it teleports in 40
 pixels ahead: a weapon or a utility crate by PX's `RandomInt(1, 2)`, the
 contents WA's pick.
 

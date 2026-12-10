@@ -1,11 +1,16 @@
 # Project X KTK 3.3, Genia + 0rang3, September 2026 build ("KTK.wsc").
 # Generated from the PX scheme's records and its WSC by a local script
 # (local/ktk/make_profile.py); edit this file.
-description = "Kill the King on any map: the king is placed at the defenders' edge, and the attackers have 5 minutes of their turns to destroy it."
-features = ["core.utilities", "px.auto_ktk"]
+description = "Kill the King on a map that places a King: the attackers must destroy it before their attack time runs out. Each turn starts with one Crate Collector until the attackers have 30 seconds left. Shift + T shows the rules."
+features = ["core.utilities", "ktk.rules"]
 
 [options."core.utilities"]
+fast_aim = true
 live_hp = true
+panel_highlight = true
+
+[options."px.security_grenade"]
+rings = 2
 
 [scheme]
 angle_cheat_glitch = true
@@ -14,7 +19,7 @@ anti_lock_power = false
 aqua_sheep = false
 artillery_mode = false
 auto_place_worms_by_ally = false
-automatic_end_of_turn_retreat = false
+automatic_end_of_turn_retreat = true
 batty_rope = false
 block_roofing = "allow"
 blood = true
@@ -127,7 +132,7 @@ low_gravity = 10
 # Bazooka, PX slot bazooka
 ammo = -1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 remembered = true
 
@@ -139,7 +144,7 @@ column = 1
 # Mortar, PX slot homing_missile
 ammo = 3
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapon_settings."stock.mortar".record.clusters]
@@ -154,7 +159,7 @@ column = 2
 # Magnetic Missile, PX slot mortar
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -166,7 +171,7 @@ column = 3
 # Mine Launcher, PX slot homing_pigeon
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.mine_launcher"]
@@ -177,10 +182,13 @@ column = 4
 # Barrel Launcher, PX slot sheep_launcher
 ammo = 1
 delay = 2
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 remembered = true
+
+[weapon_settings."px.barrel_launcher".record.handling]
+retreat = 5000
 
 [weapons."px.barrel_launcher"]
 row = "F1"
@@ -190,7 +198,7 @@ column = 5
 # Grenade, PX slot grenade
 ammo = -1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."stock.grenade"]
@@ -201,7 +209,7 @@ column = 1
 # Cluster Bomb, PX slot cluster_bomb
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -216,7 +224,7 @@ column = 2
 # Fiery Grenade, PX slot banana_bomb
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.extra_weapons.fiery_grenade"]
@@ -240,7 +248,7 @@ column = 4
 # Electric Grenade, PX slot earthquake
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 8.4034
 
@@ -252,7 +260,7 @@ column = 5
 # Shotgun, PX slot shotgun
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."stock.shotgun"]
@@ -263,7 +271,7 @@ column = 1
 # Automatic Shotgun, PX slot handgun
 ammo = 1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -275,7 +283,7 @@ column = 2
 # Sniper Rifle, PX slot uzi
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 1.6807
 
@@ -287,7 +295,7 @@ column = 3
 # Minigun, PX slot minigun
 ammo = 1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapon_settings."stock.minigun".record.gun]
@@ -302,7 +310,7 @@ column = 4
 # Tazer, PX slot longbow
 ammo = 1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.tazer"]
@@ -313,7 +321,7 @@ column = 5
 # Fire Punch, PX slot fire_punch
 ammo = -1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."stock.fire_punch"]
@@ -375,9 +383,12 @@ column = 5
 # Dynamite, PX slot dynamite
 ammo = 1
 delay = 5
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 2.521
+
+[weapon_settings."stock.dynamite".record.handling]
+retreat = 5000
 
 [weapons."stock.dynamite"]
 row = "F5"
@@ -387,8 +398,11 @@ column = 1
 # Friendly Mine, PX slot mine
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
+
+[weapon_settings."px.friendly_mine".record.handling]
+retreat = 5000
 
 [weapons."px.friendly_mine"]
 row = "F5"
@@ -398,7 +412,7 @@ column = 2
 # Electromagnet, PX slot sheep
 ammo = 1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.electromagnet"]
@@ -431,7 +445,7 @@ column = 5
 # Skip Go/Surrender, PX slot mole_bomb
 ammo = -1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 remembered = true
 
@@ -479,7 +493,7 @@ column = 3
 # Mine Turret, PX slot mine_strike
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.mine_turret"]
@@ -490,7 +504,7 @@ column = 4
 # Petrol Turret, PX slot mole_squadron
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.petrol_turret"]
@@ -501,7 +515,7 @@ column = 5
 # BlowTorch, PX slot blow_torch
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -513,7 +527,7 @@ column = 1
 # Pneumatic Drill, PX slot pneumatic_drill
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapon_settings."stock.pneumatic_drill".record.handling]
@@ -527,7 +541,7 @@ column = 2
 # Girder, PX slot girder
 ammo = 3
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 placement_range = 300
@@ -674,7 +688,7 @@ column = 4
 
 [weapon_settings."px.extra_weapons.crate_collector"]
 # Crate Collector, PX slot mb_bomb
-ammo = -1
+ammo = 1
 delay = 0
 after_use = "continue"
 crate_pct = 0
@@ -688,7 +702,7 @@ column = 5
 # Petrol Bomb, PX slot petrol_bomb
 ammo = 3
 delay = 2
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."stock.petrol_bomb"]
@@ -699,7 +713,7 @@ column = 1
 # Windy Cluster, PX slot skunk
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 
 [weapons."px.windy_cluster"]
@@ -710,7 +724,7 @@ column = 2
 # Security Grenade, PX slot ming_vase
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -722,7 +736,7 @@ column = 3
 # Thrown Dynamite, PX slot sheep_strike
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 3.3613
 remembered = true
@@ -735,7 +749,7 @@ column = 4
 # Sticky Bomb, PX slot carpet_bomb
 ammo = 2
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -747,7 +761,7 @@ column = 5
 # Double Bazooka, PX slot mad_cow
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 6.7227
 
@@ -759,7 +773,7 @@ column = 1
 # Valyrian Fire, PX slot old_woman
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 6.7227
 
@@ -771,7 +785,7 @@ column = 2
 # Ghost Grenade, PX slot donkey
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 remembered = true
 
@@ -783,7 +797,7 @@ column = 3
 # Toxic Grenade, PX slot nuclear_test
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 
@@ -829,7 +843,7 @@ column = 3
 # Die, PX slot select_worm
 ammo = -1
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_pct = 0
 remembered = true
 
@@ -855,7 +869,7 @@ column = 5
 # Lightning Strike, PX slot magic_bullet
 ammo = 0
 delay = 0
-after_use = "end"
+after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
 

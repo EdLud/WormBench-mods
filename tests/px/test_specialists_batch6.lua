@@ -219,9 +219,12 @@ check(launcher.definition.wep=="weps/mine_launcher.wep","Mine Launcher: PX's sch
 local gunner=worm(11,40,60);gunner.turn=true;gunner.weapon="px.mine_launcher";gunner.alliance=2
 turn_worm=gunner
 local function key(d)gunner.digit=d;frame=frame+1;each(hooks.message,gunner,2)end
-launcher.definition.on_fire({worm=gunner,vx=4,vy=-5})
+gunner.vx,gunner.vy=1,-0.5
+launcher.definition.on_fire({worm=gunner,vx=6,vy=-12})
+gunner.vx,gunner.vy=0,0
 local m=log.mines[#log.mines]
-check(m.x==40 and m.y==60 and m.vx==4 and m.vy==-5 and m.arm==400 and m.fuse==0 and m.damage==50
+check(m.vx==6 and m.vy==-10.5,"Mine Launcher: PX's charge x 20, not WA's x 24, on top of the worm's own speed")
+check(m.x==40 and m.y==60 and m.arm==400 and m.fuse==0 and m.damage==50
   and m.radius==48 and m.terrain_keep_speed_pct==96 and m.visible and not m.on_contact,
   "Mine Launcher: the instant mine by default, from the worm at the shell's launch")
 key(3);key(3)

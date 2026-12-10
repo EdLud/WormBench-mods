@@ -5568,6 +5568,30 @@ do
   end
 end
 
+print("security grenade: its ring of eight blasts, twice with 2 rings")
+for _, rings in ipairs({ 1, 2 }) do
+  new_match()
+  frame()
+  local claiming = HIGHLANDER_CLAIMING
+  HIGHLANDER_CLAIMING = "select_worm"
+  require("weapons/security_grenade").install({ id = "px.security_grenade",
+    option = function(key) return ({ rings = rings })[key] end })
+  HIGHLANDER_CLAIMING = claiming
+  local spec = replaced[#replaced]
+  local w = worm(16)
+  w.weapon = "px.security_grenade"
+  M.message(w, wa.msg.FIRE_WEAPON)
+  local before = #booms()
+  spec.on_explode({ x = 500, y = 300 })
+  M.message(w, wa.msg.FRAME_FINISH)
+  local made = {}
+  for i = before + 1, #booms() do made[#made + 1] = booms()[i] end
+  local b = made[1] or {}
+  check("security grenade: " .. rings .. " ring(s) of 8, 60 px out, push 50 and 25 damage",
+    #made == 8 * rings and b.x == 500 and b.y == 240 and b.id == 50 and b.damage == 25 and b.owner == w,
+    #made)
+end
+
 print("homing air strike: PX's record, its missiles' art, the turn ends")
 do
   local function exists(path)

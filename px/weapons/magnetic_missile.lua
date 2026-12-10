@@ -29,6 +29,8 @@ function weapon.setup()
   local BOUNCE_SPEED, PUNCH_SPEED, PUNCH = 5, 0.5, 0.3
   local STICK_SOUND, PUNCH_SOUND = 28, 101
   local SINK, SUNK = 1 / 2, 200
+  -- Project X throws at the charge x 20 pixels/frame; WA's shot is the charge x 24.
+  local SPEED = 20 / 24
   local FLYING, STUCK, LOOSE = 0, 1, 2
   local PUSHED_BY = { mines = 0, missiles = 0 }
 
@@ -134,7 +136,8 @@ function weapon.setup()
     local worm = fire.worm
     local pol = magnet.polarity(worm)
     local m = { pol = pol, turns = TURNS, health = HEALTH, phase = FLYING, ignore_damage = true,
-      x = fire.x, y = fire.y, vx = fire.vx, vy = fire.vy, angle = wa.math.atan(fire.vy, fire.vx) }
+      x = fire.x, y = fire.y, vx = worm.vx + fire.vx * SPEED, vy = worm.vy + fire.vy * SPEED }
+    m.angle = wa.math.atan(m.vy, m.vx)
     local a = wa.actors.spawn({
       sprite = ART .. (pol < 0 and "magmissile.png" or "magmissile2.png"),
       x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = worm, gravity = 1,

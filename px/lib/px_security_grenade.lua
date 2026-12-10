@@ -26,6 +26,7 @@ function M.install(ctx)
   local ART = "sprites/security_grenade/"
 
   local PUSH, DAMAGE = 50, 25 -- DoExplosion's push and damage
+  local RINGS = ctx.option and ctx.option("rings") or 1
   local RADIUS = 60
   local RING = { { 0, -RADIUS }, { RADIUS * 2 / 3, -RADIUS * 2 / 3 }, { RADIUS, 0 },
                  { RADIUS * 2 / 3, RADIUS * 2 / 3 }, { 0, RADIUS },
@@ -40,9 +41,11 @@ function M.install(ctx)
       shooter = worm
     elseif msg == wa.msg.FRAME_FINISH and #pending > 0 then
       for _, p in ipairs(pending) do
-        for _, off in ipairs(RING) do
-          wa.world.explode({ x = p.x + off[1], y = p.y + off[2], owner = shooter,
-            id = PUSH, damage = DAMAGE, below = false })
+        for _ = 1, RINGS do
+          for _, off in ipairs(RING) do
+            wa.world.explode({ x = p.x + off[1], y = p.y + off[2], owner = shooter,
+              id = PUSH, damage = DAMAGE, below = false })
+          end
         end
       end
       pending = {}

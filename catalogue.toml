@@ -23,6 +23,7 @@ profiles = [
   "px/profiles/Full Wormforage.toml",
   "px/profiles/Highlander Orange.toml",
   "px/profiles/Holy War.toml",
+  "px/profiles/KTK 3.3.toml",
   "px/profiles/Mad Heli Race.toml",
   "px/profiles/Specialists 2.3.toml",
   "px/profiles/Team17 3.3.toml",
