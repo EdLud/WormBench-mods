@@ -32,6 +32,7 @@ local AHEAD, ABOVE = 20, 30 -- where it's put down: 20 px in front of the worm, 
 local W, H = 30, 120 -- the ladder; a worm within it, or up to 10 px over it, is on it
 local OVER = 10
 local SINK = 2 -- its feet, a little into the ground
+local LIFT = 16 -- the most a map's ladder is lifted out of the land it's placed in
 local HEALTH, BREAK_DAMAGE, BREAK_ID = 30, 25, 100 -- Project X's health and ExpDamage
 -- Along the ladder, Project X's: px a frame added each frame a key is held, up to the most.
 local SIDE, MOST = 0.02, 2
@@ -46,6 +47,10 @@ local HANGS = {
   firing = true, fired = true, teleporting = true,
 }
 local BUSY = { charging = true, prefiring = true, firing = true, fired = true } -- mid-shot: no climbing
+-- A worm on a rope, or flying its own way (a jet pack, the Helicopter, a parachute, a bungee),
+-- isn't on a ladder it passes: Up is its own then (in a replay, 2026-12-10, a Helicopter
+-- flying up past a ladder was put into a climb, which ended the flight).
+local PASSES = { roping = true, jetpacking = true, parachuting = true, bungee = true }
 -- Climbing, the worm is in WA's fall (Project X's slide, WS_SLIDING, looked less
 -- like climbing). Let go, its speed goes and WA stands it up where it is (replay
 -- tests, 2026-12-03).
@@ -91,7 +96,7 @@ function weapon.setup()
   end
 
   local function ladder_at(worm)
-    if worm.hp <= 0 or worm.taken or worm.state == "roping" then return nil end
+    if worm.hp <= 0 or worm.taken or PASSES[worm.state] then return nil end
     for _, l in ipairs(ladders) do
       local a = l.actor
       if a.alive and math.abs(worm.x - a.x) <= W / 2
@@ -110,12 +115,12 @@ function weapon.setup()
   -- it again before it is removed (in a replay, 2026-12-05, every blast set off
   -- the next and WA hung).
   local function hit(l, a, ev)
-    if not a.alive or l.broken then return end
+    if not a.alive or l.broken or l.unbreakable then return end
     local amount
     if ev.kind == "blast" then
       local p, dx, dy = ev.power or 0, ev.x - a.x, ev.y - a.y
       amount = p > 0 and math.floor((1 - (dx * dx + dy * dy) / (p * p * 4)) * p) or 0
-    elseif ev.kind == "arrow" and ev.team == l.team then
+    elseif ev.kind == "arrow" and l.team and ev.team == l.team then
       amount = 0
     else
       amount = ev.damage or 0
@@ -127,6 +132,41 @@ function weapon.setup()
       a:explode({ damage = BREAK_DAMAGE, id = BREAK_ID })
       a:remove()
     end
+  end
+
+  -- A ladder with its foot at x, y. `owner` is the worm that put it down, or "none" for a
+  -- map's: no team's, in the art's own colours. `gravity` 0 keeps it where it is.
+  local function spawn(owner, x, y, gravity, unbreakable)
+    local l = { health = HEALTH, unbreakable = unbreakable }
+    if owner ~= "none" then l.owner, l.team, l.alliance = owner.id, owner.team, owner.alliance end
+    l.actor = wa.actors.spawn({
+      sprite = false, owner = owner, x = x, y = y, vx = 0, vy = 0,
+      origin = "center", persist = true, gravity = gravity, drown = true,
+      body = { shape = FOOT, hits = { land = true }, hit_by = "all" },
+      on = { hit = function(a, ev) hit(l, a, ev) end },
+    })
+    return l
+  end
+
+  -- Its top, once the foot is where it starts.
+  local function add(l, owner)
+    local edge = l.actor.y + SINK - H
+    -- A stamping body takes its outline from its sprite, drawn as nothing (the saw's way).
+    -- The engine stamps only a body something can hit: melee alone, which does nothing.
+    local ok, top = pcall(wa.actors.spawn, {
+      sprite = TOP, owner = owner, x = l.actor.x, y = edge + TOP_MIDDLE, origin = "center", persist = true,
+      gravity = 0, grab = false, body = { hit_by = { melee = true }, mask = { worms = true } },
+      on = { hit = function() end },
+    })
+    if ok and top then
+      top:gfx({ blend = "add", tint = 0 })
+      l.top = top
+    else
+      wa.log("Siege Ladder: no top: " .. tostring(top))
+    end
+    l.passing = {} -- worm id -> true: let through the top
+    ladders[#ladders + 1] = l
+    return l
   end
 
   local function place(worm)
@@ -141,29 +181,21 @@ function weapon.setup()
       end
     end
     local f = worm.facing >= 0 and 1 or -1
-    local l = { owner = worm.id, team = worm.team, alliance = worm.alliance, health = HEALTH }
-    l.actor = wa.actors.spawn({
-      sprite = false, owner = worm, x = worm.x + AHEAD * f, y = worm.y - ABOVE, vx = 0, vy = 0,
-      origin = "center", persist = true, gravity = 1, drown = true,
-      body = { shape = FOOT, hits = { land = true }, hit_by = "all" },
-      on = { hit = function(a, ev) hit(l, a, ev) end },
-    })
-    local edge = l.actor.y + SINK - H
-    -- A stamping body takes its outline from its sprite, drawn as nothing (the saw's way).
-    -- The engine stamps only a body something can hit: melee alone, which does nothing.
-    local ok, top = pcall(wa.actors.spawn, {
-      sprite = TOP, owner = worm, x = l.actor.x, y = edge + TOP_MIDDLE, origin = "center", persist = true,
-      gravity = 0, grab = false, body = { hit_by = { melee = true }, mask = { worms = true } },
-      on = { hit = function() end },
-    })
-    if ok and top then
-      top:gfx({ blend = "add", tint = 0 })
-      l.top = top
-    else
-      wa.log("Siege Ladder: no top: " .. tostring(top))
+    add(spawn(worm, worm.x + AHEAD * f, worm.y - ABOVE, 1, false), worm)
+  end
+
+  -- A map's ladder (lib/map_props.lua), its foot on x, y: one that stands falls onto the
+  -- land under it, lifted out of the land first when its foot is in it; one that hangs stays.
+  require("lib/shared").map_ladder = function(x, y, stands, unbreakable)
+    local l = spawn("none", x, y, stands and 1 or 0, unbreakable)
+    local a = l.actor
+    if stands then
+      for up = 1, LIFT do
+        if a:fits(a.x, a.y) then break end
+        a:warp({ x = a.x, y = y - up })
+      end
     end
-    l.passing = {} -- worm id -> true: let through the top
-    ladders[#ladders + 1] = l
+    return add(l, "none")
   end
 
   -- A ladder that falls or slides takes its top with it.
@@ -262,7 +294,9 @@ function weapon.setup()
 
     -- On the ladder, a worm that isn't climbing doesn't move.
     if l and (HANGS[worm.state] or climbing[worm.id]) then
-      if held[worm.id] == nil then held[worm.id] = worm.gravity end
+      -- A gravity another mod set since, the frame it took it off (the Helicopter's 1 as its
+      -- flight ends), is the one to give back.
+      if held[worm.id] == nil or worm.gravity ~= 0 then held[worm.id] = worm.gravity end
       worm.gravity = 0
       if not across then worm.vx = 0 end
       if not up_down then worm.vy = 0 end

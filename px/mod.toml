@@ -1275,7 +1275,7 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries, turrets, oil drums, magnets, mines, portals and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places the sentries, turrets, oil drums, magnets, mines, ladders, trampolines, portals and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
 entry = "components/map_objects.lua"
 before_weapons = true
 # A map's nuke drum fires the Nuke Rocket's rockets, placed or not.
@@ -1388,6 +1388,33 @@ layers = [
   { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x007878, when = { friendly = "Cyan" } },
   { sprite = "sprites/oil_drums/mine_mineoff.png" },
 ]
+
+[[components.map_objects]]
+id = "px.ladder"
+label = "Ladder"
+category = "Props"
+description = "A Siege Ladder no team owns, its foot on its place. Worms climb it, hang on it and stand on its top, as on a Siege Ladder."
+params = [
+  { key = "hangs", type = "bool", label = "Hangs", default = false, description = "It stays where it's placed, even in the air. Off, it stands on the land under it and falls if that land is blown away." },
+  { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a Siege Ladder." },
+]
+
+# Map Studio draws the ladder as weapons/siege_ladder.lua does, its foot on its place, untinted.
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/siege_ladder/stepladder.png", y = -58 }]
+
+[[components.map_objects]]
+id = "px.trampoline"
+label = "Trampoline"
+category = "Props"
+description = "A Trampoline no team owns, standing on its place. It throws worms, missiles and mines back up, as the weapon's does."
+params = [
+  { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a thrown Trampoline." },
+]
+
+# Map Studio draws the trampoline as weapons/trampoline.lua does, its bottom on its place.
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/trampoline/tramp.png", y = -8 }]
 
 [[components.map_objects]]
 id = "px.portal"

@@ -42,6 +42,8 @@ wa = {
     function a:explode(e) self.exploded = e end
     function a:collision_ignore(w, on) self.ignoring[w.id] = on; return true end
     function a:gfx(g) self.gfx_spec = g end
+    function a:fits(_, y) return y < 297 end -- the ground, as the worms'
+    function a:warp(p) self.x, self.y = p.x or self.x, p.y or self.y end
     assert(not (spec.body.mask and spec.body.shape), "a sprite-shaped body can't also stamp a mask")
     -- The engine stamps only a body something can hit.
     assert(not (spec.body.mask and type(spec.body.hit_by) == "table" and next(spec.body.hit_by) == nil),
@@ -287,6 +289,15 @@ step()
 worm.x = 200
 step()
 check(near(worm.gravity, 0.75), "off it: the gravity it had back, not a flat 1", worm.gravity)
+-- Another mod's gravity, set while the ladder holds the worm (the Helicopter's 1 as its
+-- flight ends), is the one it gets back, not the one before.
+worm.x, worm.gravity = 118, 0.2
+step()
+worm.gravity = 1
+step()
+worm.x = 200
+step()
+check(near(worm.gravity, 1), "off it: a gravity set while it hung is the one given back", worm.gravity)
 
 -- On a rope, a worm isn't on it.
 worm.x, worm.state = 118, "roping"
@@ -326,6 +337,42 @@ check(#actors == spawned, "just off the rope: no ladder either")
 worm.state = "roping"
 send(worm, wa.msg.FIRE_WEAPON)
 check(#actors == spawned + 1, "Enter on the rope: a ladder")
+
+-- A worm flying its own way past a ladder isn't on it: Up is its own (in a replay,
+-- 2026-12-10, a Helicopter flying up past a map's ladder was put into a climb).
+local pilot = new_worm(4, 1, 0, 120, 250)
+for _, state in ipairs({ "jetpacking", "parachuting", "bungee" }) do
+  pilot.state = state
+  check(not shared.on_ladder(pilot), state .. ": not on the ladder it passes")
+end
+
+-- A map's ladders (lib/map_props.lua): no team's, untinted, and no sound as they come.
+local n_sounds, n_actors = #sounds, #actors
+local stood = shared.map_ladder(500, 300, true, false)
+local hung = shared.map_ladder(700, 100, false, true)
+local sa, ha = stood.actor, hung.actor
+check(#sounds == n_sounds and #actors == n_actors + 2, "map ladders: placed without a sound")
+check(sa.spec.owner == "none" and stood.top.spec.owner == "none" and stood.team == nil,
+  "map ladders: no team's, the top too")
+check(sa.y == 296 and sa.spec.gravity == 1 and stood.top.y == 296 + 2 - 120 + 2,
+  "a standing one with its foot in the land: lifted out of it, then falling onto it", sa.y)
+check(ha.y == 100 and ha.spec.gravity == 0, "a hanging one stays where it's put", ha.y)
+draw()
+local untinted = 0
+for _, b in ipairs(boxes) do
+  if b.sprite:find("stepladder") and b.x == 500 and b.color == 0xFFFFFFFF then untinted = untinted + 1 end
+end
+check(untinted == 1, "map ladders: in the art's own colours")
+sa.spec.on.hit(sa, { kind = "arrow", team = 1, damage = 20, x = 500, y = 290 })
+check(stood.health == 10, "map ladders: every team's arrows wear it", stood.health)
+ha.spec.on.hit(ha, { kind = "blast", power = 100, x = 700, y = 100 })
+ha.spec.on.hit(ha, { kind = "bullet", damage = 100, x = 700, y = 100 })
+check(ha.alive and not ha.exploded and hung.health == 30, "an unbreakable one takes nothing")
+local hanger = new_worm(3, 3, 2, 700, 60)
+check(shared.on_ladder(hanger), "a worm on a hanging ladder is on it")
+worm.x, worm.y, worm.state, worm.taken = 100, 200, "standing", false
+send(worm, wa.msg.FIRE_WEAPON)
+check(sa.alive and ha.alive, "a worm's own Siege Ladder leaves the map's alone")
 
 if failed > 0 then
   print(failed .. " check(s) failed")

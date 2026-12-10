@@ -1,7 +1,8 @@
--- Map objects: the sentries, turrets, oil drums, magnets, mines, portals and zones a map's layer places (wa.map). The
--- sentries are neutral and grey like Hazardous Sentries'; the drums, magnets and mines are lib/map_hazards.lua's, the
--- portals lib/map_portals.lua's, the zones lib/map_zones.lua's and lib/map_damage_zones.lua's. A sentry, drum,
--- magnet or mine in one of the map's object clearers isn't placed.
+-- Map objects: the sentries, turrets, oil drums, magnets, mines, ladders, trampolines, portals and zones a map's layer
+-- places (wa.map). The sentries are neutral and grey like Hazardous Sentries'; the drums, magnets and mines are
+-- lib/map_hazards.lua's, the ladders and trampolines lib/map_props.lua's, the portals lib/map_portals.lua's, the zones
+-- lib/map_zones.lua's and lib/map_damage_zones.lua's. A sentry, drum, magnet or mine in one of the map's object
+-- clearers isn't placed.
 
 local FACING = { left = -1, right = 1 }
 
@@ -50,8 +51,12 @@ return {
     for _, o in ipairs(mines) do
       if hazards.friendly(o) then loader.also("weapons/friendly_mine"); break end
     end
+    local ladders, trampolines = wa.map.objects("px.ladder"), wa.map.objects("px.trampoline")
+    if #ladders > 0 then loader.also("weapons/siege_ladder") end
+    if #trampolines > 0 then loader.also("weapons/trampoline") end
     loader.load(loader.place(ctx))
     hazards.install(drums, magnets, mines, ctx.weapons)
+    require("lib/map_props").install(ladders, trampolines, ctx.weapons)
     require("lib/map_portals").install(wa.map.objects("px.portal"), ctx.weapons["px.portal_gun"] ~= nil)
     require("lib/map_zones").install(wa.map.objects("px.gravity_zone"), wa.map.objects("px.wind_zone"),
       ctx.weapons["px.helicopter"] ~= nil)

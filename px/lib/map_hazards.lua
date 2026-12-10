@@ -15,13 +15,14 @@ local CLAIM = 16 -- pixels from the mine's place to the mine its sparks follow
 
 function M.friendly(o) return COLOUR[o.params.friendly] ~= nil end
 
--- The art of weapon `id`, which only a placed weapon's claim loads.
+-- The art of weapon `id`, which only a placed weapon's claim loads (lib/map_props.lua's too).
 local function weapon_art(id, placed)
   if placed[id] then return end
   local spec = require(require("weapons/index")[id]).definition
   if type(spec) == "function" then spec = spec() end
   wa.assets.load({ sprites = spec.sprites, sounds = spec.sounds, gpu_prefix = spec.params and spec.params.gpu_prefix })
 end
+M.weapon_art = weapon_art
 
 -- From the add-on's install, once the loader has set up the electromagnet, Friendly Mine, Nuke Rocket and
 -- lib/electrical modules the map needs; `placed` is the profile's placed weapons.

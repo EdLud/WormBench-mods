@@ -13,13 +13,14 @@ local TIRES_AFTER = 250 -- inactive_timer_limit: frames after a turn ends
 local LOOP_WINDOW = 125 -- loop_timer_limit
 local LOOP_JUMPS = 10 -- loop_jumps_limit: off past twice this
 local HALF = 6
+local LIFT = 16 -- the most a map's trampoline is lifted out of the land it's placed in
 
 local STAYS = { standing = true, walking = true, ready = true, charging = true,
   prefiring = true, firing = true, fired = true, punching = true, drilling = true,
   teleporting = true, roping = true, bungee = true }
 
 local function damage(s, a, amount)
-  if not s.alive or amount <= 0 then return end
+  if not s.alive or s.unbreakable or amount <= 0 then return end
   s.health = s.health - amount
   if s.health <= 0 then
     s.alive = false
@@ -28,10 +29,9 @@ local function damage(s, a, amount)
   end
 end
 
-local function place(fire)
-  local worm = fire.worm
-  local side = worm.facing > 0 and 1 or -1
-  local s = { alive = true, health = HEALTH, active = true, tired = true,
+-- A trampoline at x, y moving vx, vy; `owner` is the worm that threw it, or "none" for a map's.
+local function spawn(owner, x, y, vx, vy, unbreakable)
+  local s = { alive = true, health = HEALTH, unbreakable = unbreakable, active = true, tired = true,
     tiring = false, tire_timer = 0, looping = false, loop_timer = 0, loop_jumps = 0,
     lift = 0, jumped = -1 }
   local current_worm = require("lib/shared").current_worm
@@ -94,12 +94,31 @@ local function place(fire)
   end
 
   s.actor = wa.actors.spawn({
-    sprite = false, owner = worm, x = worm.x + 3 * side, y = worm.y - 12 + HALF,
-    vx = 2 * side, vy = -3, origin = "center", persist = true, gravity = 1, drown = true,
+    sprite = false, owner = owner, x = x, y = y,
+    vx = vx, vy = vy, origin = "center", persist = true, gravity = 1, drown = true,
     body = { shape = ART .. "body.png", hits = { land = true }, hit_by = "all" },
     on = { frame = frame, touched = contact, hit = hit },
   })
   trampolines[#trampolines + 1] = s
+  return s
+end
+
+local function place(fire)
+  local worm = fire.worm
+  local side = worm.facing > 0 and 1 or -1
+  spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, 2 * side, -3, false)
+end
+
+-- A map's trampoline (lib/map_props.lua), its bottom on x, y: lifted out of the land first
+-- when it's placed in it, then it falls onto the land under it.
+function weapon.map_trampoline(x, y, unbreakable)
+  local s = spawn("none", x, y - HALF, 0, 0, unbreakable)
+  local a = s.actor
+  for up = 1, LIFT do
+    if a:fits(a.x, a.y) then break end
+    a:warp({ x = a.x, y = y - HALF - up })
+  end
+  return s
 end
 
 weapon.defaults = { ends_invisibility = false }
@@ -144,7 +163,7 @@ function weapon.setup()
       if s.alive and a.alive then
         local brush = now <= s.jumped and JUMPED or TRAMP
         brush:box(a.x, a.y - HALF + 4, 70, 32)
-        if not a:in_water() then
+        if not s.unbreakable and not a:in_water() then
           health_label.draw(s.health, HEALTH, a.x, a.y - HALF, wa.depth.OBJECTS - 2)
         end
       end
