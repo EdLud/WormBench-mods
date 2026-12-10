@@ -195,12 +195,12 @@ local PX = MODS .. "px/"
 package.path = PX .. "?.lua;" .. package.path
 local art = dofile(PX .. "lib/king_art.lua")
 
-local actors, quads, frames, draws, hud, cleaned, objects, nearby, traces
+local actors, quads, frames, draws, hud, cuts, objects, traces
 -- Whether real land lies under a King's feet, as wa.world.trace sees it past the King's stamp.
 local ground_under
 local function map_reset(placed)
   reset()
-  actors, quads, frames, draws, hud, cleaned, nearby, traces = {}, {}, {}, {}, {}, {}, {}, {}
+  actors, quads, frames, draws, hud, cuts, traces = {}, {}, {}, {}, {}, {}, {}
   ground_under = true
   objects = placed
   for name in pairs(package.loaded) do
@@ -218,13 +218,7 @@ local function map_reset(placed)
     traces[#traces + 1] = spec
     return ground_under and { hit = true, x = spec.x0, y = spec.y0 } or nil
   end
-  wa.world.electrical_nearby = function(x, y, r)
-    local out = {}
-    for _, obj in ipairs(nearby) do
-      if (obj.x - x) ^ 2 + (obj.y - y) ^ 2 <= r * r then out[#out + 1] = obj end
-    end
-    return out
-  end
+  wa.land.cut = function(spec) cuts[#cuts + 1] = spec end
   wa.actors = { spawn = function(spec)
     next_id = next_id + 1
     local a = { id = next_id, x = spec.x, y = spec.y, vx = 0, vy = 0, alive = true, spec = spec,
@@ -256,7 +250,7 @@ end
 
 local function king_object(name, x, y, params)
   local p = { defenders = "Blue", attackers = "Red", health = 200, attack_seconds = 300,
-    timer_mode = "Attack only", defender_gain_ms = 5, clear_radius = 100, facing = "middle" }
+    timer_mode = "Attack only", defender_gain_ms = 5, facing = "middle" }
   for k, v in pairs(params or {}) do p[k] = v end
   return { type = "px.king", name = name, x = x, y = y, params = p }
 end
@@ -522,20 +516,40 @@ do
     #surrendered == 2 and surrendered[1] == 2 and surrendered[2] == 3, table.concat(surrendered, ","))
 end
 
--- Project X's ObjectCleaner: mines, drums and crates near a King go at the start.
+-- Placed in land: before the King comes, the land in the outline's widest box goes, its bottom
+-- row the feet's, its top the outline's, mirrored facing each way.
 do
-  map_reset({ king_object("King1", 300, 480, { clear_radius = 50 }) })
-  local blue, red = teams()
-  local function thing(kind, x)
-    local o = { kind = kind, x = x, y = 480 }
-    function o:remove() cleaned[#cleaned + 1] = self.kind; return true end
-    return o
+  local _, red = map_install({ king_object("King1", 300, 480, { facing = "right" }),
+    king_object("King2", 1700, 480, { facing = "left" }) })
+  wa.land.cut = function(spec)
+    spec.actors = #actors
+    cuts[#cuts + 1] = spec
   end
-  nearby = { thing("mine", 320), thing("oil", 290), thing("crate", 600), thing("grave", 310) }
-  assert(loadfile(PX .. "components/kill_the_king.lua"))()({ option = function() end })
   turn(red)
-  check("King: mines and drums near it cleared, not far crates or graves",
-    #cleaned == 2 and cleaned[1] == "mine" and cleaned[2] == "oil", table.concat(cleaned, ","))
+  local png = assert(io.open(PX .. "sprites/king/clear.png", "rb"))
+  local cw, ch = string.unpack(">I4>I4", png:read("a"), 17)
+  png:close()
+  -- The cut's box from the King's feet: left, top, right, bottom (a cut centres the frame).
+  local function box(c, x, y)
+    local left, top = c.x - cw // 2 - x, c.y - ch // 2 - y
+    return left, top, left + cw - 1, top + ch - 1
+  end
+  check("King: one land cut a King, each before its body",
+    #cuts == 2 and cuts[1].actors == 0 and cuts[2].actors == 1, #cuts)
+  local rl, rt, rr, rb = box(cuts[1], 300, 480)
+  local ll, lt, lr, lb = box(cuts[2], 1700, 480)
+  check("King: the cut is the clear sprite's",
+    cuts[1].shape == "sprite" and cuts[1].sprite:find("king/clear.png", 1, true), cuts[1].sprite)
+  check("King: the box runs from the outline's top row to the feet's",
+    rt == art.top - art.feet_y and rb == 0 and lt == rt and lb == 0, string.format("%d..%d", rt, rb))
+  check("King: the box holds the feet and fits the cell",
+    rl <= art.feet_span.right[1] and rr >= art.feet_span.right[2] and cw <= art.w,
+    string.format("%d..%d", rl, rr))
+  -- Mirrored in the art's cell, as the drawing is (the feet's middle rounds down either way).
+  local fl, fr = art.feet_x.left, art.feet_x.right
+  check("King: facing left, the box is the right one mirrored",
+    ll + fl == art.w - 1 - (rr + fr) and lr + fl == art.w - 1 - (rl + fr),
+    string.format("%d..%d vs %d..%d", ll, lr, rl, rr))
 end
 
 -- No King on the map: the add-on does nothing.

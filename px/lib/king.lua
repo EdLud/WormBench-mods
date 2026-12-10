@@ -21,6 +21,7 @@ for i = 0, 5 do SHEET[i] = ART .. "king_" .. M.COLOURS[i] .. ".png" end
 local CRACKS = ART .. "cracks.png"
 local GLOW = ART .. "glow.png"
 local OUTLINE = { [-1] = ART .. "outline_left.png", [1] = ART .. "outline_right.png" }
+local CLEAR = ART .. "clear.png" -- the outline's widest box, solid
 
 local GLOW_RGB = 0xFFC832 -- gold
 local ANIM_FRAMES = 2     -- game frames a sheet frame shows (WA's idle runs at 25 a second)
@@ -35,7 +36,7 @@ local CHECK_EVERY = 5     -- a resting King looks for the land under it this oft
 local WORM_REACH = 10     -- a worm this near the outline's box when the stamp comes passes through it
 local ZAP_DAMAGE = 12     -- a Tazer or Electric Grenade arc, as it hurts a sentry, crate or drum
 local LIGHTNING_HEAL = 25 -- a Lightning Strike heals the King as it heals a worm
-local BEAM_RADIUS = 28    -- the Lightning beam stops this near the King's middle
+local BEAM_RADIUS = 23    -- the Lightning beam stops this near the King's middle
 -- A stage's cracks show from this share of health down (tools/make_king_art.py draws 3).
 local CRACK_AT = { 0.75, 0.5, 0.25 }
 
@@ -48,7 +49,7 @@ function M.install()
   if installed then return end
   installed = true
   health_label.install()
-  local sprites = { CRACKS, GLOW, OUTLINE[-1], OUTLINE[1] }
+  local sprites = { CRACKS, GLOW, OUTLINE[-1], OUTLINE[1], CLEAR }
   for i = 0, 5 do sprites[#sprites + 1] = SHEET[i] end
   wa.assets.load({ sprites = sprites, gpu_prefix = ART })
   M.register_electrical()
@@ -259,10 +260,13 @@ function M.register_electrical()
   })
 end
 
--- A King standing at x, y (its feet), its cap the defenders' colour.
+-- A King standing at x, y (its feet), its cap the defenders' colour. The land in its widest box
+-- goes first, so it starts free of the land it was placed in.
 -- spec: { name, x, y, alliance = 0..5, facing = -1 | 1, health }
 function M.spawn(spec)
   local facing = spec.facing == 1 and 1 or -1
+  local clear = facing == 1 and art.clear.right or art.clear.left
+  wa.land.cut({ x = spec.x + clear[1], y = spec.y + clear[2], shape = "sprite", sprite = CLEAR })
   local body = wa.actors.spawn({
     sprite = false, x = spec.x, y = spec.y, origin = "bottom", owner = "none", persist = true,
     gravity = 1, grab = false,

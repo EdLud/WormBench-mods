@@ -11,7 +11,6 @@ local FACING = { left = -1, right = 1 }
 -- The King's colour choices, as worm.alliance (PX picks the sides by colour, not by team).
 local COLOUR = { Red = 0, Blue = 1, Green = 2, Yellow = 3, Purple = 4, Cyan = 5 }
 local NAME = { [0] = "Red", "Blue", "Green", "Yellow", "Purple", "Cyan" }
-local CLEANED = { mine = true, oil = true, crate = true }
 
 return function(ctx)
   local function option(key, fallback)
@@ -78,15 +77,6 @@ return function(ctx)
     surrender(k.alliance, string.format("its King %s", cause == "drowned" and "drowned" or "was destroyed"))
   end)
 
-  -- Project X's ObjectCleaner: no mines, oil drums or crates near a King at the start.
-  local function clean(o)
-    local radius = o.params.clear_radius
-    if radius <= 0 or not wa.world.electrical_nearby then return end
-    for _, obj in ipairs(wa.world.electrical_nearby(o.x, o.y, radius, false)) do
-      if CLEANED[obj.kind] and obj.remove then pcall(obj.remove, obj) end
-    end
-  end
-
   local function place()
     local middle = wa.world.size().w / 2
     local playing = {}
@@ -98,7 +88,6 @@ return function(ctx)
           wa.log(string.format("Kill the King: no %s team plays, so %s's %s side is empty", side, o.name, side))
         end
       end
-      clean(o)
       king.spawn({
         name = o.name, x = o.x, y = o.y, alliance = COLOUR[p.defenders], health = p.health,
         facing = FACING[p.facing] or (o.x < middle and 1 or -1),

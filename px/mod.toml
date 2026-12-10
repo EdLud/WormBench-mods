@@ -1026,7 +1026,6 @@ params = [
   { key = "attack_seconds", type = "int", label = "Attack time (seconds)", min = 10, max = 3600, default = 300, description = "The attackers' time, counted only while their turn clock runs. With two Kings for one colour to attack, the first one's time counts." },
   { key = "timer_mode", type = "choice", label = "Timer", choices = ["Attack only", "Defenders add time"], default = "Attack only", description = "With Defenders add time, the attackers get time back during the defenders' turns." },
   { key = "defender_gain_ms", type = "int", label = "Time back (ms a frame)", min = 0, max = 1000, default = 5, description = "Milliseconds the attackers get back for each frame of a defenders' turn, with Defenders add time." },
-  { key = "clear_radius", type = "radius", label = "Clear around it", min = 0, max = 1000, default = 100, description = "No mines, oil drums or crates within this many pixels of the King at the start." },
   { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way the King looks; middle looks toward the middle of the map." },
 ]
 
@@ -1035,20 +1034,20 @@ params = [
 [components.map_objects.preview]
 facing = "facing"
 layers = [
-  { sprite = "sprites/king/glow.png", x = -2, y = -32, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "left" } },
-  { sprite = "sprites/king/glow.png", x = 3, y = -32, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "right" } },
-  { sprite = "sprites/king/preview_red.png", frame = 0, x = -2, y = -32, when = { defenders = "Red", faces = "left" } },
-  { sprite = "sprites/king/preview_red.png", frame = 1, x = 3, y = -32, when = { defenders = "Red", faces = "right" } },
-  { sprite = "sprites/king/preview_blue.png", frame = 0, x = -2, y = -32, when = { defenders = "Blue", faces = "left" } },
-  { sprite = "sprites/king/preview_blue.png", frame = 1, x = 3, y = -32, when = { defenders = "Blue", faces = "right" } },
-  { sprite = "sprites/king/preview_green.png", frame = 0, x = -2, y = -32, when = { defenders = "Green", faces = "left" } },
-  { sprite = "sprites/king/preview_green.png", frame = 1, x = 3, y = -32, when = { defenders = "Green", faces = "right" } },
-  { sprite = "sprites/king/preview_yellow.png", frame = 0, x = -2, y = -32, when = { defenders = "Yellow", faces = "left" } },
-  { sprite = "sprites/king/preview_yellow.png", frame = 1, x = 3, y = -32, when = { defenders = "Yellow", faces = "right" } },
-  { sprite = "sprites/king/preview_purple.png", frame = 0, x = -2, y = -32, when = { defenders = "Purple", faces = "left" } },
-  { sprite = "sprites/king/preview_purple.png", frame = 1, x = 3, y = -32, when = { defenders = "Purple", faces = "right" } },
-  { sprite = "sprites/king/preview_cyan.png", frame = 0, x = -2, y = -32, when = { defenders = "Cyan", faces = "left" } },
-  { sprite = "sprites/king/preview_cyan.png", frame = 1, x = 3, y = -32, when = { defenders = "Cyan", faces = "right" } },
+  { sprite = "sprites/king/glow.png", x = -1, y = -27, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "left" } },
+  { sprite = "sprites/king/glow.png", x = 3, y = -27, tint = 0xFFC832, alpha = 200, behind = true, when = { faces = "right" } },
+  { sprite = "sprites/king/preview_red.png", frame = 0, x = -1, y = -27, when = { defenders = "Red", faces = "left" } },
+  { sprite = "sprites/king/preview_red.png", frame = 1, x = 3, y = -27, when = { defenders = "Red", faces = "right" } },
+  { sprite = "sprites/king/preview_blue.png", frame = 0, x = -1, y = -27, when = { defenders = "Blue", faces = "left" } },
+  { sprite = "sprites/king/preview_blue.png", frame = 1, x = 3, y = -27, when = { defenders = "Blue", faces = "right" } },
+  { sprite = "sprites/king/preview_green.png", frame = 0, x = -1, y = -27, when = { defenders = "Green", faces = "left" } },
+  { sprite = "sprites/king/preview_green.png", frame = 1, x = 3, y = -27, when = { defenders = "Green", faces = "right" } },
+  { sprite = "sprites/king/preview_yellow.png", frame = 0, x = -1, y = -27, when = { defenders = "Yellow", faces = "left" } },
+  { sprite = "sprites/king/preview_yellow.png", frame = 1, x = 3, y = -27, when = { defenders = "Yellow", faces = "right" } },
+  { sprite = "sprites/king/preview_purple.png", frame = 0, x = -1, y = -27, when = { defenders = "Purple", faces = "left" } },
+  { sprite = "sprites/king/preview_purple.png", frame = 1, x = 3, y = -27, when = { defenders = "Purple", faces = "right" } },
+  { sprite = "sprites/king/preview_cyan.png", frame = 0, x = -1, y = -27, when = { defenders = "Cyan", faces = "left" } },
+  { sprite = "sprites/king/preview_cyan.png", frame = 1, x = 3, y = -27, when = { defenders = "Cyan", faces = "right" } },
 ]
 
 [[components.options]]

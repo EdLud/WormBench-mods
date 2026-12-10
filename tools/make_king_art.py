@@ -2,7 +2,7 @@
 """Draw the King's art into px/sprites/king/ (the same files every run).
 
 The King is WA's crowned worm (the 38-frame `wsv?` idle, one sheet per team
-colour, its cap in that colour) sat on a throne, 1.2 times WA's size. The worm
+colour, its cap in that colour) sat on a throne, at WA's own size. The worm
 and the throne move together, so a falling King needs no animation of its own.
 
 king_<colour>.png  38 frames: throne + worm, facing left (drawn mirrored for right).
@@ -15,6 +15,8 @@ glow.png           1 frame, white: the silhouette of every frame, widened and
                    blurred; drawn added in gold.
 outline_left.png   1 frame: every frame's pixels together, holes filled: the
 outline_right.png  King's body and the land worms stand on, facing each way.
+clear.png          1 frame, solid: the outline's widest columns and rows, the
+                   land taken away where a King is placed.
 
 and px/lib/king_art.lua: the cell's size and where each outline's feet are
 (the engine pins a body's bottom middle there), so the drawing lines up.
@@ -37,9 +39,8 @@ GIFS = Path.home() / "worms_work/spritetool/local/decompressed/Gfx0 gifs"
 COLOURS = [("red", "r"), ("blue", "b"), ("green", "g"), ("yellow", "y"), ("purple", "p"), ("cyan", "c")]
 FRAMES = 38
 
-# The throne, drawn at WA's size, then everything scaled by SCALE.
-W, H = 52, 56          # 1x cell
-SCALE = 6 / 5          # 1.2: Scale3x, then a nearest pick (scale())
+# The throne, at WA's size: the art is drawn 1:1, as WA draws its own sprites.
+W, H = 52, 56          # the cell
 WORM_DX, WORM_DY = -6, 0   # where WA's 60x60 frame sits in the cell
 SEAT_TOP = 43          # the worm's lowest row (42 in WA's frame) rests on it
 SEAT = (10, 45)        # seat's first and last column
@@ -136,46 +137,6 @@ def over(dst, src, dx, dy):
     return out
 
 
-def scale3x(img):
-    """AdvMAME3x/Scale3x: each pixel becomes 3x3, rounding diagonal edges with
-    its neighbours' own colours (never a new colour, alpha stays 0 or 255)."""
-    h, w = img.shape[:2]
-    rgba = np.clip(np.round(img), 0, 255).astype(np.uint32)
-    key = (rgba[..., 0] << 24) | (rgba[..., 1] << 16) | (rgba[..., 2] << 8) | rgba[..., 3]
-    p = np.pad(key, 1, mode="edge")
-    A, B, C = p[:-2, :-2], p[:-2, 1:-1], p[:-2, 2:]
-    D, E, F = p[1:-1, :-2], p[1:-1, 1:-1], p[1:-1, 2:]
-    G, H, I = p[2:, :-2], p[2:, 1:-1], p[2:, 2:]
-    edge = (B != H) & (D != F)
-    pick = lambda cond, other: np.where(edge & cond, other, E)
-    cells = [
-        [pick(D == B, D),
-         pick(((D == B) & (E != C)) | ((B == F) & (E != A)), B),
-         pick(B == F, F)],
-        [pick(((D == B) & (E != G)) | ((D == H) & (E != A)), D),
-         E,
-         pick(((B == F) & (E != I)) | ((H == F) & (E != C)), F)],
-        [pick(D == H, D),
-         pick(((D == H) & (E != I)) | ((H == F) & (E != G)), H),
-         pick(H == F, F)],
-    ]
-    out = np.zeros((h * 3, w * 3), np.uint32)
-    for dy in range(3):
-        for dx in range(3):
-            out[dy::3, dx::3] = cells[dy][dx]
-    return np.dstack([(out >> 24) & 255, (out >> 16) & 255, (out >> 8) & 255, out & 255]).astype(np.float64)
-
-
-def scale(img):
-    """1.2x for pixel art: Scale3x, then each output pixel takes the 3x pixel
-    under its middle. Only the art's own colours, hard edges."""
-    big = scale3x(img)
-    h, w = int(img.shape[0] * SCALE), int(img.shape[1] * SCALE)
-    ys = ((np.arange(h) + 0.5) * 3 / SCALE).astype(int)
-    xs = ((np.arange(w) + 0.5) * 3 / SCALE).astype(int)
-    return big[ys][:, xs]
-
-
 def bleed(rgba, steps=4):
     """Give transparent pixels their nearest opaque neighbour's colour (alpha
     stays 0), so a filtered draw at an edge never pulls in black."""
@@ -204,7 +165,7 @@ def crack_paths(mask, seed, count=12):
     h, w = mask.shape
     pad = np.pad(mask, 1)
     edge = mask & ~(pad[2:, 1:-1] & pad[:-2, 1:-1] & pad[1:-1, 2:] & pad[1:-1, :-2])
-    edge[int(SEAT_TOP * SCALE):] = False  # none from the legs
+    edge[SEAT_TOP:] = False  # none from the legs
     ys, xs = np.nonzero(edge)
     pts = np.stack([xs, ys], 1).astype(float)
     cy, cx = np.nonzero(mask)
@@ -292,7 +253,7 @@ def main():
         out = []
         for f in frames:
             cell = over(chair, f, WORM_DX, WORM_DY)
-            out.append(scale(cell))
+            out.append(cell)
         sheets[name] = out
         for o in out:
             m = o[..., 3] >= 128
@@ -319,6 +280,10 @@ def main():
     outline[solid] = (255, 255, 255, 255)
     save(outline, ART / "outline_left.png")
     save(outline[:, ::-1], ART / "outline_right.png")
+    rows, cols = np.nonzero(solid.any(1))[0], np.nonzero(solid.any(0))[0]
+    clear = np.zeros((rows.max() - rows.min() + 1, cols.max() - cols.min() + 1, 4))
+    clear[...] = (255, 255, 255, 255)
+    save(clear, ART / "clear.png")
     write_geometry(solid, cracks_frames=len(cracks))
 
     glow = glow_of(union, pad=8)
@@ -343,7 +308,13 @@ def write_geometry(solid, cracks_frames):
     oh, ow = solid.shape
     y, left, l0, l1 = feet(solid)
     _, right, r0, r1 = feet(solid[:, ::-1])
-    top = int(np.nonzero(solid.any(1))[0].min())
+    rows, cols = np.nonzero(solid.any(1))[0], np.nonzero(solid.any(0))[0]
+    top = int(rows.min())
+    # clear.png's middle (a land cut centres a frame on (w // 2, h // 2)) from the body's x, y.
+    cw, ch = int(cols.max() - cols.min() + 1), int(rows.max() - rows.min() + 1)
+    cy = top + ch // 2 - y
+    cl = int(cols.min()) + cw // 2 - left
+    cr = (ow - 1 - int(cols.max())) + cw // 2 - right
     lua = PX / "lib" / "king_art.lua"
     lua.write_text(
         "-- Generated by tools/make_king_art.py: the King's cell and where its body's feet are.\n"
@@ -356,6 +327,8 @@ def write_geometry(solid, cracks_frames):
         f"  -- the feet's first and last column from the body's x, facing each way\n"
         f"  feet_span = {{ left = {{ {l0 - left}, {l1 - left} }}, right = {{ {r0 - right}, {r1 - right} }} }},\n"
         f"  top = {top}, -- the outline's top row\n"
+        f"  -- clear.png ({cw}x{ch}): its middle from the body's x, y, facing each way\n"
+        f"  clear = {{ left = {{ {cl}, {cy} }}, right = {{ {cr}, {cy} }} }},\n"
         "}\n")
 
 
