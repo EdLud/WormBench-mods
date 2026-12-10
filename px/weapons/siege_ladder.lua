@@ -46,7 +46,14 @@ local HANGS = {
   standing = true, ready = true, jump_prepare = true, charging = true, prefiring = true,
   firing = true, fired = true, teleporting = true,
 }
-local BUSY = { charging = true, prefiring = true, firing = true, fired = true } -- mid-shot: no climbing
+-- The states the arrows climb from: the worm standing, walking, jumping or falling in its
+-- own control. Never mid-shot, nor flying out of control: in a replay, 2026-12-10, Up on a
+-- ladder ended a Kamikaze's flight and the worm lived. Not off a rope either: WA counts
+-- that landing as a loss of control.
+local CLIMBS = {
+  standing = true, walking = true, ready = true, jump_prepare = true, jumping = true,
+  jump_falling = true, falling = true,
+}
 -- A worm on a rope, or flying its own way (a jet pack, the Helicopter, a parachute, a bungee),
 -- isn't on a ladder it passes: Up is its own then (in a replay, 2026-12-10, a Helicopter
 -- flying up past a ladder was put into a climb, which ended the flight).
@@ -229,10 +236,10 @@ function weapon.setup()
     local l = ladder_at(worm)
     local across, up_down = false, false
     local st = strokes[worm.id]
-    if st and (not l or not worm.turn or BUSY[worm.state] or st.t >= STROKE) then
+    if st and (not l or not worm.turn or not CLIMBS[worm.state] or st.t >= STROKE) then
       strokes[worm.id], st = nil, nil
     end
-    if l and worm.turn and not BUSY[worm.state] then
+    if l and worm.turn and CLIMBS[worm.state] then
       local keys = wa.world.keys()
       -- On the top, Down climbs down through it.
       local on_top = math.abs(worm.y + FEET - (l.actor.y + SINK - H)) <= 2

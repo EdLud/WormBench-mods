@@ -277,6 +277,15 @@ keys = { up = true }
 worm.state, worm.vx, worm.vy = "charging", 0, 0
 step()
 check(worm.state == "charging" and worm.vy == 0 and worm.gravity == 0, "charging: no climbing, still hung")
+-- Out of its control, Up doesn't catch it (in a replay, 2026-12-10, Up ended a Kamikaze's
+-- flight on a ladder and the worm lived).
+local hung_y = worm.y
+for _, state in ipairs({ "kamikaze", "hit", "blasted", "tumbling", "skimming", "getting_up", "after_rope" }) do
+  worm.state, worm.y, worm.vx, worm.vy = state, hung_y, 0, 1.5
+  step()
+  check(worm.state == state and worm.vy >= 1.5, state .. ": no climbing", worm.state .. " " .. worm.vy)
+end
+worm.y = hung_y
 
 -- Out of the ladder: its own gravity back (a Small Worm's three quarters).
 keys = {}
