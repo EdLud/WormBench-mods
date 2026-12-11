@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.124"
+version = "0.20.125"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -2821,14 +2821,6 @@ description = "Buffalo of Lies."
 entry = "weapons/buffalo_of_lies.lua"
 icon = "sprites/buffalo/icon.png"
 default_position = { row = "F11", column = 6 }
-
-[[components.options]]
-key = "direction"
-type = "choice"
-choices = ["straight", "opposite", "random"]
-default = "straight"
-label = "After a collision"
-description = "After a collision the next buffalo keeps charging, turns around, or rolls a direction. This is where each worm starts; keys 1 to 3 change it in the match."
 
 [sprites."sprites/thrown_dynamite/tdynamite.png"]
 frames = 4
