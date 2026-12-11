@@ -17,6 +17,7 @@ replaces = ["effects.sdk"]
 "wf-lib/tooltip" = "tooltip.lua"
 "wf-lib/own_time" = "own_time.lua"
 "wf-lib/lightning" = "lightning.lua"
+"wf-lib/view" = "view.lua"
 "wf-lib/px_hold_art" = "px_hold_art.lua"
 "wf-lib/effects/trail" = "effects/trail.lua"
 "wf-lib/effects/px_effects" = "effects/px_effects.lua"

@@ -41,6 +41,13 @@ once a frame of the worm's (a push, a damping, a timer) it repeats
 speed it hands the worm from something on the world's time it divides by
 `own_time.scale(worm)`. Both are 1 for a worm at the world's pace.
 
+`require("wf-lib/view")` is this machine's camera, for draw code that skips
+what's off screen. `view.box(margin)` (in `wa.on.draw` and `wa.on.hud` only)
+returns the left, top, right and bottom of the world the screen shows, grown by
+`margin` pixels, or nil before the first frame, when the caller draws
+everything. Size the margin to the largest thing a point draws, so nothing
+pops in at the edges on maps of any size.
+
 `require("wf-lib/cpu/kinds")` and `require("wf-lib/cpu/aim")` are for a pack
 that plays computer teams' turns (`wa.cpu`, a DLL newer than 1.0.0).
 `kinds.classify(wa.weapons.data(id))` says how a worm fires the weapon:

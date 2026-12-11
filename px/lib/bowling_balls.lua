@@ -494,8 +494,16 @@ function balls.setup()
       TRAIL_COLORS[age], TRAIL_SIZES[age] = zap_color(1 - k), (0.3 + 0.2 * k) * GLOW_SIZE
     end
     local DRAW_IDS = {}
+    local view = require("wf-lib/view")
+    local HUGE = math.huge
+    -- What's drawn this frame: the view grown by the largest glow's half size.
+    local left, top, right, bottom = -HUGE, -HUGE, HUGE, HUGE
+    local function seen(x, y)
+      return x >= left and x <= right and y >= top and y <= bottom
+    end
     local GLOWS, glows = {}, 0 -- seven numbers a glow box, drawn in one call
     local function glow_box(x, y, size, color)
+      if not seen(x, y) then return end
       if glows == MAX_BOXES then
         GLOW:boxes(GLOWS, glows)
         glows = 0
@@ -511,6 +519,8 @@ function balls.setup()
       for i = #DRAW_IDS, n + 1, -1 do DRAW_IDS[i] = nil end
       table.sort(DRAW_IDS)
       glows = 0
+      left, top, right, bottom = view.box(GLOW_SIZE / 2)
+      if not left then left, top, right, bottom = -HUGE, -HUGE, HUGE, HUGE end
       for i = 1, n do
         local b = shared.bowling_balls[DRAW_IDS[i]]
         if b.zapped then
@@ -521,12 +531,14 @@ function balls.setup()
             glow_box(t.x, t.y + drop, TRAIL_SIZES[age], TRAIL_COLORS[age])
           end
           local x, y = b.x, b.y + drop
-          local glow = (0.3 + 0.1 * wa.draw.random()) * GLOW_SIZE
-          for _ = 1, 3 do glow_box(x, y, glow, FULL) end
-          SHEEN:box(x, y, SPARK_SIZE, SPARK_SIZE, b.rot)
-          if b.spark <= 1 then
-            local frame = math.min(SPARK_FRAMES - 1, math.floor(b.spark * SPARK_FRAMES))
-            SPARK:box(x, y, SPARK_SIZE, SPARK_SIZE, b.rot, frame)
+          if seen(x, y) then
+            local glow = (0.3 + 0.1 * wa.draw.random()) * GLOW_SIZE
+            for _ = 1, 3 do glow_box(x, y, glow, FULL) end
+            SHEEN:box(x, y, SPARK_SIZE, SPARK_SIZE, b.rot)
+            if b.spark <= 1 then
+              local frame = math.min(SPARK_FRAMES - 1, math.floor(b.spark * SPARK_FRAMES))
+              SPARK:box(x, y, SPARK_SIZE, SPARK_SIZE, b.rot, frame)
+            end
           end
         end
       end

@@ -483,9 +483,18 @@ function lightning.setup()
     end
     if s.delay == 0 and s.hit then glow(s.ex, s.ey, 128 * s.ground, colour(255, LR, LG, LB)) end
   end
+  -- A strike draws within this distance of its bolt: the cloud's puffs drift
+  -- about 110 pixels and are up to 77 wide each side, the flash reaches about
+  -- 185, and the sparks fall up to about 310 below where it hits.
+  local REACH = 320
+  local view = require("wf-lib/view")
   wa.on.draw(function()
+    local left, top, right, bottom = view.box(REACH)
     for _, s in ipairs(strikes) do
-      draw_strike(s)
+      if not left or (math.max(s.sx, s.ex) >= left and math.min(s.sx, s.ex) <= right
+          and math.max(s.sy, s.ey) >= top and math.min(s.sy, s.ey) <= bottom) then
+        draw_strike(s)
+      end
     end
   end)
 end

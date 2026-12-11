@@ -2749,6 +2749,27 @@ do
   end
 end
 
+print("Electric Grenade: its arc is drawn only near this machine's screen")
+do
+  new_match()
+  for _, w in ipairs(worms) do w.x, w.y = 5000, 5000 end
+  require("lib/electrical").context().grenade_arc({ x = 100, y = 100, worm = worm(16), life = 16 })
+  local effect = M.spawned[#M.spawned]
+  for _ = 1, 5 do effect.on(effect) end
+  local function arc_draws()
+    M.quads, M.ribbons = {}, {}
+    M.draw()
+    return #M.quads + #M.ribbons
+  end
+  check("an arc on the screen draws its burst, glows and ribbon", arc_draws() > 2)
+  M.view = { cx = 100, cy = 100, w = 800, h = 600, zoom = 1 }
+  local near = arc_draws()
+  check("the same with the screen over it", near > 2 and #M.ribbons == 1, near)
+  M.view = { cx = 100 + 2000, cy = 100, w = 800, h = 600, zoom = 1 }
+  check("an arc off the screen draws nothing", arc_draws() == 0)
+  M.view = nil
+end
+
 print("Electricity on PX's objects: the arc stuns sentries and breaks or recharges magnets; Lightning recharges")
 do
   -- The registered object of `kind` (each match loads lib/electrical anew).
@@ -4075,6 +4096,23 @@ do
   check("the ball itself turns electric blue: darkened, a blue sheen added in front, under the spark",
     zapped_actor.tint == 0x405980 and sheen and sheen.blend == "add" and sheen.color == 0xFF3C96FF
     and sheen.depth < wa.depth.OBJECTS and sheen.depth > sparks[1].depth)
+  -- Off this machine's screen, none of it is drawn; just past the edge, its glows are.
+  local function ball_quads()
+    M.quads = {}
+    M.draw()
+    local n = 0
+    for _, q in ipairs(M.quads) do
+      if q.sprite:match("^sprites/bowling_ball/") then n = n + 1 end
+    end
+    return n
+  end
+  M.view = { cx = zapped.x + 2000, cy = zapped.y, w = 800, h = 600, zoom = 1 }
+  check("an electrified ball off the screen draws nothing", ball_quads() == 0)
+  M.view = { cx = zapped.x + 400 + 60, cy = zapped.y, w = 800, h = 600, zoom = 1 }
+  check("one just past its edge draws its glow", ball_quads() == 3 + 5 + 2)
+  M.view = { cx = zapped.x + 1500, cy = zapped.y, w = 800, h = 600, zoom = 0.25 }
+  check("zoomed out, the screen shows more of the world", ball_quads() == 3 + 5 + 2)
+  M.view = nil
   -- WA's hits: the ball is an object to WA (its oil-drum layer, as PX's), so
   -- its fires, guns and blasts reach it. Any wakes it; a blast pushes it
   -- whole, any other hit (a fire's) at 0.7.
@@ -6164,6 +6202,11 @@ do
   end
   check("the flash lights its cloud from inside", lit > 60, tostring(lit))
   check("and none of its glow shows above the cloud", root and above == 0, tostring(above))
+  M.view = { cx = 100 + 2000, cy = 100, w = 800, h = 600, zoom = 1 }
+  M.quads, M.ribbons = {}, {}
+  M.draw()
+  check("a strike off the screen draws nothing", #M.quads == 0 and #M.ribbons == 0, #M.quads .. "," .. #M.ribbons)
+  M.view = nil
   for _ = 1, 15 do effect.on(effect) end
   check("beam stays active for 16 frames", target.hp == 100)
   effect.on(effect)

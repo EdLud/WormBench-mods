@@ -253,13 +253,32 @@ function electrical.setup()
     local colour, square, glow, point, ribbon, noise_span =
       g.colour, g.square, g.glow, g.point, g.ribbon, g.noise_span
     local burst_sprite = wa.sprites.key(GRENADE_BURST)
+    local view = require("wf-lib/view")
+    local HUGE = math.huge
+    -- What's drawn this frame: the view grown by the largest draw's half size
+    -- (the burst) plus the arcs' sideways jitter.
+    local MARGIN = 128
+    local left, top, right, bottom
+    local function seen(x, y)
+      return x >= left and x <= right and y >= top and y <= bottom
+    end
+    -- Arc points are a few dozen pixels apart at most, so an arc crossing
+    -- the view has a point within the margin.
+    local function arc_seen(points)
+      for i = 1, #points do
+        if seen(points[i][1], points[i][2]) then return true end
+      end
+      return false
+    end
     wa.on.draw(function()
+      left, top, right, bottom = view.box(MARGIN)
+      if not left then left, top, right, bottom = -HUGE, -HUGE, HUGE, HUGE end
       for _, arc in ipairs(arcs) do
-        if arc.burst ~= false and arc.explosion < 10 then
+        if arc.burst ~= false and arc.explosion < 10 and seen(arc.burst_x, arc.burst_y) then
           local h = 75
           square(burst_sprite, arc.explosion, "add", 0x551E14EB, ELECTRIC_DEPTH, arc.burst_x, arc.burst_y, h, h)
         end
-        if #arc.points >= 2 then
+        if #arc.points >= 2 and arc_seen(arc.points) then
           if arc.shape_tick ~= arc.sound_age then
             local divs = 33
             while divs < #arc.points do divs = 2 * divs - 1 end
@@ -294,13 +313,13 @@ function electrical.setup()
         for _, p in ipairs(arc.pending) do
           if p.key:sub(1, 5) == "ball:" or electrical.special(p.key) then
             local ball = find_target(p.key)
-            if ball then glow(ball.x, ball.y, 128 * (0.4 + 0.3 * wa.draw.random()), colour(255, 80, 100, 255)) end
+            if ball and seen(ball.x, ball.y) then glow(ball.x, ball.y, 128 * (0.4 + 0.3 * wa.draw.random()), colour(255, 80, 100, 255)) end
           end
         end
       end
       for key, hold in pairs(tazed) do
         local worm = find_target(key)
-        if worm then
+        if worm and seen(worm.x, worm.y) then
           local x, y = worm.x, worm.y
           local h = 30
           square(hold.sheet, math.floor(wa.draw.random() * 4), "alpha", 0xFFFFFFFF, ELECTRIC_DEPTH, x, y, h, h)
