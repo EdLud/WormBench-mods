@@ -19,13 +19,21 @@ function weapon.definition()
   local shared = require("lib/shared")
   local sdk = require("wf-lib/holds")
   local PX_POSTURE, PX_HANDS = sdk.PX_POSTURE, sdk.PX_HANDS
+  local L = require("wf-lib/lightning")
   return require("lib/weapon").merge(weapon.record, {
     wep = "weps/earthquake.wep",
     panel_icon = "sprites/electric_grenade/icon.png",
     hold_as = "stock.grenade",
     missile = { sprite = 0 }, -- WA draws no round; the art spec draws it
     worm_sprites = PX_POSTURE,
-    sprites = { "sprites/px_hold/electric_grenade.png" },
+    -- The arc's art too: its driver actor is a glow sheet, so a profile
+    -- without the Tazer or Lightning Strike had no arc at all.
+    sprites = {
+      "sprites/px_hold/electric_grenade.png",
+      L.BEAM, L.GLOW, L.CLOUD,
+      "sprites/electric_grenade/explosion.png", "sprites/electric_grenade/tazed1.png",
+      "sprites/electric_grenade/tazed2.png",
+    },
     sounds = { "sounds/lightning/tazer_loop.wav" },
     params = { gpu_prefix = "sprites/px_hold/" },
     on_explode = function(ev) require("lib/electrical").context().grenade_arc(ev) end,
