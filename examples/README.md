@@ -9,16 +9,15 @@ None of these ships to players. The mods that do are `mods/px/` (Project X's
 weapons, with Highlander and Kill the King), `mods/utilities/` (Utilities, Fog
 of war, +N Seconds and the Cursor) and `mods/sdk/`.
 
-- `starting_guide` (`example.starting_guide`) — the example of the
-  [WormBench starting guide](https://github.com/EdLud/WormBench/blob/main/docs/starting-guide-1-your-first-mod.md),
-  growing part by part. Part 1: `guide.moon_grenade`, the stock Grenade with about
+- `starting_guide` (`example.starting_guide`) — two small weapons to start
+  from. `guide.moon_grenade` is the stock Grenade with about
   a third of the gravity and a small burst, which digs three craters in the
   ground below it (`missile.explosion.power`, `on_explode`, `wa.random`,
   `wa.land.cut`, `wa.math`, a HUD line); `profiles/Moon Grenade.toml` places
-  it beside the stock Grenade. Part 2: `guide.scatter_bazooka`, a bazooka
+  it beside the stock Grenade. `guide.scatter_bazooka` is a bazooka
   that fires three smaller rockets in a fan (`defaults` and the profile's
-  settings, `ctx`, `on_fire`, `wa.weapons.launch`), and the Moon Grenade's
-  own `panel_icon`; `profiles/Scatter Bazooka.toml` places both.
+  settings, `ctx`, `on_fire`, `wa.weapons.launch`). The Moon Grenade has its
+  own `panel_icon`, and `profiles/Scatter Bazooka.toml` places both.
 - `pooz` (`example.pooz`) — selecting the weapon possesses the worm as a
   humanoid runner (run/sprint, coyote time at edges, double jump). A/D, W to
   jump, Shift. Switch weapon to drop out.
