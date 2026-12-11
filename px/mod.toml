@@ -2821,6 +2821,8 @@ description = "Buffalo of Lies."
 entry = "weapons/buffalo_of_lies.lua"
 icon = "sprites/buffalo/icon.png"
 default_position = { row = "F11", column = 6 }
+# A profile that set the old direction option loads without it.
+deprecated_options = ["direction"]
 
 [sprites."sprites/thrown_dynamite/tdynamite.png"]
 frames = 4
