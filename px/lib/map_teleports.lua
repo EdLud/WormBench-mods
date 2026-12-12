@@ -1,0 +1,181 @@
+-- Map teleports: the px.teleport areas a map's layer places (wa.map), Project X's map teleports.
+--
+-- A teleport is a rectangle. The worm whose turn it is goes through when its middle comes in (any worm, with
+-- `any_worm`; missiles too, with `missiles`) and comes out of the teleport it sends to, a third of that one's
+-- width from the middle on the side it opens to, at mid-height. A hole of radius 15 is cut there when the body
+-- doesn't fit. Going between two teleports that open the same way turns a worm round and reverses its sideways
+-- speed. Each trip dings at the teleport the body went into. A body that comes out isn't sent again until it has
+-- left that teleport, and nor is a turn's worm that starts its turn in one.
+--
+-- A teleport sends to the one its `link` names; one that names none sends back to the last teleport on the map
+-- that names it, and an exit-only one sends nowhere. A linked teleport shines on the floor under its middle
+-- (within 40 px), as wide as it is: its colour fading out 20 px up, flickering.
+
+local crossing = require("lib/portals").crossing
+
+local M = {}
+
+local ART = "sprites/map_teleports/"
+local SHINE = ART .. "shine.png" -- white
+local DING = "sounds/personal_invisibility/ding.wav"
+local HOLE = 15
+local FLOOR_REACH = 40
+local SHINE_HEIGHT = 20
+
+local function teleport(o)
+  local p, a = o.params, o.params.size
+  local right = p.side ~= "left"
+  return {
+    index = o.index, named_as = o.name, name = o.name ~= "" and o.name or "a teleport", link = p.link or "",
+    x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2, w = a.w, h = a.h, x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2,
+    side = right and 1 or -1,
+    exit_x = a.x1 + (a.w // 3) * (right and 2 or 1), exit_y = (a.y1 + a.y2) // 2,
+    exit_only = p.exit_only == true, missiles = p.missiles ~= false, any_worm = p.any_worm == true,
+    shine = p.shine ~= false and (p.colour or 0) & 0xFFFFFF or nil,
+  }
+end
+
+-- Each teleport's target (`t.target`, nil when it sends nowhere) and whether it's linked at all.
+local function link(list)
+  local by_name, back = {}, {}
+  for _, t in ipairs(list) do
+    if t.named_as ~= "" and not by_name[t.named_as] then by_name[t.named_as] = t end
+  end
+  for _, t in ipairs(list) do
+    if t.link ~= "" then
+      local to = by_name[t.link]
+      if to == nil then
+        wa.log("Map teleports: " .. t.name .. " sends to " .. t.link .. ", which isn't a teleport on the map")
+      elseif to == t then
+        wa.log("Map teleports: " .. t.name .. " sends to itself")
+      else
+        t.named = to
+        back[to] = t
+      end
+    end
+  end
+  for _, t in ipairs(list) do
+    local to = t.named or (t.link == "" and back[t] or nil)
+    if not t.exit_only then t.target = to end
+    if to then
+      t.linked, to.linked = true, true
+    end
+  end
+  for _, t in ipairs(list) do
+    if not t.linked then wa.log("Map teleports: " .. t.name .. " sends nowhere and nothing sends to it") end
+  end
+end
+
+-- At install: `objects` are wa.map.objects("px.teleport"). Returns the teleports, nil without any.
+function M.install(objects)
+  if #objects == 0 then return nil end
+  local list = {}
+  for i, o in ipairs(objects) do list[i] = teleport(o) end
+  link(list)
+
+  local senders, shining, missiles = {}, {}, false
+  for _, t in ipairs(list) do
+    if t.target then
+      senders[#senders + 1] = t
+      missiles = missiles or t.missiles
+    end
+    if t.linked and t.shine then shining[#shining + 1] = t end
+  end
+
+  -- Body id -> the teleport it isn't sent from until it has left it.
+  local held = {}
+  local function inside(t, x, y)
+    return x > t.x1 and x < t.x2 and y > t.y1 and y < t.y2
+  end
+
+  local function send(body, kind, from)
+    local to = from.target
+    local tx, ty = to.exit_x, to.exit_y
+    if not body:fits(tx, ty, "terrain") then
+      wa.land.cut({ x = tx, y = ty, shape = "circle", radius = HOLE })
+      if not body:fits(tx, ty, "terrain") then
+        held[body.id] = from
+        return
+      end
+    end
+    local spec = { x = tx, y = ty }
+    if from.side == to.side then
+      spec.vx = -body.vx
+      if kind == "worm" then spec.facing = -body.facing end
+    end
+    if body:warp(spec) then
+      held[body.id] = to
+      wa.sound.play({ x = from.x, y = from.y }, DING)
+    end
+  end
+
+  if #senders > 0 then
+    wa.assets.load({ sounds = { DING } })
+    wa.on.body_move(function(body)
+      local kind = body.kind or "worm"
+      if kind == "worm" and (body.hp <= 0 or body.taken) then return end
+      local x, y = body.x, body.y
+      local h = held[body.id]
+      if h then
+        if inside(h, x, y) then return end
+        held[body.id] = nil
+      end
+      local vx, vy = body.vx, body.vy
+      local from, best
+      for _, t in ipairs(senders) do
+        local goes
+        if kind == "worm" then goes = t.any_worm or body.turn else goes = t.missiles end
+        if goes then
+          local at = crossing(t, x, y, vx, vy)
+          if at and (not best or at < best) then from, best = t, at end
+        end
+      end
+      if not from then return end
+      if best > 0 then
+        local hit = wa.land.trace(x, y, x + vx * best, y + vy * best)
+        if hit and hit.hit then return end
+      end
+      send(body, kind, from)
+    end, { kinds = missiles and { "worm", "missile" } or { "worm" } })
+
+    wa.on.turn_start(function(event)
+      local w = event.worm
+      if not w then return end
+      for _, t in ipairs(senders) do
+        if inside(t, w.x, w.y) then
+          held[w.id] = t
+          return
+        end
+      end
+    end)
+  end
+
+  if #shining > 0 and wa.on.draw then
+    wa.assets.load({ sprites = { SHINE }, gpu_prefix = ART })
+    local traced = false
+    wa.on.frame(function()
+      if traced then return end
+      traced = true
+      for _, t in ipairs(shining) do
+        local hit = wa.land.trace(t.x, t.y, t.x, t.y + FLOOR_REACH)
+        if hit and hit.hit then t.floor = hit.y + 2 end
+      end
+    end)
+    wa.on.draw(function()
+      for _, t in ipairs(shining) do
+        local y = t.floor
+        if y then
+          local top = t.shine
+          local bottom = ((0xA0 + math.floor(wa.draw.random() * 25)) << 24) | top
+          wa.draw.quad({ sprite = SHINE, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN,
+            points = { { t.x1, y - SHINE_HEIGHT }, { t.x2, y - SHINE_HEIGHT }, { t.x2, y }, { t.x1, y } },
+            colors = { top, top, bottom, bottom } })
+        end
+      end
+    end)
+  end
+  return list
+end
+
+M.link = link
+return M
