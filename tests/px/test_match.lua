@@ -1943,6 +1943,20 @@ do
     near(a.angle, landed) and a.gravity == 0, tostring(a.angle))
   a.spec.on.frame(a)
   check("and keeps that angle", near(a.angle, landed), tostring(a.angle))
+
+  -- A ceiling 10 pixels over the centre, where the worm-shaped body's top meets it.
+  M.solid = function(_, y) return y < 90 end
+  local function into_ceiling(vx, vy)
+    local m, hit = fire()
+    m.x, m.y, m.vx, m.vy = 140, 100, 0, 0 -- WA stopped it on the ceiling
+    m.spec.on.frame(m)
+    hit({ other = "land", vx = vx, vy = vy, x = 140, y = 100, frame = 30, first = true })
+    return m
+  end
+  check("it sticks in a ceiling it flies straight up into", into_ceiling(0, -6).gravity == 0)
+  check("and in one it hits steeply, 60 degrees up", into_ceiling(6 * math.cos(math.rad(60)), -6 * math.sin(math.rad(60))).gravity == 0)
+  check("a glancing hit, 20 degrees up, glances off",
+    into_ceiling(6 * math.cos(math.rad(20)), -6 * math.sin(math.rad(20))).gravity ~= 0)
   M.solid = nil
 
   local owner = worm(17)

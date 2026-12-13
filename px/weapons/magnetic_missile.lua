@@ -26,6 +26,9 @@ function weapon.setup()
   local RING = { max = 60, speed = 0.8, gap = 23, cycle = 69 }
   local BEHIND = 14 -- the field sits this far behind the nose
   local AHEAD = 8 -- land this far ahead of the nose holds it
+  -- The worm-shaped body reaches 9 pixels above its centre and 6 below, so a missile flying up
+  -- meets a ceiling 3 pixels further off than a floor: the reach grows by that much straight up.
+  local AHEAD_UP = 3
   local BOUNCE_SPEED, PUNCH_SPEED, PUNCH, PUNCH_DAMAGE = 5, 0.5, 0.3, 5
   local WORM_PUNCH = 0.5 -- a worm takes half the punch PX gave it
   local SENTRY_PUNCHES = 12 -- frames in a row; a sentry wedged in a corner lets it go after
@@ -44,7 +47,8 @@ function weapon.setup()
 
   local function land_ahead(m)
     local dx, dy = wa.math.cos(m.angle), wa.math.sin(m.angle)
-    local hit = wa.world.trace({ x0 = m.x, y0 = m.y, x1 = m.x + dx * AHEAD, y1 = m.y + dy * AHEAD,
+    local reach = AHEAD + AHEAD_UP * math.max(0, -dy)
+    local hit = wa.world.trace({ x0 = m.x, y0 = m.y, x1 = m.x + dx * reach, y1 = m.y + dy * reach,
       radius = 2, with = { "terrain" } })
     return hit ~= nil
   end
