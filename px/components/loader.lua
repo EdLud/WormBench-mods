@@ -78,6 +78,7 @@ local ORDER = {
   "weapons/crate_strike",
   "weapons/submarine_attack",
   "weapons/sentry_gun",
+  "weapons/invisible_sentry_gun",
   "weapons/sentry_laser",
   "weapons/petrol_turret",
   "weapons/flame_turret",

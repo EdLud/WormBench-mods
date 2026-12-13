@@ -120,8 +120,9 @@ function weapon.setup()
     end
   end
 
-  local function build(kind, id)
-    return turret.new({
+  -- `extra` overrides the sentry's settings (the Invisible Sentry Gun's draw, sounds and blast).
+  local function build(kind, id, extra)
+    local cfg = {
       kind = kind, weapon = id,
       tazer = "stun", -- the Tazer's arc stuns it (PxSentryGun::Stun)
       damage = 2, push_pct = 100,
@@ -135,8 +136,11 @@ function weapon.setup()
       },
       tints = TEAM_TINT,
       fire = fire,
-    })
+    }
+    for k, v in pairs(extra or {}) do cfg[k] = v end
+    return turret.new(cfg)
   end
+  shared.build_sentry = build
 
   local gun = build("sentry", "px.sentry_gun")
   shared.fires.sentry_gun = function(fire_ev) gun.place(fire_ev) end

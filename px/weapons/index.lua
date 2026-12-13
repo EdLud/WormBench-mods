@@ -65,6 +65,7 @@ return {
   ["px.remote_roller"] = "weapons/remote_roller",
   ["px.s_m_a_r_t_bomb"] = "weapons/s_m_a_r_t_bomb",
   ["px.sentry_gun"] = "weapons/sentry_gun",
+  ["px.invisible_sentry_gun"] = "weapons/invisible_sentry_gun",
   ["px.sentry_laser"] = "weapons/sentry_laser",
   ["px.shadow_bolt"] = "weapons/shadow_bolt",
   ["px.skip_go_surrender"] = "weapons/skip_go_surrender",

@@ -17,7 +17,7 @@ end
 local MODULES = { "lib/turret", "lib/pyro_turret", "lib/sentry_health", "lib/sentry_mask", "lib/shared",
   "lib/electrical", "lib/weapon", "lib/laser", "lib/hazard_spot", "components/hazardous_sentries",
   "weapons/sentry_gun", "weapons/sentry_laser", "weapons/petrol_turret", "weapons/flame_turret",
-  "weapons/mine_turret", "weapons/auto_ballista" }
+  "weapons/mine_turret", "weapons/auto_ballista", "weapons/invisible_sentry_gun" }
 
 local M
 local function mock(solid)
@@ -508,5 +508,54 @@ do
   check("Lightning makes it the striker's", s.alliance == 2)
 end
 
+print("Invisible Sentry Gun: the Sentry Gun's turret on its own settings, drawn for no one")
+do
+  mock()
+  local red = M.worm(1, 1, 0, 100, 300)
+  require("weapons/sentry_gun").setup()
+  require("weapons/invisible_sentry_gun").setup()
+  local OPTIONS = { health = 80, ammo = 25, damage = 3, push_pct = 100, tracking_pct = 100 }
+  require("weapons/invisible_sentry_gun").configure({ option = function(key) return OPTIONS[key] end })
+  local shared = require("lib/shared")
+  local t = shared.invisible_sentry_gun
+  local a = t.place({ worm = red })
+  local s = t.state[a.id]
+  check("placed as red's", a and s.alliance == 0 and s.health == 80 and s.ammo == 25, s and s.health)
+  local blue = M.worm(2, 2, 1, a.x + 120, a.y - 5)
+  blue.vx = 1
+  turn_start(blue)
+  frames(a, 2)
+  blue.x = blue.x + 1
+  frames(a, 200)
+  local shot = M.bullets[1]
+  check("it fires at a moving enemy", shot ~= nil, #M.bullets)
+  check("on its own damage", shot and shot.damage == 3 and shot.owner == red)
+  local tells, beeped = {}, false
+  for _, name in ipairs(a.sounds) do
+    if name == "sounds/sentry_gun/sentrybeeps2.wav" then
+      beeped = true
+    elseif name ~= "sounds/sentry_gun/sentryfireloop.wav" and name ~= "sounds/sentry_gun/sentryfireend.wav" then
+      tells[#tells + 1] = name
+    end
+  end
+  check("it beeps on its target", beeped)
+  check("no place sound and no servo", #tells == 0, table.concat(tells, " "))
+  local seen = 0
+  wa.draw.fraction = function() return 0 end
+  for _, fn in ipairs(M.handlers.draw) do
+    M.quads = {}
+    fn()
+    for _, q in ipairs(M.quads) do
+      if q.sprite ~= "sprites/sentry_gun/casing.png" then seen = seen + 1 end
+    end
+  end
+  check("nothing of it is drawn, only the shells it ejects", seen == 0, seen)
+  check("the Sentry Gun keeps its own settings", shared.sentry_gun.health == 50 and shared.sentry_gun.damage == 2)
+  local boom
+  wa.world.explode = function(spec) boom = spec end
+  a.on.hit(a, { kind = "blast", team = 2, damage = 90 })
+  check("it blows up harder than the Sentry Gun", boom and boom.damage == 60 and boom.owner == red, boom and boom.damage)
+end
+
 if failed > 0 then error(failed .. " FAILED") end
-print("Hazardous Sentries: ground, box, count, settings, no team, arrows and stuns: ALL PASS")
+print("Hazardous Sentries: ground, box, count, settings, no team, arrows, stuns and the Invisible Sentry Gun: ALL PASS")

@@ -679,6 +679,18 @@ play = "loop"
 fps = 15
 play = "loop"
 
+[sprites."sprites/invisible_sentry_gun/bare.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/invisible_sentry_gun/bared.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/invisible_sentry_gun/bareu.png"]
+fps = 15
+play = "loop"
+
 [sprites."sprites/sentry_gun/unequipd_housing.png"]
 fps = 15
 play = "loop"
@@ -1894,6 +1906,61 @@ type = "int"
 min = 0
 max = 1000
 default = 2
+label = "Damage per shot"
+description = "Damage dealt by each sentry round. Zero allows push without damage."
+
+[[components.options]]
+key = "push_pct"
+type = "int"
+min = 0
+max = 1000
+default = 100
+label = "Push (%)"
+description = "Bullet knockback relative to normal sentry rounds. 100 keeps normal push; 0 disables it."
+
+[[components.options]]
+key = "tracking_pct"
+type = "int"
+default = 100
+min = 100
+max = 1000
+label = "Tracking speed (%)"
+description = "How fast it turns toward a target and how soon it starts firing, as a percentage of normal; raise it against fast targets such as helicopters."
+
+[[components]]
+id = "px.invisible_sentry_gun"
+type = "weapon"
+name = "Invisible Sentry Gun"
+authors = ["_Kilburn"]
+description = "Place a sentry no one can see that fires at moving enemy worms within 360 pixels."
+entry = "components/weapon.lua"
+icon = "sprites/invisible_sentry_gun/icon.png"
+default_position = { row = "F4", column = 4 }
+
+[[components.options]]
+key = "health"
+type = "int"
+min = 1
+max = 500
+default = 80
+label = "Health"
+description = "Damage the sentry takes before it's destroyed."
+
+[[components.options]]
+key = "ammo"
+type = "int"
+min = 1
+max = 1000
+default = 25
+label = "Ammo per turn"
+description = "Rounds available to each sentry, refilled at the start of every turn."
+
+[[components.options]]
+key = "damage"
+type = "int"
+min = 0
+max = 1000
+default = 3
 label = "Damage per shot"
 description = "Damage dealt by each sentry round. Zero allows push without damage."
 
