@@ -198,6 +198,14 @@ function turret.projectile_target(x, y)
   end
 end
 
+-- The sentry whose body is this actor, or nil.
+function turret.of(actor)
+  for _, t in ipairs(turrets) do
+    local s = t.state[actor.id]
+    if s and s.body.id == actor.id then return { t = t, s = s, body = s.body } end
+  end
+end
+
 function turret.projectile_hit(entry, damage, vx, vy, id)
   if entry and entry.t.state[entry.body.id] == entry.s then
     entry.t.projectile_hit(entry.body, entry.s, damage, vx, vy, id)

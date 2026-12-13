@@ -1906,6 +1906,65 @@ do
   M.solid, M.gravity = nil, nil
 end
 
+print("Magnetic Missile: lifts a worm once, flies on; punches a sentry each frame it catches it")
+do
+  new_match()
+  local field = wa.magnetism.field
+  wa.magnetism.field = function()
+    return { move = function() end, contains = function() return false end, remove = function() end }
+  end
+  require("weapons/magnetic_missile").setup()
+  local shooter, enemy = worm(16), worm(32)
+  for _, w in ipairs(worms) do w.x, w.y = 5000, 5000 end
+  shooter.x, shooter.y, enemy.x, enemy.y = 100, 100, 160, 100
+  M.spawned = {}
+  local function fire()
+    require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 12, vy = 0 })
+    local a = M.spawned[#M.spawned]
+    return a, function(ev) a.spec.on.contact(a, ev) end
+  end
+  local a, contact = fire()
+  contact({ other = enemy, vx = 10, vy = 0, frame = 5, first = true })
+  check("a worm is pushed on and up by half PX's share of the speed, for 5 damage",
+    enemy.knock and near(enemy.knock[1], 1.5) and near(enemy.knock[2], -1.5) and enemy.hp == 95,
+    enemy.knock and (enemy.knock[1] .. "," .. enemy.knock[2]))
+  check("the missile then flies through that worm", a.ignored_worms[enemy.id] == true)
+  a.vx, a.vy = 0, 0 -- WA stopped it on the worm
+  a.spec.on.frame(a)
+  check("with the speed it hit at", a.vx == 10 and a.vy == 0)
+
+  local owner = worm(17)
+  owner.x, owner.y, owner.facing = 300, 100, 1
+  M.solid, M.gravity = function(_, y) return y >= 110 end, 0.25
+  local body, state = require("lib/shared").sentry_gun.place({ worm = owner })
+  for _ = 1, 60 do body.on(body) end
+  local planted = state.planted
+  state.health, state.max_health = 1000, 1000 -- outlasts the 12 punches
+  a, contact = fire()
+  contact({ other = body, vx = 10, vy = 0, frame = 100, first = true })
+  check("a planted sentry takes the same punch, 5 damage and is switched off",
+    planted and near(body.vx, 3) and near(body.vy, -3) and not state.planted and state.health == state.max_health - 5
+      and state.disabled,
+    body.vx .. "," .. body.vy)
+  contact({ other = body, vx = 10, vy = 0, frame = 101, first = false })
+  check("and again on every frame the missile is still against it", near(body.vx, 6) and near(body.vy, -6)
+    and state.health == state.max_health - 10,
+    body.vx .. "," .. body.vy)
+  for f = 102, 111 do contact({ other = body, vx = 10, vy = 0, frame = f, first = false }) end
+  local vx = body.vx
+  contact({ other = body, vx = 10, vy = 0, frame = 112, first = false })
+  check("a sentry wedged against it for 12 frames lets the missile drop", body.vx == vx)
+  contact({ other = body, vx = 10, vy = 0, frame = 113, first = false })
+  check("loose, it punches no more", body.vx == vx and state.health == 1000 - 12 * 5)
+  a, contact = fire()
+  state.health = 5
+  contact({ other = body, vx = 10, vy = 0, frame = 200, first = true })
+  check("a punch that takes its last health blows the sentry up",
+    body.dead and require("lib/shared").sentry_gun.state[body.id] == nil)
+  wa.magnetism.field = field
+  M.solid, M.gravity = nil, nil
+end
+
 print("Sentry Laser: shoots enemy projectiles out of the air, not worms")
 do
   new_match()
