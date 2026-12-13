@@ -398,6 +398,27 @@ play = "loop"
 fps = 15
 play = "loop"
 
+[sprites."sprites/ctf/flag_blue.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_cyan.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_green.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_neutral.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_purple.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_red.png"]
+frames = 30
+
+[sprites."sprites/ctf/flag_yellow.png"]
+frames = 30
+
 [sprites."sprites/king/cracks.png"]
 frames = 114
 
@@ -1071,6 +1092,83 @@ name = "KTK rules"
 authors = ["Genia", "0rang3"]
 description = "Each turn starts with one Crate Collector until the attackers have 30 seconds left. Shows the KTK rules at the first turn and with Shift + T."
 entry = "components/ktk_rules.lua"
+
+[[components]]
+id = "ctf.control"
+type = "feature"
+name = "Capture the Flag"
+credits = "rules from Project X's CTF and wkFOW, flag from wkFOW"
+description = "Bring a flag to your own base. The map places the flags and the bases. A team's flag plays by Project X's rules, the neutral flag by wkFOW's."
+entry = "components/capture_the_flag.lua"
+conflicts = ["ktk.control", "px.auto_ktk"]
+
+[[components.map_objects]]
+id = "px.flag"
+label = "Flag"
+category = "Rules"
+description = "A flag: placing one plays Capture the Flag. It stands on the floor under its place. A team's flag is taken by touching it, and its own team sends it home by touching it once dropped. A carrier scores in a base of its colour while its own flag is at home, and the flag's team loses. The neutral flag is taken only by the worm whose turn it is, even from its carrier, and bringing it to your base wins."
+params = [
+  { key = "team", type = "choice", label = "Team", choices = ["Neutral", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour whose flag it is, or Neutral for a flag that belongs to no one." },
+]
+
+# Map Studio draws the flag as lib/ctf.lua does: the pole's foot on its place (the frame's middle
+# is 11 right of the foot and 26 above it).
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/ctf/flag_neutral.png", frame = 0, x = 11, y = -26, when = { team = "Neutral" } },
+  { sprite = "sprites/ctf/flag_red.png", frame = 0, x = 11, y = -26, when = { team = "Red" } },
+  { sprite = "sprites/ctf/flag_blue.png", frame = 0, x = 11, y = -26, when = { team = "Blue" } },
+  { sprite = "sprites/ctf/flag_green.png", frame = 0, x = 11, y = -26, when = { team = "Green" } },
+  { sprite = "sprites/ctf/flag_yellow.png", frame = 0, x = 11, y = -26, when = { team = "Yellow" } },
+  { sprite = "sprites/ctf/flag_purple.png", frame = 0, x = 11, y = -26, when = { team = "Purple" } },
+  { sprite = "sprites/ctf/flag_cyan.png", frame = 0, x = 11, y = -26, when = { team = "Cyan" } },
+]
+
+[[components.map_objects]]
+id = "px.flag_base"
+label = "Flag base"
+category = "Rules"
+description = "Where a team colour scores: a carrier of that colour brings a flag here. It glows in its colour, and dims while that colour can't score because its own flag is away."
+params = [
+  { key = "team", type = "choice", label = "Team", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour that scores here." },
+  { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make." },
+  { key = "size", type = "area", label = "Size", default = [60, 50], min = 10, max = 20000 },
+  { key = "radius", type = "radius", label = "Radius", default = 40, min = 10, max = 10000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the base's place: Map Studio drags them." },
+]
+
+[components.map_objects.preview]
+layers = [
+  { fill = 0x50FF3030, behind = true, when = { team = "Red" } },
+  { fill = 0x503050FF, behind = true, when = { team = "Blue" } },
+  { fill = 0x5030E040, behind = true, when = { team = "Green" } },
+  { fill = 0x50FFE030, behind = true, when = { team = "Yellow" } },
+  { fill = 0x50D040FF, behind = true, when = { team = "Purple" } },
+  { fill = 0x5030E0E0, behind = true, when = { team = "Cyan" } },
+]
+
+[[components.options]]
+key = "no_rope"
+type = "bool"
+default = true
+label = "No Ninja Rope with a flag"
+description = "A worm carrying a flag can't fire the Ninja Rope."
+
+[[components.options]]
+key = "flag_light"
+type = "int"
+min = 0
+max = 300
+default = 60
+label = "Flag light"
+description = "In a match with fog of war, every flag lights this many pixels around it for every player, its carrier too. 0 is off."
+
+[[components.options]]
+key = "show_status"
+type = "bool"
+default = true
+label = "Show flags"
+description = "Write where each flag is on the HUD: at home, dropped or who carries it."
 
 [[components]]
 id = "px.oil_drums"

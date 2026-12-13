@@ -659,6 +659,23 @@ layers = [
   { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
 ]
 
+# Respawn: dead worms come back, as in Project X's respawning maps. A map turns it on with its rules.
+[[components]]
+id = "core.respawn"
+type = "feature"
+name = "Respawn"
+description = "A worm that dies comes back after its team's next turns, with the health and name it started with, in its team colour's spawn zone or where it started. A team whose last worm dies gets one back at once. A map's rules can turn it on."
+entry = "features/respawn.lua"
+
+[[components.options]]
+key = "delay"
+type = "int"
+min = 0
+max = 10
+default = 1
+label = "Turns to wait"
+description = "How many of its team's turns a dead worm sits out. 0 brings it back at its team's next turn."
+
 # Object clearers: areas a map's layer keeps clear of mines, drums, sentries, bees and magnets at the start.
 [[components]]
 id = "core.map_clearers"
