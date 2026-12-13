@@ -212,6 +212,7 @@ delay = 0
 after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
+crate_collect = 1
 
 [weapon_settings."stock.cluster_bomb".record.clusters]
 count = 10
@@ -518,6 +519,7 @@ delay = 0
 after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
+crate_collect = 1
 
 [weapons."stock.blow_torch"]
 row = "F7"
@@ -544,6 +546,7 @@ delay = 0
 after_use = "retreat"
 crate_type = "weapon"
 crate_pct = 4.2017
+crate_collect = 1
 placement_range = 300
 
 [weapons."stock.girder"]

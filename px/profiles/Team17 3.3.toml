@@ -562,6 +562,7 @@ ammo = 0
 after_use = "continue"
 crate_type = "utility"
 crate_pct = 4.717
+crate_collect = 1
 shots = 20
 rope_length = 756
 rope_angle = 90
