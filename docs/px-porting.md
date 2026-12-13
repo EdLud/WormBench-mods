@@ -1036,7 +1036,8 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
 - **Magnetic Missile** (_Kilburn): a magnet fired like a bazooka, its field
   14 pixels behind its nose: range 120, three turns, 20 health, a 40 blast.
   It sticks where it hits the land nose first (8 pixels ahead of it are
-  land), at the angle it flew in at: the contact arrives after WA's frame,
+  land; up to 11 as it points up, since its worm-shaped body reaches 9
+  pixels above its centre and 6 below), at the angle it flew in at: the contact arrives after WA's frame,
   which has already turned the missile to the way the land sent it off, so
   the contact turns it back to its speed going in. It bounces off the land
   faster than 5, and comes loose on a melee hit or
