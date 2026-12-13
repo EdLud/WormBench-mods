@@ -26,13 +26,19 @@ function weapon.setup()
   local RING = { max = 60, speed = 0.8, gap = 23, cycle = 69 }
   local BEHIND = 14 -- the field sits this far behind the nose
   local AHEAD = 8 -- land this far ahead of the nose holds it
-  local BOUNCE_SPEED, PUNCH_SPEED, PUNCH = 5, 0.5, 0.3
+  local BOUNCE_SPEED, PUNCH_SPEED, PUNCH, PUNCH_DAMAGE = 5, 0.5, 0.3, 5
+  local WORM_PUNCH = 0.5 -- a worm takes half the punch PX gave it
+  local SENTRY_PUNCHES = 12 -- frames in a row; a sentry wedged in a corner lets it go after
   local STICK_SOUND, PUNCH_SOUND = 28, 101
   local SINK, SUNK = 1 / 2, 200
+  -- Project X throws at the charge x 20 pixels/frame; WA's shot is the charge x 24.
+  local SPEED = 20 / 24
   local FLYING, STUCK, LOOSE = 0, 1, 2
   local PUSHED_BY = { mines = 0, missiles = 0 }
 
   magnet.toggle_with(ID)
+
+  local turrets = require("lib/turret")
 
   local function sq(v) return v * v end
 
@@ -64,14 +70,29 @@ function weapon.setup()
       elseif speed <= BOUNCE_SPEED then loosen(m, a) end
       return
     end
-    local kind = type(ev.other) == "table" and ev.other.kind
-    if kind == "worm" and speed > PUNCH_SPEED then
-      ev.other:hit({ amount = 0, vx = ev.vx * PUNCH, vy = (ev.vy - speed) * PUNCH })
-      wa.sound.play(a, PUNCH_SOUND)
-      m.through = { ev.vx, ev.vy } -- it flies on through
-    else
+    local kind = ev.other.kind
+    local sentry = kind == "actor" and turrets.of(ev.other)
+    if speed <= PUNCH_SPEED or not (kind == "worm" or sentry) then
       loosen(m, a)
+      return
     end
+    -- The punch lifts what it hits, more the faster it flies, and the missile flies on underneath.
+    local vx, vy = ev.vx * PUNCH, (ev.vy - speed) * PUNCH
+    if kind == "worm" then
+      -- Once per worm, as WA's hit takes a worm out of the way of Project X's missile.
+      ev.other:hit({ amount = PUNCH_DAMAGE, vx = vx * WORM_PUNCH, vy = vy * WORM_PUNCH })
+      a:collision_ignore(ev.other, true)
+    else
+      -- Project X's sentry stayed in the way: it was punched again every frame the missile
+      -- caught up with it, and flew off hard. Players know it so.
+      local run = m.punched[ev.other.id]
+      run = (run and run.frame == ev.frame - 1) and { n = run.n + 1, frame = ev.frame } or { n = 1, frame = ev.frame }
+      m.punched[ev.other.id] = run
+      if run.n > SENTRY_PUNCHES then loosen(m, a); return end -- wedged
+      turrets.projectile_hit(sentry, PUNCH_DAMAGE, vx, vy, a.id)
+    end
+    wa.sound.play(a, PUNCH_SOUND)
+    m.through = { ev.vx, ev.vy } -- it flies on through
   end
 
   local function hit(m, a, event)
@@ -134,8 +155,9 @@ function weapon.setup()
   shared.fires.magnetic_missile = function(fire)
     local worm = fire.worm
     local pol = magnet.polarity(worm)
-    local m = { pol = pol, turns = TURNS, health = HEALTH, phase = FLYING, ignore_damage = true,
-      x = fire.x, y = fire.y, vx = fire.vx, vy = fire.vy, angle = wa.math.atan(fire.vy, fire.vx) }
+    local m = { pol = pol, turns = TURNS, health = HEALTH, phase = FLYING, ignore_damage = true, punched = {},
+      x = fire.x, y = fire.y, vx = worm.vx + fire.vx * SPEED, vy = worm.vy + fire.vy * SPEED }
+    m.angle = wa.math.atan(m.vy, m.vx)
     local a = wa.actors.spawn({
       sprite = ART .. (pol < 0 and "magmissile.png" or "magmissile2.png"),
       x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = worm, gravity = 1,
