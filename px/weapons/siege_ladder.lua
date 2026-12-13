@@ -58,6 +58,10 @@ local CLIMBS = {
 -- isn't on a ladder it passes: Up is its own then (in a replay, 2026-12-10, a Helicopter
 -- flying up past a ladder was put into a climb, which ended the flight).
 local PASSES = { roping = true, jetpacking = true, parachuting = true, bungee = true }
+-- The states a worm grabs a ladder from as it jumps or falls into it, in its own control.
+-- Without grabbing, a jumping worm passed through the ladder, or hit the wall behind it
+-- and bounced back (a replay, 2026-12-13).
+local GRABS = { jumping = true, jump_falling = true, falling = true }
 -- Climbing, the worm is in WA's fall (Project X's slide, WS_SLIDING, looked less
 -- like climbing). Let go, its speed goes and WA stands it up where it is (replay
 -- tests, 2026-12-03).
@@ -87,6 +91,9 @@ function weapon.setup()
   local strokes = {}
   local hands = {} -- worm id -> the hands' frame
   local made = {} -- worm id -> strokes made, so the hands go on from where they were
+  -- worm id -> the ladder it last stood, walked or hung on (false: none), so a jump or a
+  -- step off a ladder doesn't grab that ladder again.
+  local left_from = {}
 
   -- From the worm, the distance to the rung a stroke ends on: the next one up or down
   -- at least SHORTEST away, no higher than one over the top, no lower than the last.
@@ -235,6 +242,20 @@ function weapon.setup()
     end
     local l = ladder_at(worm)
     local across, up_down = false, false
+    -- The turn's worm jumping or falling into a ladder, below its top, grabs it: it stops
+    -- there as at a stroke's end, unless it set off from that ladder and hasn't left it yet.
+    if GRABS[worm.state] and not climbing[worm.id] then
+      if not l then
+        left_from[worm.id] = false
+      elseif worm.turn and left_from[worm.id] ~= l and worm.y + FEET > l.actor.y + SINK - H + 1 then
+        worm:set_state(CLIMB)
+        worm.vx, worm.vy = 0, 0
+        climbing[worm.id] = true
+        left_from[worm.id] = l
+      end
+    else
+      left_from[worm.id] = l or false
+    end
     local st = strokes[worm.id]
     if st and (not l or not worm.turn or not CLIMBS[worm.state] or st.t >= STROKE) then
       strokes[worm.id], st = nil, nil

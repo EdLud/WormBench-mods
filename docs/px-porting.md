@@ -1304,6 +1304,11 @@ and climbs in WA's fall (the user's choice over PX's slide pose):
   of `FireAngle`, about 0.18 degrees, not ported). No climbing while charging
   or firing.
 - Stopped, its speed goes and WA stands it up where it is.
+- The turn's worm jumping or falling into a ladder below its top grabs it:
+  it stops there as at a stroke's end. In a replay (2026-12-13) a jumping
+  worm passed through the ladder, or hit the wall behind it and bounced back.
+  A jump or a step off a ladder doesn't grab that ladder again until the worm
+  has left it, and a worm coming in over the top lands on the top.
 - Off the ladder, the worm gets back the gravity it had (PX set 1, which
   would undo Small Worm and Gravity Control).
 - The ladder's top is a second actor, a 30 by 3 strip stamped into the land

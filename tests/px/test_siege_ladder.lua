@@ -313,6 +313,46 @@ worm.x, worm.state = 118, "roping"
 check(not shared.on_ladder(worm), "roping: not on the ladder")
 worm.state = "standing"
 
+-- Jumping into the ladder from beside it, the worm grabs it (in a replay, 2026-12-13, it
+-- passed through, or hit the wall behind it and bounced back).
+keys = {}
+worm.x, worm.y, worm.vx, worm.vy, worm.gravity = 80, 291, 0, 0, 1
+step()
+worm.state, worm.vx, worm.vy = "jumping", 2.25, -1.5
+worm.x, worm.y = 100, 260
+step()
+check(worm.state == "jumping" and worm.gravity == 1, "jumping beside the ladder: its own jump")
+worm.x = 106
+step()
+check(worm.state == "falling" and worm.vx == 0 and worm.vy == 0 and worm.gravity == 0, "jumping into it: grabs it")
+step()
+check(worm.state == "standing" and worm.x == 106 and worm.y == 260 and worm.gravity == 0,
+  "and hangs where it grabbed it")
+worm.state, worm.vx, worm.vy = "jumping", -2.25, -1.5
+step()
+check(worm.state == "jumping" and worm.vx == -2.25 and worm.gravity == 1, "jumping off it: not grabbed again")
+worm.x, worm.y = 90, 260
+step()
+worm.x = 106
+step()
+check(worm.state == "falling" and worm.vx == 0, "back into it from beside: grabbed again")
+step()
+-- Over its top, the worm lands on the top instead.
+worm.x, worm.y, worm.state, worm.vx, worm.vy = 90, 172, "jumping", 2.25, 1
+step()
+worm.x = 106
+step()
+check(worm.state == "jumping" and worm.vy == 1, "jumping in over its top: not grabbed, to land on it")
+-- Only the turn's worm grabs.
+other.x, other.y, other.state = 80, 260, "falling"
+step()
+other.x, other.vx, other.vy = 106, 1, 1
+send(other, wa.msg.FRAME_FINISH)
+check(other.state == "falling" and other.vx == 1, "another worm falling into it: not grabbed")
+other.x, other.y, other.state, other.vx, other.vy = 400, 200, "standing", 0, 0
+worm.x, worm.y, worm.state, worm.vx, worm.vy = 118, 290, "standing", 0, 0
+step()
+
 -- Damage: its team's arrows don't count; a blast by distance from its foot; it bursts at 0.
 local hit = a.spec.on.hit
 hit(a, { kind = "arrow", team = 1, damage = 20, x = 120, y = 250 })
