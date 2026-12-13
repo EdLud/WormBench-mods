@@ -1036,13 +1036,19 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
 - **Magnetic Missile** (_Kilburn): a magnet fired like a bazooka, its field
   14 pixels behind its nose: range 120, three turns, 20 health, a 40 blast.
   It sticks where it hits the land nose first (8 pixels ahead of it are
-  land), bounces off it faster than 5, and comes loose on a melee hit or
+  land), at the angle it flew in at: the contact arrives after WA's frame,
+  which has already turned the missile to the way the land sent it off, so
+  the contact turns it back to its speed going in. It bounces off the land
+  faster than 5, and comes loose on a melee hit or
   once the land behind it is gone. Faster than 0.5 it punches a worm or a
   sentry and flies on through: the push is 0.3 of its speed, and its
   upward part is 0.3 of (its downward speed minus its speed), so what it
   hits goes up over it, and the most when the missile flies level or up.
   A worm is punched once, as WA's hit took the worm out of PX's missile's
-  way, and with half that push. A sentry was a mine to PX and stayed in
+  way, and with half that push. WA's movement passes through a body the
+  missile starts inside, so a worm it's fired into point blank (the two
+  worm-shaped bodies within 8 columns and 15 rows) takes the punch as the
+  missile leaves the launcher, and the missile flies on. A sentry was a mine to PX and stayed in
   the way, so PX punched it again on every frame the missile caught up
   with it, and it flew off hard.
   Players play with that bug, so the port keeps it: here a sentry is

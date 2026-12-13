@@ -62,10 +62,54 @@ function weapon.setup()
     a.gravity = 1
   end
 
+  -- The punch lifts what it hits, more the faster it flies, and the missile flies on underneath.
+  local function punch_of(vx, vy, speed)
+    return vx * PUNCH, (vy - speed) * PUNCH
+  end
+
+  -- Once per worm, as WA's hit takes a worm out of the way of Project X's missile.
+  local function punch_worm(a, worm, vx, vy)
+    worm:hit({ amount = PUNCH_DAMAGE, vx = vx * WORM_PUNCH, vy = vy * WORM_PUNCH })
+    a:collision_ignore(worm, true)
+  end
+
+  -- The missile's movement passes through a worm it starts inside, so a worm it's fired into
+  -- point blank takes the punch as the missile leaves the launcher. Both bodies are WA's worm
+  -- shape, a 9 x 16 block 4 pixels left of and 9 above the centre: they overlap within 8
+  -- columns and 15 rows.
+  local function point_blank(m, a, firer)
+    local speed = math.sqrt(sq(m.vx) + sq(m.vy))
+    if speed <= PUNCH_SPEED then return end
+    local x, y = math.floor(m.x), math.floor(m.y)
+    local vx, vy = punch_of(m.vx, m.vy, speed)
+    local punched = false
+    for _, w in ipairs(wa.worms.all{ near = { m.x, m.y, 18 } }) do
+      if w.id ~= firer.id and math.abs(math.floor(w.x) - x) <= 8 and math.abs(math.floor(w.y) - y) <= 15 then
+        punch_worm(a, w, vx, vy)
+        punched = true
+      end
+    end
+    if punched then wa.sound.play(a, PUNCH_SOUND) end
+  end
+
+  -- The field sits behind the nose, and the art points up: a quarter turn on from the way it flies.
+  local function pose(m, a)
+    m.field_x = m.x - wa.math.cos(m.angle) * BEHIND
+    m.field_y = m.y - wa.math.sin(m.angle) * BEHIND
+    m.field:move(m.field_x, m.field_y)
+    a:gfx({ angle = (math.deg(m.angle) + 90) % 360, depth = wa.depth.OBJECTS })
+  end
+
   local function contact(m, a, ev)
     if m.phase ~= FLYING then return end
     local speed = math.sqrt(sq(ev.vx) + sq(ev.vy))
     if ev.other == "land" then
+      -- This frame already turned the missile to the way the land sent it off. It meets the land,
+      -- sticks and shows the angle it flew in at.
+      if speed > 0 then
+        m.angle = wa.math.atan(ev.vy, ev.vx)
+        pose(m, a)
+      end
       if land_ahead(m) then stick(m, a)
       elseif speed <= BOUNCE_SPEED then loosen(m, a) end
       return
@@ -76,12 +120,9 @@ function weapon.setup()
       loosen(m, a)
       return
     end
-    -- The punch lifts what it hits, more the faster it flies, and the missile flies on underneath.
-    local vx, vy = ev.vx * PUNCH, (ev.vy - speed) * PUNCH
+    local vx, vy = punch_of(ev.vx, ev.vy, speed)
     if kind == "worm" then
-      -- Once per worm, as WA's hit takes a worm out of the way of Project X's missile.
-      ev.other:hit({ amount = PUNCH_DAMAGE, vx = vx * WORM_PUNCH, vy = vy * WORM_PUNCH })
-      a:collision_ignore(ev.other, true)
+      punch_worm(a, ev.other, vx, vy)
     else
       -- Project X's sentry stayed in the way: it was punched again every frame the missile
       -- caught up with it, and flew off hard. Players know it so.
@@ -140,16 +181,12 @@ function weapon.setup()
         m.angle = m.angle + (m.vx < 0 and -1 or 1) * math.min(0.5, 0.04 * speed)
       end
     end
-    m.field_x = m.x - wa.math.cos(m.angle) * BEHIND
-    m.field_y = m.y - wa.math.sin(m.angle) * BEHIND
-    m.field:move(m.field_x, m.field_y)
+    pose(m, a)
     if m.turns > 0 then
       m.field.native = not (m.ended_at and m.age - m.ended_at >= 300)
       magnet.trigger_mines(m)
       m.spark = (m.spark + 0.02) % 1.4
     end
-    -- The art points up: a quarter turn on from the way it flies.
-    a:gfx({ angle = (math.deg(m.angle) + 90) % 360, depth = wa.depth.OBJECTS })
   end
 
   shared.fires.magnetic_missile = function(fire)
@@ -169,6 +206,7 @@ function weapon.setup()
       },
     })
     a:collision_ignore(worm, true)
+    point_blank(m, a, worm)
     m.a, m.team = a, worm.team
     magnet.add(m, { range = FIELD.range, strength = FIELD.strength, max_force = FIELD.max_force,
       attract_softening = FIELD.attract_softening, repel_softening = FIELD.repel_softening,

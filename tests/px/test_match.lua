@@ -1897,6 +1897,18 @@ do
   a.spec.on.frame(a)
   check("with the speed it hit at", a.vx == 10 and a.vy == 0)
 
+  M.solid = function(_, y) return y >= 110 end
+  a, contact = fire()
+  a.x, a.y, a.vx, a.vy = 140, 105, 10, 0 -- WA stopped it on the floor and slid it along
+  a.spec.on.frame(a)
+  contact({ other = "land", vx = 10, vy = 5, x = 139, y = 104, frame = 20, first = true })
+  local landed = (math.deg(math.atan(5, 10)) + 90) % 360
+  check("it sticks in the land at the angle it flew in at, not the way the land sent it off",
+    near(a.angle, landed) and a.gravity == 0, tostring(a.angle))
+  a.spec.on.frame(a)
+  check("and keeps that angle", near(a.angle, landed), tostring(a.angle))
+  M.solid = nil
+
   local owner = worm(17)
   owner.x, owner.y, owner.facing = 300, 100, 1
   M.solid, M.gravity = function(_, y) return y >= 110 end, 0.25
@@ -1927,6 +1939,38 @@ do
     body.dead and require("lib/shared").sentry_gun.state[body.id] == nil)
   wa.magnetism.field = field
   M.solid, M.gravity = nil, nil
+end
+
+print("Magnetic Missile: fired point blank into a worm, it punches it and still flies")
+do
+  new_match()
+  local field = wa.magnetism.field
+  wa.magnetism.field = function()
+    return { move = function() end, contains = function() return false end, remove = function() end }
+  end
+  require("weapons/magnetic_missile").setup()
+  local shooter, inside, edge, clear = worm(16), worm(17), worm(32), worm(33)
+  for _, w in ipairs(worms) do w.x, w.y = 5000, 5000 end
+  -- The missile starts at 110, 100: its worm-shaped body meets one within 8 columns and 15 rows.
+  shooter.x, shooter.y = 100, 100
+  inside.x, inside.y = 112.5, 109.3
+  edge.x, edge.y = 118.9, 85.2
+  clear.x, clear.y = 119, 100
+  M.spawned = {}
+  require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 12, vy = 0 })
+  local a = M.spawned[#M.spawned]
+  check("the missile is still spawned", a ~= nil and not a.dead)
+  check("a worm it starts inside takes the punch at once, for 5 damage",
+    inside.knock and near(inside.knock[1], 1.5) and near(inside.knock[2], -1.5) and inside.hp == 95,
+    inside.knock and (inside.knock[1] .. "," .. inside.knock[2]))
+  check("so does one its body just reaches", edge.knock ~= nil and edge.hp == 95)
+  check("and the missile flies on through them", a.ignored_worms[inside.id] == true and a.ignored_worms[edge.id] == true)
+  check("a worm a column further off waits for the missile to reach it", clear.knock == nil and clear.hp == 100)
+  check("the shooter isn't punched", shooter.knock == nil and shooter.hp == 100)
+  inside.knock, inside.hp = nil, 100
+  require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 0.5, vy = 0 })
+  check("a missile too slow to punch leaves it alone", inside.knock == nil and inside.hp == 100)
+  wa.magnetism.field = field
 end
 
 print("Sentry Laser: shoots enemy projectiles out of the air, not worms")
