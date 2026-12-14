@@ -300,4 +300,15 @@ assert(not net:move(slow) and slow.warps==1, "not sent back through its exit por
 wa.missiles.all=function() return {} end
 repeat hooks.frame() until net.age % 150 == 0
 assert(not net.last_exit["missile:268"], "a gone missile's exit is forgotten")
+-- A portal faces back along the aim, not out of the slope it lands on:
+-- a level shot to the left into a floor opens one facing right.
+worm.facing, worm.aim_target, keys = -1, 0, {}
+shared.fires.portal_gun({worm=worm}); a=actors[#actors]
+next_hit={hit=true,x=900,y=100,nx=0,ny=-1}; obstruction=true; a.on.frame(a)
+local planted
+for colour=1,2 do if net.pairs[0][colour].draw_x==900 then planted=net.pairs[0][colour] end end
+assert(planted and math.abs(planted.nx-1)<1e-6 and math.abs(planted.ny)<1e-6
+  and planted.dir==7, "the aim sets the portal's facing")
+obstruction, next_hit = false, nil
+assert(Portals.direction(0.9695, 0.245)==7, "no gap between sides 7 and 8")
 print("Portal Gun: placement, controls, air aim, transport, visibility across turns and PX effects passed")
