@@ -116,7 +116,8 @@ function weapon.setup()
       sound("portal_gun_failhit", shooter(b))
       return false
     end
-    local p, fresh = network:place(b.team, b.colour, hit.x, hit.y, hit.nx, hit.ny, b.team_colour)
+    -- The portal faces back along the shot, whatever the slope it lands on.
+    local p, fresh = network:place(b.team, b.colour, hit.x, hit.y, b.nx, b.ny, b.team_colour)
     if not p then effects:impact(hit.x, hit.y, true); sound("portal_gun_failhit", shooter(b)); return false end
     if fresh then chosen[b.team] = 3 - b.colour end
     sound("portal_gun_hit", shooter(b))
@@ -205,7 +206,7 @@ function weapon.setup()
     local dx, dy = wa.math.sin(angle) * worm.facing, -wa.math.cos(angle)
     local power = fire.power or 1
     local b = { x = worm.x + dx, y = worm.y + dy,
-      vx = (dx * SPEED * power), vy = (dy * SPEED * power),
+      vx = (dx * SPEED * power), vy = (dy * SPEED * power), nx = -dx, ny = -dy,
       worm_id = worm.id, team = worm.team, team_colour = team_colours[worm.alliance + 1],
       colour = colour, age = 0 }
     if not fire.airborne then worm:ammo(ID, 1) end

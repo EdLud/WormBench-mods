@@ -15,6 +15,8 @@ local function direction(nx, ny)
   if nx > 0 and ny < -0.20 and ny > -0.97 then return 6 end
   if nx >= 0.97 then return 7 end
   if nx > 0 and ny > 0.25 and ny < 0.97 then return 8 end
+  -- The sliver between 7 and 8 (nx just under 0.97, ny just under 0.25).
+  if nx > 0 and ny > -0.20 and ny <= 0.25 then return 7 end
 end
 local function inside(p, x, y)
   return x > p.x - p.w / 2 and x < p.x + p.w / 2
