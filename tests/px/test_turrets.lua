@@ -82,7 +82,7 @@ local function mock()
           kind = "actor", hit_by = spec.body and spec.body.hit_by, sounds = {} }
         function a:on_feet() return true end
         function a:in_water() return false end
-        function a:warp(w) self.x, self.y = w.x, w.y end
+        function a:warp(w) self.x, self.y, self.vx, self.vy = w.x, w.y, w.vx or self.vx, w.vy or self.vy end
         function a:explode(b) self.boom = b end
         function a:remove() self.dead = true end
         M.actors[#M.actors + 1] = a
@@ -355,6 +355,30 @@ do
   local boom = M.booms[#M.booms]
   check("in its colour's blast, 50 damage, from its centre, with no stand-in actor",
     boom and boom.y == 300 - 9 and boom.damage == 50 and M.actors[#M.actors] == a)
+end
+
+print("PyroMan's turrets: pushed as a sentry is, by missiles, a stone and the Magnetic Missile")
+for _, name in ipairs({ "petrol_turret", "flame_turret", "mine_turret", "auto_ballista" }) do
+  local t, a, s = planted(name)
+  local turret = require("lib/turret")
+  a.on.touched(a, { other = { kind = "missile", id = 900 }, vx = 8, vy = -4 })
+  check(name .. ": a stock missile running into it gives it a quarter of its speed",
+    near(a.vx, 2) and near(a.vy, -1), a.vx .. "," .. a.vy)
+  a:warp({ x = a.x, y = a.y, vx = 0, vy = 0 })
+  local stone = { kind = "actor", id = 901 }
+  turret.contact_share(stone, 1 / 8)
+  a.on.touched(a, { other = stone, vx = 16, vy = 8 })
+  check(name .. ": a stone an eighth", near(a.vx, 2) and near(a.vy, 1), a.vx .. "," .. a.vy)
+  turret.contact_share(stone, nil)
+  a:warp({ x = a.x, y = a.y, vx = 0, vy = 0 })
+  local health = s.health
+  local found = turret.of(a)
+  check(name .. ": the Magnetic Missile finds it as a sentry", found and found.s == s)
+  turret.projectile_hit(found, 5, 3, -3, 902)
+  check(name .. ": and punches it, 5 damage", near(a.vx, 3) and near(a.vy, -3) and s.health == health - 5,
+    a.vx .. "," .. a.vy .. " " .. s.health)
+  a.on.touched(a, { other = { kind = "actor", id = 902 }, vx = 10, vy = 0 })
+  check(name .. ": with no second push from the same missile's touch", near(a.vx, 3), a.vx)
 end
 
 print("PyroMan's turrets: drawn in its colour, darker as it is hurt, the head flipped facing left")
