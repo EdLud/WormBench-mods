@@ -3485,6 +3485,31 @@ do
   check("is forgotten", w.vy == -3, tostring(w.vy))
 end
 
+print("fire jump: fired mid-jump, and just off the rope")
+do
+  new_match()
+  frame()
+  local w = worm(16)
+  w.weapon, w.facing, w.vx, w.vy = "fire_punch", 1, 2, 3
+  w.turn, w.state = true, "jumping"
+  ammo[w.ammo_group].fire_punch = 1
+  M.message(w, wa.msg.FIRE_WEAPON)
+  M.message(w, wa.msg.FRAME_FINISH)
+  w.vy, w.state = -6, "punching"
+  M.message(w, wa.msg.FRAME_FINISH)
+  check("in a jump WA's punch becomes the Fire Jump", w.vy == -9, tostring(w.vy))
+  new_match()
+  frame()
+  w = worm(16)
+  w.weapon, w.vy = "fire_punch", 0
+  w.turn, w.state = true, "after_rope"
+  ammo[w.ammo_group].fire_punch = 1
+  M.message(w, wa.msg.FIRE_WEAPON)
+  w.vy, w.state = -6, "punching"
+  M.message(w, wa.msg.FRAME_FINISH)
+  check("just off the rope Space is the rope's", w.vy == -6, tostring(w.vy))
+end
+
 print("fire jump: loss of control cancels the wind-up and speed overrides")
 do
   local losses = {

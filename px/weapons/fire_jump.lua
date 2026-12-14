@@ -25,6 +25,7 @@ function weapon.setup()
   local WIND_UP_STATES = {
     ready = true, charging = true, prefiring = true,
     firing = true, fired = true, punching = true,
+    jump_prepare = true, jumping = true, jump_falling = true, falling = true,
   }
 
   local function fire_jump(worm, t)
@@ -42,7 +43,10 @@ function weapon.setup()
 
   wa.on.worm_message(function(worm, msg)
     if msg == wa.msg.FIRE_WEAPON then
-      if worm.weapon == "px.fire_jump" and worm:ammo("px.fire_jump") ~= 0 and not require("lib/tool_fire")(worm) then
+      -- Off the rope, Space throws it again (StartFiring, 0x51BEF8). In a jump or fall WA
+      -- fires the selected weapon, its fire punch among them, so the jump follows there too.
+      if worm.weapon == "px.fire_jump" and worm:ammo("px.fire_jump") ~= 0
+          and not (worm.state == "after_rope" and not worm.taken) then
         winding[worm.id] = 0
       end
       return
