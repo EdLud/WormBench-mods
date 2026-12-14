@@ -11,7 +11,7 @@ end
 
 local function near(a, b) return math.abs(a - b) < 1e-9 end
 
-local worms, spawned, sounds
+local worms, spawned, sounds, sentries, contact_shares
 
 local function new_worm(id, turn)
   local w = { kind = "worm", id = id, turn = turn, hp = 100, x = 100, y = 50, vx = 0, vy = 0,
@@ -29,9 +29,14 @@ local function new_object(kind)
 end
 
 local function new_match()
-  worms, spawned, sounds = {}, {}, {}
+  worms, spawned, sounds, sentries = {}, {}, {}, {}
   local next_id = 300
   package.loaded["lib/shared"] = { fires = {} }
+  contact_shares = {}
+  package.loaded["lib/turret"] = {
+    of = function(actor) return sentries[actor] end,
+    contact_share = function(actor, share) contact_shares[actor.id] = share end,
+  }
   wa = {
     depth = { OBJECTS = 0xE0000, WORMS = 0xD0000 },
     math = { sin = math.sin, cos = math.cos },
@@ -145,6 +150,14 @@ do
   check("a full-power hit does about 10, from any angle",
     target.hits[1].amount == 10 and straight.hits[1].amount == 10,
     target.hits[1].amount .. ", " .. straight.hits[1].amount)
+  local sentry_body = new_object("actor")
+  sentries[sentry_body] = { body = sentry_body }
+  contact(a, { other = sentry_body, nx = 1, ny = 0, vx = -16, vy = 8, first = true })
+  local sh = sentry_body.hits[1]
+  check("a sentry takes only the damage from the hit",
+    sh and sh.damage == 7 and sh.vx == 0 and sh.vy == 0, sh and (sh.damage .. " " .. sh.vx .. " " .. sh.vy))
+  check("and pushes itself by an eighth of the stone's speed, half a grenade body's push",
+    contact_shares[a.id] == 1 / 8)
   check("as a stone's own kind, so a bee knows what hit it",
     bee.hits[1].kind == "px.stone.hit" and drum.hits[1].kind == nil)
   -- The engine takes a private kind only from the component sending it.
@@ -172,7 +185,8 @@ do
   check("into the water: tinted, splashing, sinking as a missile does",
     a.tint == 0x5A5AF0 and sounds[1] == 57 and near(a.y, 1000 + 4.3) and a.vx == 0, a.y)
   for _ = 1, 400 do if not a.dead then frame(a) end end
-  check("gone once well below the surface", a.dead)
+  check("gone once well below the surface, pushing sentries as a projectile again",
+    a.dead and contact_shares[a.id] == nil)
 end
 
 print("all stone checks passed")

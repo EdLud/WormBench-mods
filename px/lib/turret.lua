@@ -198,6 +198,15 @@ function turret.projectile_target(x, y)
   end
 end
 
+-- The share of its speed an actor running into a sentry gives it, by the actor's id,
+-- for one that isn't pushed as a projectile is (contact_projectile).
+local contact_shares = {}
+
+-- Sets that share for this actor (0 to 1), or nil to push it as a projectile again.
+function turret.contact_share(actor, share)
+  contact_shares[actor.id] = share
+end
+
 -- The sentry whose body is this actor, or nil.
 function turret.of(actor)
   for _, t in ipairs(turrets) do
@@ -570,7 +579,8 @@ function turret.new(cfg)
         if other_t.state[ev.other.id] then return end
       end
     end
-    local fraction = ev.other.kind == "worm" and t.contact_worm or t.contact_projectile
+    local fraction = ev.other.kind == "worm" and t.contact_worm
+      or contact_shares[id] or t.contact_projectile
     t.push(a, s, (ev.vx or 0) * fraction, (ev.vy or 0) * fraction)
   end
 
