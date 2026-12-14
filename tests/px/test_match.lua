@@ -1932,6 +1932,15 @@ do
   a.vx, a.vy = 0, 0 -- WA stopped it on the worm
   a.spec.on.frame(a)
   check("with the speed it hit at", a.vx == 10 and a.vy == 0)
+  -- 2026-12-14 replay: a missile coming down on a worm standing on the ground punched it every
+  -- frame, 185 damage, and never settled, so WA never ended the turn.
+  enemy.knock, enemy.hp = nil, 100
+  for f = 6, 17 do contact({ other = enemy, vx = 5, vy = 7, frame = f, first = false }) end
+  check("a worm still under it isn't punched again", enemy.knock == nil and enemy.hp == 100)
+  contact({ other = enemy, vx = 5, vy = 7, frame = 18, first = false })
+  a.vx, a.vy = 0, 0
+  a.spec.on.frame(a)
+  check("after 12 bumps it drops loose on the worm, not pushed on", a.vx == 0 and a.vy == 0 and enemy.hp == 100)
 
   M.solid = function(_, y) return y >= 110 end
   a, contact = fire()
