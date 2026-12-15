@@ -48,7 +48,8 @@ local function setup()
     },
     world = { frame = function() return frame end },
     on = {
-      turn_start = function(f) hooks.turn_start = f end,
+      turn_start = function(f) hooks.turn_start = hooks.turn_start or {} table.insert(hooks.turn_start, f) end,
+      turn_end = function(f) hooks.turn_end = hooks.turn_end or {} table.insert(hooks.turn_end, f) end,
       frame = function(f) hooks.frame = f end,
     },
   }
@@ -56,7 +57,8 @@ local function setup()
 end
 
 local function install() require("features/map_crates").install() end
-local function turn() hooks.turn_start() end
+local function turn() for _, f in ipairs(hooks.turn_start) do f() end end
+local function turn_end() for _, f in ipairs(hooks.turn_end or {}) do f() end end
 local function frames(n)
   for _ = 1, n do
     frame = frame + 1
@@ -78,7 +80,7 @@ check("no points: no hooks", hooks.turn_start == nil and hooks.frame == nil)
 setup()
 point("A")
 install()
-check("turn only: no frame hook", hooks.frame == nil)
+check("turn only: no frame hook", hooks.frame == nil and hooks.turn_end == nil)
 turn()
 check("turn: one crate", #spawned == 1, #spawned)
 check("turn: at the point", spawned[1].x == 100 and spawned[1].y == 50)
@@ -120,7 +122,8 @@ check("zero share: only utility", spawned[1].kind == "utility" and spawned[2].ki
 setup()
 point("A", { turn_start = false, every = 1000, stack = true })
 install()
-check("clock: no turn drop", (function() turn() return #spawned == 0 end)())
+turn()
+check("clock: no turn drop", #spawned == 0, #spawned)
 frames(49)
 check("clock: none before 50 frames", #spawned == 0, #spawned)
 frames(1)
@@ -128,10 +131,28 @@ check("clock: one at 50 frames", #spawned == 1, #spawned)
 frames(100)
 check("clock stacking: three at 150 frames", #spawned == 3, #spawned)
 
+-- The clock stands still from the end of a turn's retreat to the next turn's start, and before the first turn.
+setup()
+point("A", { turn_start = false, every = 600, stack = true }) -- 30 frames
+install()
+frames(100)
+check("clock between turns: none before the first turn", #spawned == 0, #spawned)
+turn()
+frames(20)
+turn_end()
+frames(500)
+check("clock between turns: none while WA settles", #spawned == 0, #spawned)
+turn()
+frames(9)
+check("clock between turns: counts on from where it stopped", #spawned == 0, #spawned)
+frames(1)
+check("clock between turns: one 30 turn frames in", #spawned == 1, #spawned)
+
 -- The clock without stacking stands still while its crate lies there, and counts from its pickup.
 setup()
 point("A", { turn_start = false, every = 200 }) -- 10 frames
 install()
+turn()
 frames(10)
 check("clock wait: first", #spawned == 1, #spawned)
 frames(40)

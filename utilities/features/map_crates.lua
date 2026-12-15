@@ -6,6 +6,10 @@
 -- A point that stacks drops whatever is still lying there. One that doesn't waits until its last crate is gone
 -- (picked up, or blown up), and its clock stands still meanwhile: the next crate comes that many milliseconds
 -- after the last one went.
+--
+-- The clocks count only during a turn, its retreat included. From the end of the retreat to the next turn's start
+-- they stand still: WA waits there for everything to come to rest, and a crate dropping every so often would keep it
+-- waiting for ever.
 
 local DROP = { parachute = "chute", teleport = "teleport", fall = "none" }
 local KINDS = { "weapon", "health", "utility" }
@@ -82,8 +86,12 @@ return {
     local clocked = false
     for _, pt in ipairs(points) do clocked = clocked or pt.every > 0 end
     if not clocked then return end
+    local in_turn = false
+    wa.on.turn_start(function() in_turn = true end)
+    wa.on.turn_end(function() in_turn = false end)
     wa.on.frame(function()
       if wa.world.frame() % LOOK == 0 then look() end
+      if not in_turn then return end
       for _, pt in ipairs(points) do
         if pt.every > 0 and (pt.stack or not pt.crate) then
           pt.left = pt.left - 1

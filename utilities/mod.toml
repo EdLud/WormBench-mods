@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.28.0"
+version = "0.28.1"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -801,7 +801,7 @@ params = [
   { key = "utility", type = "int", label = "Utility share", min = 0, max = 100, default = 20, description = "How often its crate is a utility crate, against the other two shares." },
   { key = "heal", type = "int", label = "Health", min = 1, max = 1000, default = 25, description = "What its health crates heal." },
   { key = "turn_start", type = "bool", label = "Each turn", default = true, description = "Drops a crate at the start of each turn." },
-  { key = "every", type = "int", label = "Every (ms)", min = 0, max = 600000, default = 0, description = "Drops a crate every so many milliseconds of the match; 0 is off." },
+  { key = "every", type = "int", label = "Every (ms)", min = 0, max = 600000, default = 0, description = "Drops a crate every so many milliseconds of turn time, retreats included; 0 is off. Between turns its clock stands still." },
   { key = "stack", type = "bool", label = "Stack", default = false, description = "On, it drops crates whether or not its last one is still there. Off, it waits until its last crate is picked up or blown up, and its clock counts from then." },
   { key = "drop", type = "choice", label = "Arrival", choices = ["parachute", "teleport", "fall"], default = "parachute", description = "How its crates arrive: on a parachute, teleported in, or falling." },
 ]
