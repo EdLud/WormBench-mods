@@ -50,110 +50,16 @@ end
 
 function weapon.setup()
   local shared = require("lib/shared")
-  local turret = require("lib/turret")
-  local ART = "sprites/sentry_gun/"
-  local SND = "sounds/sentry_gun/"
-  local MUZZLE_OUT = 11 -- pixels from the pivot along the bore
-  local SPREAD_TENTHS = 20 -- +-2.0 degrees
-  local CASING = ART .. "casing.png"
-  local CASING_FRAMES, CASING_LIFE = 16, 100
-  local CASING_JITTER_DEG = 17 -- PX's RandomFloat(-0.3, 0.3) rad
-  local CASING_SPEED_MIN, CASING_SPEED_MAX = 200, 300 -- PX's 2.0 to 3.0, hundredths
-
-  local TEAM_TINT = { 0xFF6447, 0x4764FF, 0x47FF64, 0xE6E647, 0xE647E6, 0x47E6E6 }
-  shared.sentry_team_tint = TEAM_TINT
-
-  -- Casings touch nothing, so they are no actors: a shot records each one's
-  -- start and wa.on.draw works out where it is, as the Attack Helicopter does.
-  local casings = {} -- in the order they left: { x, y, vx, vy, g, born }
-  local function casing(t, a, s, rad)
-    local jitter = wa.random(-CASING_JITTER_DEG, CASING_JITTER_DEG)
-    local eject = rad + math.rad(90 * s.side + jitter)
-    local speed = wa.random(CASING_SPEED_MIN, CASING_SPEED_MAX) / 100
-    local now = wa.world.frame()
-    while casings[1] and now - casings[1].born >= CASING_LIFE do table.remove(casings, 1) end
-    casings[#casings + 1] = {
-      x = a.x, y = a.y - t.muzzle_up,
-      vx = wa.math.sin(eject) * speed, vy = wa.math.cos(eject) * speed,
-      g = wa.world.gravity(), born = now,
-    }
-  end
-
-  local CASINGS = turret.batch(CASING, wa.depth.OBJECTS) -- in front of terrain, behind the head
-  wa.on.draw(function()
-    if not casings[1] then return end
-    local now, f = wa.world.frame(), wa.draw.fraction()
-    local left, top, right, bottom = turret.on_screen(30)
-    for _, c in ipairs(casings) do
-      local age = now - c.born
-      if age < CASING_LIFE then
-        local t = age + f
-        local x, y = c.x + c.vx * t, c.y + c.vy * t + c.g * t * (t + 1) / 2
-        if not left or (x >= left and x <= right and y >= top and y <= bottom) then
-          CASINGS:put(x, y, 60, 60, 0, age % CASING_FRAMES, 0xFFFFFFFF)
-        end
-      end
-    end
-    CASINGS:flush()
-  end)
-
-  local function fire(t, a, s)
-    local owner = t.owner(a, s)
-    -- a coalition with no living worm holds fire; a neutral sentry fires as no team's
-    if owner == a and s.alliance ~= turret.NEUTRAL then t.stop_firing(a, s); return end
-    s.shots = s.shots + 1
-    local dev = 0
-    if s.shots % 5 ~= 0 then dev = wa.random(-SPREAD_TENTHS, SPREAD_TENTHS) / 10 end
-    local rad = math.rad(s.angle + dev)
-    local dx, dy = wa.math.sin(rad), wa.math.cos(rad)
-    local mx, my = turret.muzzle(t, a, s.angle)
-    casing(t, a, s, rad)
-    wa.weapons.fire_bullet {
-      weapon = "stock.uzi", owner = owner,
-      x = mx, y = my, dx = dx, dy = dy,
-      damage = t.damage, push_pct = t.push_pct, ignore = { a },
-    }
-    s.ammo = s.ammo - 1
-    if s.ammo <= 0 then
-      s.active = false
-      t.stop_firing(a, s)
-    end
-  end
-
-  -- `extra` overrides the sentry's settings (the Invisible Sentry Gun's draw, sounds and blast).
-  local function build(kind, id, extra)
-    local cfg = {
-      kind = kind, weapon = id,
-      tazer = "stun", -- the Tazer's arc stuns it (PxSentryGun::Stun)
-      damage = 2, push_pct = 100,
-      muzzle_out = MUZZLE_OUT,
-      art = { base = ART .. "turret_base.png", mask = ART .. "turret_mask.png", gun = ART .. "turret_head.png", turns = 256, gun_size = 52, flare = ART .. "turret_flare.png", light = ART .. "turret_light.png" },
-      sounds = {
-        place = SND .. "sentryplace.wav", beep = SND .. "sentrybeeps2.wav",
-        fire_loop = SND .. "sentryfireloop.wav", fire_end = SND .. "sentryfireend.wav",
-        servo_start = SND .. "sentryservostart.wav", servo_loop = SND .. "sentryservoloop.wav",
-        servo_end = SND .. "sentryservoend.wav",
-      },
-      tints = TEAM_TINT,
-      fire = fire,
-    }
-    for k, v in pairs(extra or {}) do cfg[k] = v end
-    return turret.new(cfg)
-  end
-  shared.build_sentry = build
-
+  local build = require("lib/sentry_gun").builder()
   local gun = build("sentry", "px.sentry_gun")
   shared.fires.sentry_gun = function(fire_ev) gun.place(fire_ev) end
   shared.sentry_gun = gun -- for the Highlander mock
   shared.hazard_turrets["px.sentry_gun"] = function(name) return build(name or "hazard_sentry") end
 end
 
+-- Every turret weapon has one: Hazardous Sentries sets its copies' options through it.
 function weapon.set_options(gun, option)
-  gun.health = option("health")
-  gun.ammo = option("ammo")
-  gun.damage = option("damage")
-  gun.push_pct = option("push_pct")
-  gun.set_tracking(option("tracking_pct"))
+  require("lib/sentry_gun").set_options(gun, option)
 end
 
 function weapon.configure(ctx)

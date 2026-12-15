@@ -14,7 +14,7 @@ local function check(name, ok, detail)
   print("  FAIL " .. name .. (detail ~= nil and ("   [" .. tostring(detail) .. "]") or ""))
 end
 
-local MODULES = { "lib/turret", "lib/pyro_turret", "lib/sentry_health", "lib/sentry_mask", "lib/shared",
+local MODULES = { "lib/turret", "lib/pyro_turret", "lib/sentry_health", "lib/sentry_mask", "lib/sentry_gun", "lib/shared",
   "lib/electrical", "lib/weapon", "lib/laser", "lib/hazard_spot", "components/hazardous_sentries",
   "weapons/sentry_gun", "weapons/sentry_laser", "weapons/petrol_turret", "weapons/flame_turret",
   "weapons/mine_turret", "weapons/auto_ballista", "weapons/invisible_sentry_gun" }

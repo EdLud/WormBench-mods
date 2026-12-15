@@ -3,8 +3,6 @@
 local weapon = {}
 local ART = "sprites/invisible_sentry_gun/"
 
-weapon.requires = { "weapons/sentry_gun" }
-
 weapon.record = {}
 
 function weapon.definition()
@@ -30,7 +28,7 @@ end
 function weapon.setup()
   local shared = require("lib/shared")
   local SND = "sounds/sentry_gun/"
-  local gun = shared.build_sentry("invisible_sentry", "px.invisible_sentry_gun", {
+  local gun = require("lib/sentry_gun").builder()("invisible_sentry", "px.invisible_sentry_gun", {
     draw = function() end,
     -- no place sound and no servo while it turns: only its beep on a target and its firing
     sounds = { beep = SND .. "sentrybeeps2.wav", fire_loop = SND .. "sentryfireloop.wav", fire_end = SND .. "sentryfireend.wav" },
@@ -41,7 +39,7 @@ function weapon.setup()
 end
 
 function weapon.configure(ctx)
-  require("weapons/sentry_gun").set_options(require("lib/shared").invisible_sentry_gun, ctx.option)
+  require("lib/sentry_gun").set_options(require("lib/shared").invisible_sentry_gun, ctx.option)
 end
 
 return weapon
