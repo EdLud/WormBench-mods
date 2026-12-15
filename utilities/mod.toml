@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.27.0"
+version = "0.28.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -710,6 +710,29 @@ params = [
 
 [components.map_objects.preview]
 layers = [{ fill = 0x40FFA030, behind = true }]
+
+# Indestructible zones: map land a map's layer keeps from blasts.
+[[components]]
+id = "core.map_indestructible"
+type = "feature"
+name = "Indestructible zones"
+description = "Keeps the land in the indestructible zones a map puts on it from being destroyed. A map with indestructible zones adds it automatically."
+entry = "features/map_indestructible.lua"
+
+[[components.map_objects]]
+id = "core.indestructible_zone"
+label = "Indestructible land"
+category = "Zones"
+description = "An area whose land can't be destroyed. Girders and other land added during the match can still be destroyed there."
+params = [
+  { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make, to follow a wall." },
+  { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x60B0B0C0 }]
 
 # Checkpoints: gates a map's layer places for the turn's worm to pass in order, and where it goes back to.
 [[components]]
