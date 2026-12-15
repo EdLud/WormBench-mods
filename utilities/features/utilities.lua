@@ -54,11 +54,6 @@ return function(ctx)
     on[#on + 1] = "grave_gravity"
   end
 
-  if ctx.option("girders_destructible") and wa.land.set_girders_destructible then
-    wa.land.set_girders_destructible(true)
-    on[#on + 1] = "girders_destructible"
-  end
-
   if ctx.option("fps_counter") and wa.hud.fps_counter then
     wa.hud.fps_counter()
     on[#on + 1] = "fps_counter"

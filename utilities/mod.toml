@@ -158,13 +158,6 @@ max = 100
 label = "Grave gravity (%)"
 description = "Graves in the air are pulled down by this share of the match's gravity, on top of the gravity WA gives them. For schemes whose RubberWorm gravity leaves graves floating: 100 makes them fall as usual. 0 is off."
 
-[[components.options]]
-key = "girders_destructible"
-type = "bool"
-default = false
-label = "Girders always destructible"
-description = "With Indestructible Land on, girders and other land added during the match can still be destroyed."
-
 # +N Seconds: extra turn time from utility crates.
 # instant utilities.
 [[components]]
@@ -723,7 +716,7 @@ entry = "features/map_indestructible.lua"
 id = "core.indestructible_zone"
 label = "Indestructible land"
 category = "Zones"
-description = "An area whose land can't be destroyed. Girders and other land added during the match can still be destroyed there."
+description = "An area whose land can't be destroyed. Girders placed there follow their weapon's Destructible setting, and other land added during the match can still be destroyed."
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make, to follow a wall." },
