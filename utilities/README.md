@@ -33,6 +33,7 @@ live_hp = true
 | Rope counter | switch | Each team's Ninja Rope shots, shown above the turn timer by the name of its first living worm. From Project X; useful for races. |
 | Changing wind | switch | During turns the wind moves, over three seconds, to a new random strength every 10 to 20 seconds. By PyroMan, from Project X. |
 | Grave gravity | number, 0–100 % | Graves in the air are pulled down by this share of the match's gravity, on top of the gravity WA gives them. RubberWorm gravity takes WA's gravity off graves: at strength 0 a grave drifts at the speed it had until bounces stop it, and the turn waits. 100 makes them fall as usual. A grave lying still is left alone. |
+| Girders always destructible | switch | With Indestructible Land on, girders and other land added during the match can still be destroyed: placed girders, the girders WA lays under worms at the start, and land added by mods. The map's land stays indestructible. A girder laid into the ground replaces the map land under it, so blowing it up leaves a girder-shaped dent, as with Indestructible Land off. Does nothing with Indestructible Land off. |
 
 ## Crate pop
 
