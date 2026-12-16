@@ -1,15 +1,17 @@
 -- Map teleports: the px.teleport areas a map's layer places (wa.map), Project X's map teleports.
 --
 -- A teleport is a rectangle. The worm whose turn it is goes through when its middle comes in (any worm, with
--- `any_worm`; missiles too, with `missiles`) and comes out of the teleport it sends to, a third of that one's
--- width from the middle on the side it opens to, at mid-height. A hole of radius 15 is cut there when the body
--- doesn't fit. Going between two teleports that open the same way turns a worm round and reverses its sideways
--- speed. Each trip dings at the teleport the body went into. A body that comes out isn't sent again until it has
--- left that teleport, and nor is a turn's worm that starts its turn in one.
+-- `any_worm`; missiles too, with `missiles`) and comes out of the teleport it sends to, a third of the way in
+-- from the side that one opens to (up from a floor, down from a ceiling, left or right from a wall). A hole of
+-- radius 15 is cut there when the body doesn't fit. Going between two teleports that open the same way left or
+-- right turns a worm round and reverses its sideways speed; the same way up or down reverses its upward speed.
+-- Each trip dings at the teleport the body went into. A body that comes out isn't sent again until it has left that teleport, and nor
+-- is a turn's worm that starts its turn in one.
 --
 -- A teleport sends to the one its `link` names; one that names none sends back to the last teleport on the map
--- that names it, and an exit-only one sends nowhere. A linked teleport shines on the floor under its middle
--- (within 40 px), as wide as it is: its colour fading out 20 px up, flickering.
+-- that names it, and an exit-only one sends nowhere. A linked teleport shines on the land behind it, opposite
+-- the side it opens to (within 40 px of its middle), along that side of it: its colour fading out 20 px away
+-- from the land, flickering.
 
 local crossing = require("lib/portals").crossing
 
@@ -22,14 +24,22 @@ local HOLE = 15
 local FLOOR_REACH = 40
 local SHINE_HEIGHT = 20
 
+-- Opens to: the axis a body comes out along and the way along it.
+local OPENS = { right = { "x", 1 }, left = { "x", -1 }, down = { "y", 1 }, up = { "y", -1 } }
+
 local function teleport(o)
   local p, a = o.params, o.params.size
-  local right = p.side ~= "left"
+  local open = OPENS[p.side] or OPENS.up
+  local axis, way = open[1], open[2]
+  local cx, cy = (a.x1 + a.x2) // 2, (a.y1 + a.y2) // 2
+  local exit_x, exit_y = cx, cy
+  if axis == "x" then exit_x = a.x1 + (a.w // 3) * (way > 0 and 2 or 1)
+  else exit_y = a.y1 + (a.h // 3) * (way > 0 and 2 or 1) end
   return {
     index = o.index, named_as = o.name, name = o.name ~= "" and o.name or "a teleport", link = p.link or "",
     x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2, w = a.w, h = a.h, x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2,
-    side = right and 1 or -1,
-    exit_x = a.x1 + (a.w // 3) * (right and 2 or 1), exit_y = (a.y1 + a.y2) // 2,
+    axis = axis, side = way, exit_x = exit_x, exit_y = exit_y,
+    surface = axis == "x" and { -way, 0 } or { 0, -way }, -- toward the land behind it
     exit_only = p.exit_only == true, missiles = p.missiles ~= false, any_worm = p.any_worm == true,
     shine = p.shine ~= false and (p.colour or 0) & 0xFFFFFF or nil,
   }
@@ -99,9 +109,13 @@ function M.install(objects)
       end
     end
     local spec = { x = tx, y = ty }
-    if from.side == to.side then
-      spec.vx = -body.vx
-      if kind == "worm" then spec.facing = -body.facing end
+    if from.axis == to.axis and from.side == to.side then
+      if from.axis == "x" then
+        spec.vx = -body.vx
+        if kind == "worm" then spec.facing = -body.facing end
+      else
+        spec.vy = -body.vy
+      end
     end
     if body:warp(spec) then
       held[body.id] = to
@@ -157,19 +171,32 @@ function M.install(objects)
       if traced then return end
       traced = true
       for _, t in ipairs(shining) do
-        local hit = wa.land.trace(t.x, t.y, t.x, t.y + FLOOR_REACH)
-        if hit and hit.hit then t.floor = hit.y + 2 end
+        local dx, dy = t.surface[1], t.surface[2]
+        local hit = wa.land.trace(t.x, t.y, t.x + dx * FLOOR_REACH, t.y + dy * FLOOR_REACH)
+        if hit and hit.hit then
+          -- The band, clockwise from its top left, 2 px into the land and SHINE_HEIGHT out from it.
+          local x1, y1, x2, y2 = t.x1, t.y1, t.x2, t.y2
+          if dx == 0 then
+            local y = hit.y + 2 * dy
+            y1, y2 = math.min(y, y - SHINE_HEIGHT * dy), math.max(y, y - SHINE_HEIGHT * dy)
+          else
+            local x = hit.x + 2 * dx
+            x1, x2 = math.min(x, x - SHINE_HEIGHT * dx), math.max(x, x - SHINE_HEIGHT * dx)
+          end
+          t.band = { { x1, y1 }, { x2, y1 }, { x2, y2 }, { x1, y2 } }
+          -- Which corners sit on the land.
+          t.lit = { dx < 0 or dy < 0, dx > 0 or dy < 0, dx > 0 or dy > 0, dx < 0 or dy > 0 }
+        end
       end
     end)
     wa.on.draw(function()
       for _, t in ipairs(shining) do
-        local y = t.floor
-        if y then
-          local top = t.shine
-          local bottom = ((0xA0 + math.floor(wa.draw.random() * 25)) << 24) | top
-          wa.draw.quad({ sprite = SHINE, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN,
-            points = { { t.x1, y - SHINE_HEIGHT }, { t.x2, y - SHINE_HEIGHT }, { t.x2, y }, { t.x1, y } },
-            colors = { top, top, bottom, bottom } })
+        if t.band then
+          local out = t.shine
+          local on = ((0xA0 + math.floor(wa.draw.random() * 25)) << 24) | out
+          local lit = t.lit
+          wa.draw.quad({ sprite = SHINE, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN, points = t.band,
+            colors = { lit[1] and on or out, lit[2] and on or out, lit[3] and on or out, lit[4] and on or out } })
         end
       end
     end)

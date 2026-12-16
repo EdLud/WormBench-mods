@@ -15,6 +15,7 @@ end
 local logs, loads, cuts, quads, dings = {}, {}, {}, {}, {}
 local hooks, move_kinds
 local floor_y = 1000 -- the land's top, everywhere
+local function solid(x, y) return y >= floor_y end
 local blocked = {}   -- "x,y" -> true: a body doesn't fit there until a hole is cut
 local function reset()
   logs, loads, cuts, quads, dings = {}, {}, {}, {}, {}
@@ -33,8 +34,11 @@ wa = {
   },
   land = {
     trace = function(x0, y0, x1, y1)
-      local lo, hi = math.min(y0, y1), math.max(y0, y1)
-      if floor_y >= lo and floor_y <= hi then return { x = x0, y = floor_y, hit = true } end
+      local n = math.max(1, math.ceil(math.max(math.abs(x1 - x0), math.abs(y1 - y0))))
+      for i = 0, n do
+        local x, y = math.floor(x0 + (x1 - x0) * i / n), math.floor(y0 + (y1 - y0) * i / n)
+        if solid(x, y) then return { x = x, y = y, hit = true } end
+      end
     end,
     cut = function(spec)
       cuts[#cuts + 1] = spec
@@ -50,7 +54,7 @@ wa = {
 
 -- A px.teleport: its place is the middle of its area.
 local function teleport(index, name, link, x, y, w, h, extra)
-  local p = { link = link, side = "right", exit_only = false, missiles = true, any_worm = false, shine = true,
+  local p = { link = link, side = "up", exit_only = false, missiles = true, any_worm = false, shine = true,
     colour = 0x40A0FF }
   for k, v in pairs(extra or {}) do p[k] = v end
   p.size = { x1 = x - w // 2, y1 = y - h // 2, x2 = x - w // 2 + w, y2 = y - h // 2 + h, w = w, h = h }
@@ -65,6 +69,7 @@ local function body(id, x, y, extra)
     self.warped = spec
     self.x, self.y = spec.x, spec.y
     if spec.vx then self.vx = spec.vx end
+    if spec.vy then self.vy = spec.vy end
     if spec.facing then self.facing = spec.facing end
     return true
   end
@@ -81,7 +86,7 @@ local mt = require("lib/map_teleports")
 -- isn't there; G is exit-only and H sends to it; I is on its own.
 local map = {
   teleport(1, "A", "B", 100, 990, 30, 20),
-  teleport(2, "B", "A", 300, 990, 30, 20, { side = "left" }),
+  teleport(2, "B", "A", 300, 990, 30, 20, { side = "right" }),
   teleport(3, "C", "E", 500, 990, 30, 20),
   teleport(4, "D", "E", 600, 990, 30, 20),
   teleport(5, "E", "", 700, 990, 30, 20),
@@ -104,30 +109,33 @@ check("F and I, linked to nothing, are logged", logged:find("F sends nowhere and
   and logged:find("I sends nowhere and nothing sends to it", 1, true), logged)
 check("worms and missiles are watched", move_kinds and #move_kinds == 2)
 
--- Where a body comes out: a third of the width from the middle on the side it opens to, at mid-height.
-check("B (opens left) lets out a third across", by.B.exit_x == 285 + 10 and by.B.exit_y == 990, by.B.exit_x)
-check("A (opens right) lets out two thirds across", by.A.exit_x == 85 + 20, by.A.exit_x)
+-- Where a body comes out: a third of the way in from the side it opens to.
+check("B (opens right) lets out a third in from its right, at mid-height", by.B.exit_x == 285 + 20 and by.B.exit_y == 990,
+  by.B.exit_x)
+check("A (opens up) lets out a third down from its top, at mid-width", by.A.exit_x == 100 and by.A.exit_y == 980 + 6,
+  by.A.exit_x .. "," .. by.A.exit_y)
 
 -- The turn's worm walks into A and comes out of B; A and B open different ways, so it keeps going.
 local w = body(1, 100, 990, { vx = 1 })
 move(w)
-check("the turn's worm comes out of B", w.x == 295 and w.y == 990, w.x .. "," .. w.y)
+check("the turn's worm comes out of B", w.x == 305 and w.y == 990, w.x .. "," .. w.y)
 check("between ends opening different ways it keeps its speed and facing", w.warped.vx == nil and w.facing == 1)
 check("the trip dings at A, where it went in", #dings == 1 and dings[1].x == 100 and dings[1].y == 990
   and dings[1].path == "sounds/personal_invisibility/ding.wav", #dings)
 move(w)
-check("it isn't sent back while it's still in B", w.x == 295 and #dings == 1)
+check("it isn't sent back while it's still in B", w.x == 305 and #dings == 1)
 w.x = 400
 move(w)
 w.x = 300
 move(w)
-check("once it left B, coming back sends it to A", w.x == 105, w.x)
+check("once it left B, coming back sends it to A", w.x == 100 and w.y == 986, w.x .. "," .. w.y)
 
--- C and E open the same way: a worm going through turns round.
-local v = body(2, 500, 990, { vx = 2, facing = 1 })
+-- C and E both open up: a body going through has its upward speed reversed.
+local v = body(2, 500, 990, { vx = 2, vy = 3, facing = 1 })
 move(v)
-check("from C it comes out of E", v.x == 685 + 20, v.x)
-check("between ends opening the same way it turns round", v.vx == -2 and v.facing == -1, v.vx .. " " .. v.facing)
+check("from C it comes out of E", v.x == 700 and v.y == 986, v.x .. "," .. v.y)
+check("between ends both opening up its fall turns round, its speed across and facing kept",
+  v.vy == -3 and v.vx == 2 and v.facing == 1, v.vx .. " " .. v.vy .. " " .. v.facing)
 
 -- Only the turn's worm goes, unless the teleport sends any worm.
 local idle = body(3, 100, 990, { turn = false })
@@ -140,19 +148,19 @@ check("a dead worm stays", dead.x == 100)
 -- Missiles go through, and come out on the far side if their move this frame crosses in.
 local m = body(300, 60, 990, { kind = "missile", vx = 30, turn = nil })
 move(m)
-check("a missile crossing into A this frame comes out of B", m.x == 295, m.x)
+check("a missile crossing into A this frame comes out of B", m.x == 305, m.x)
 
 -- A blocked exit: a hole is cut there first.
-blocked["295,990"] = true
+blocked["305,990"] = true
 local u = body(5, 100, 990)
 move(u)
-check("a hole of radius 15 is cut where the body doesn't fit", #cuts == 1 and cuts[1].radius == 15 and u.x == 295)
+check("a hole of radius 15 is cut where the body doesn't fit", #cuts == 1 and cuts[1].radius == 15 and u.x == 305)
 local before = #dings
 local stuck = body(7, 100, 990)
-blocked["295,990"], stuck.fits = true, function() return false end
+blocked["305,990"], stuck.fits = true, function() return false end
 move(stuck)
 check("a body that still doesn't fit stays, and nothing dings", stuck.x == 100 and #dings == before)
-blocked["295,990"] = nil
+blocked["305,990"] = nil
 
 -- A turn's worm that starts its turn in a teleport goes only after it has left.
 local s = body(6, 1000, 990)
@@ -163,14 +171,14 @@ s.x = 1050
 move(s)
 s.x = 1000
 move(s)
-check("after leaving H and coming back it goes to G", s.x == 885 + 20, s.x)
+check("after leaving H and coming back it goes to G", s.x == 900 and s.y == 986, s.x .. "," .. s.y)
 
--- The shine: on the floor under each linked teleport's middle, as wide as it is, flickering.
+-- The shine: on the floor under each linked teleport that opens up, as wide as it is, flickering.
 for _, f in ipairs(hooks.frame) do f() end
 for _, f in ipairs(hooks.draw) do f() end
 check("the ding and the shine's sheet load", #loads == 2 and loads[1].sounds[1] == "sounds/personal_invisibility/ding.wav"
   and loads[2].sprites[1] == "sprites/map_teleports/shine.png")
-check("every linked teleport shines, F and I don't", #quads == 7, #quads)
+check("every linked teleport shines but B (opening right, no wall on its left); F and I don't", #quads == 6, #quads)
 local q = quads[1]
 check("A's shine is its width, 20 px tall, its bottom 2 px into the floor",
   q.points[1][1] == 85 and q.points[2][1] == 115 and q.points[3][2] == 1002 and q.points[1][2] == 982,
@@ -185,6 +193,63 @@ for _, f in ipairs(hooks.frame) do f() end
 for _, f in ipairs(hooks.draw) do f() end
 check("a teleport with no floor under it doesn't shine, nor one with its shine off", #quads == 0, #quads)
 check("B sends back to A", high[2].target == high[1])
+
+-- The shine on a ceiling or a wall: a cave whose ceiling is y 400 and walls x 100 and 500.
+solid = function(x, y) return y <= 400 or x <= 100 or x >= 500 or y >= floor_y end
+reset()
+mt.install({
+  teleport(1, "Ceiling", "Left", 300, 420, 30, 20, { side = "down" }),
+  teleport(2, "Left", "Right", 120, 600, 20, 30, { side = "right" }),
+  teleport(3, "Right", "Ceiling", 480, 600, 20, 30, { side = "left" }),
+  teleport(4, "Far", "Ceiling", 300, 600, 30, 20, { side = "right" }),
+})
+for _, f in ipairs(hooks.frame) do f() end
+for _, f in ipairs(hooks.draw) do f() end
+check("a teleport with no wall within 40 px doesn't shine", #quads == 3, #quads)
+local lit, faint = (0xA0 + 12) << 24 | 0x40A0FF, 0x0040A0FF
+local function band(q, x1, y1, x2, y2, c1, c2, c3, c4)
+  local p, c = q.points, q.colors
+  return p[1][1] == x1 and p[1][2] == y1 and p[2][1] == x2 and p[2][2] == y1 and p[3][1] == x2 and p[3][2] == y2
+    and p[4][1] == x1 and p[4][2] == y2 and c[1] == c1 and c[2] == c2 and c[3] == c3 and c[4] == c4
+end
+local function show(q)
+  return string.format("%s,%s %s,%s", q.points[1][1], q.points[1][2], q.points[3][1], q.points[3][2])
+end
+check("opening down, on the ceiling: its width, 2 px into the land, fading out 20 px down",
+  band(quads[1], 285, 398, 315, 418, lit, lit, faint, faint), show(quads[1]))
+check("opening right, on the left wall: its height, 2 px into the land, fading out 20 px right",
+  band(quads[2], 98, 585, 118, 615, lit, faint, faint, lit), show(quads[2]))
+check("opening left, on the right wall: fading out 20 px left",
+  band(quads[3], 482, 585, 502, 615, faint, lit, lit, faint), show(quads[3]))
+solid = function(x, y) return y >= floor_y end
+
+-- Opening up or down: out a third of its height from the middle, at mid-width.
+reset()
+local ups = mt.install({
+  teleport(1, "U", "V", 100, 500, 30, 30, { side = "up" }),
+  teleport(2, "V", "U", 300, 500, 30, 30, { side = "up" }),
+  teleport(3, "D", "U", 500, 500, 30, 30, { side = "down" }),
+  teleport(4, "R", "U", 700, 500, 30, 30, { side = "right" }),
+  teleport(5, "P", "Q", 900, 500, 30, 30, { side = "left" }),
+  teleport(6, "Q", "P", 1100, 500, 30, 30, { side = "left" }),
+})
+check("opening up lets out a third of its height above the middle", ups[1].exit_x == 100 and ups[1].exit_y == 495,
+  ups[1].exit_x .. "," .. ups[1].exit_y)
+check("opening down lets out a third below", ups[3].exit_x == 500 and ups[3].exit_y == 505, ups[3].exit_y)
+local f = body(20, 300, 500, { vx = 1, vy = 3 })
+move(f)
+check("between ends opening up it turns its fall round, keeping its speed across and facing",
+  f.x == 100 and f.y == 495 and f.vy == -3 and f.vx == 1 and f.facing == 1, f.vx .. " " .. f.vy .. " " .. f.facing)
+local g = body(21, 500, 500, { vx = 1, vy = 3 })
+move(g)
+check("between ends opening down and up it keeps its speed", g.y == 495 and g.vy == 3 and g.warped.vy == nil)
+local r = body(22, 700, 500, { vx = 2, vy = 3 })
+move(r)
+check("between ends opening right and up it keeps its speed", r.vx == 2 and r.vy == 3 and r.facing == 1)
+local l = body(23, 900, 500, { vx = 2, vy = 3 })
+move(l)
+check("between ends both opening left it comes out a third in from Q's left and turns round",
+  l.x == 1085 + 10 and l.y == 500 and l.vx == -2 and l.facing == -1 and l.vy == 3, l.x .. " " .. l.vx .. " " .. l.facing)
 check("one teleport that sends missiles has them watched", (function()
   reset()
   mt.install({ teleport(1, "A", "B", 1, 1, 9, 9, { missiles = false }), teleport(2, "B", "", 50, 1, 9, 9) })

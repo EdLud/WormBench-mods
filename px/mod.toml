@@ -1548,23 +1548,26 @@ params = [
 id = "px.teleport"
 label = "Teleport"
 category = "Portals"
-description = "An area that sends the worm whose turn it is to another teleport, shown by a faint shine on the floor under it. Several teleports can send to one."
+description = "An area that sends the worm whose turn it is to another teleport, shown by a faint shine on the floor, ceiling or wall beside it. Several teleports can send to one."
 params = [
   { key = "link", type = "object", label = "Sends to", of = ["px.teleport"], description = "The teleport a worm comes out of. Left empty, it sends back to the last teleport on the map that sends to this one." },
   { key = "size", type = "area", label = "Size", default = [40, 20], min = 4, max = 2000, description = "A worm goes through when its middle comes in." },
-  { key = "side", type = "choice", label = "Opens to", choices = ["right", "left"], default = "right", description = "Worms come out a third of its width from the middle on this side. Going between two teleports that open the same way turns a worm round." },
+  { key = "side", type = "choice", label = "Opens to", choices = ["up", "down", "left", "right"], default = "up", description = "Up sits on a floor, down on a ceiling, left and right on a wall. Worms come out a third of the way in from this side; between two teleports that open the same way they turn round." },
   { key = "exit_only", type = "bool", label = "Exit only", default = false, description = "Worms come out of it but never go in." },
   { key = "missiles", type = "bool", label = "Sends missiles", default = true },
   { key = "any_worm", type = "bool", label = "Sends any worm", default = false, description = "Every worm that comes in goes through, not only the worm whose turn it is." },
-  { key = "shine", type = "bool", label = "Shine", default = true, description = "A glow on the floor under its middle, if there's floor within 40 pixels." },
+  { key = "shine", type = "bool", label = "Shine", default = true, description = "A glow on the land behind it, opposite the side it opens to, if there's land within 40 pixels of its middle." },
   { key = "colour", type = "colour", label = "Shine colour", default = 0x40A0FF, when = { shine = true } },
 ]
 
-# Map Studio draws the shine on the area's bottom edge; the game draws it on the floor under its middle.
+# Map Studio draws the shine on the area's edge; the game draws it on the land beyond that edge.
 [components.map_objects.preview]
 layers = [
   { fill = 0x2840A0FF, colour = "colour", behind = true },
-  { shine = 0xB040A0FF, colour = "colour", behind = true, when = { shine = true } },
+  { shine = 0xB040A0FF, colour = "colour", behind = true, when = { shine = true, side = "up" } },
+  { shine = 0xB040A0FF, colour = "colour", behind = true, angle = 90, when = { shine = true, side = "right" } },
+  { shine = 0xB040A0FF, colour = "colour", behind = true, angle = 180, when = { shine = true, side = "down" } },
+  { shine = 0xB040A0FF, colour = "colour", behind = true, angle = 270, when = { shine = true, side = "left" } },
 ]
 
 [[components.map_objects]]
