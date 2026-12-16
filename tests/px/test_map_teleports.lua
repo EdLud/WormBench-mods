@@ -17,6 +17,7 @@ local hooks, move_kinds
 local floor_y = 1000 -- the land's top, everywhere
 local function solid(x, y) return y >= floor_y end
 local blocked = {}   -- "x,y" -> true: a body doesn't fit there until a hole is cut
+local now = 0        -- wa.world.frame()
 local function reset()
   logs, loads, cuts, quads, dings = {}, {}, {}, {}, {}
   hooks = { turn_start = {}, frame = {}, draw = {}, body_move = {} }
@@ -50,6 +51,7 @@ wa = {
     quad = function(spec) quads[#quads + 1] = spec end,
   },
   depth = { BEHIND_TERRAIN = 0x190000 },
+  world = { frame = function() return now end },
 }
 
 -- A px.teleport: its place is the middle of its area.
@@ -65,6 +67,7 @@ local function body(id, x, y, extra)
   local b = { id = id, x = x, y = y, vx = 0, vy = 0, hp = 100, facing = 1, turn = true }
   for k, v in pairs(extra or {}) do b[k] = v end
   function b:fits(tx, ty) return not blocked[tx .. "," .. ty] end
+  function b:set_state(name) self.state = name end
   function b:warp(spec)
     self.warped = spec
     self.x, self.y = spec.x, spec.y
@@ -127,8 +130,12 @@ check("it isn't sent back while it's still in B", w.x == 305 and #dings == 1)
 w.x = 400
 move(w)
 w.x = 300
+now = now + 49
 move(w)
-check("once it left B, coming back sends it to A", w.x == 100 and w.y == 986, w.x .. "," .. w.y)
+check("within a second of coming out it isn't sent again", w.x == 300 and #dings == 1, w.x)
+now = now + 1
+move(w)
+check("once it left B, coming back after a second sends it to A", w.x == 100 and w.y == 986, w.x .. "," .. w.y)
 
 -- C and E both open up: a body going through has its upward speed reversed.
 local v = body(2, 500, 990, { vx = 2, vy = 3, facing = 1 })
@@ -136,6 +143,17 @@ move(v)
 check("from C it comes out of E", v.x == 700 and v.y == 986, v.x .. "," .. v.y)
 check("between ends both opening up its fall turns round, its speed across and facing kept",
   v.vy == -3 and v.vx == 2 and v.facing == 1, v.vx .. " " .. v.vy .. " " .. v.facing)
+
+-- A walking worm leaves WA's walk before it is moved, or the walk puts it back at the x it latched.
+local walker = body(8, 100, 990, { state = "walking" })
+function walker:warp(spec)
+  self.warped_as = self.state
+  self.x, self.y = spec.x, spec.y
+  return true
+end
+move(walker)
+check("a walking worm is falling when it comes out", walker.warped_as == "falling" and walker.x == 305,
+  tostring(walker.warped_as))
 
 -- Only the turn's worm goes, unless the teleport sends any worm.
 local idle = body(3, 100, 990, { turn = false })

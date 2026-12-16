@@ -5,8 +5,8 @@
 -- from the side that one opens to (up from a floor, down from a ceiling, left or right from a wall). A hole of
 -- radius 15 is cut there when the body doesn't fit. Going between two teleports that open the same way left or
 -- right turns a worm round and reverses its sideways speed; the same way up or down reverses its upward speed.
--- Each trip dings at the teleport the body went into. A body that comes out isn't sent again until it has left that teleport, and nor
--- is a turn's worm that starts its turn in one.
+-- Each trip dings at the teleport the body went into. A body that comes out isn't sent again for a second, nor
+-- until it has left that teleport, and nor is a turn's worm that starts its turn in one.
 --
 -- A teleport sends to the one its `link` names; one that names none sends back to the last teleport on the map
 -- that names it, and an exit-only one sends nowhere. A linked teleport shines on the land behind it, opposite
@@ -23,6 +23,7 @@ local DING = "sounds/personal_invisibility/ding.wav"
 local HOLE = 15
 local FLOOR_REACH = 40
 local SHINE_HEIGHT = 20
+local GRACE = 50 -- frames (a second) after a trip before the body is sent again
 
 -- Opens to: the axis a body comes out along and the way along it.
 local OPENS = { right = { "x", 1 }, left = { "x", -1 }, down = { "y", 1 }, up = { "y", -1 } }
@@ -94,6 +95,8 @@ function M.install(objects)
 
   -- Body id -> the teleport it isn't sent from until it has left it.
   local held = {}
+  -- Body id -> the frame it last came out of a teleport.
+  local came_out = {}
   local function inside(t, x, y)
     return x > t.x1 and x < t.x2 and y > t.y1 and y < t.y2
   end
@@ -117,8 +120,11 @@ function M.install(objects)
         spec.vy = -body.vy
       end
     end
+    -- WA's walk puts a walking worm back at the x it latched, so it leaves its walk first.
+    if kind == "worm" and body.state == "walking" then body:set_state("falling") end
     if body:warp(spec) then
       held[body.id] = to
+      came_out[body.id] = wa.world.frame()
       wa.sound.play({ x = from.x, y = from.y }, DING)
     end
   end
@@ -133,6 +139,11 @@ function M.install(objects)
       if h then
         if inside(h, x, y) then return end
         held[body.id] = nil
+      end
+      local out = came_out[body.id]
+      if out then
+        if wa.world.frame() - out < GRACE then return end
+        came_out[body.id] = nil
       end
       local vx, vy = body.vx, body.vy
       local from, best
