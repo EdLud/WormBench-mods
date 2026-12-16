@@ -307,6 +307,7 @@ function M.install(opts)
   end
 
   -- One bee, or two one time in ten: spawn.bees' rogue bees, out of the pop.
+  -- For a second no hit reaches them, so what burst the drum doesn't hurt them.
   BURST.bee = function(ev, owner)
     blast(owner, ev.x, ev.y, 10)
     local bees = require("wf-lib/bees")
@@ -321,7 +322,7 @@ function M.install(opts)
     for i = 1, count do
       local side = (i - 1) * 2 - (count - 1) -- 0 for one bee, -1 and 1 for two
       bees.spawn_actor({ x = ev.x + side * 6, y = ev.y - 14, vx = side * 1.5, vy = -2,
-        owner = worm, rogue = true })
+        owner = worm, rogue = true, grace = 50 })
     end
   end
 

@@ -262,4 +262,22 @@ do
   land_mock.install(wa, sky)
 end
 
+print("bee: a Bee drum's grace")
+do
+  -- A blast that would kill it, `after` frames past its spawn: whether it
+  -- burst within 200 frames.
+  local function blasted(grace, after)
+    actors, frame = {}, 0
+    worms = { worm(1, 1, 3500) }
+    local a = assert(bee.spawn_actor({ x = 1000, y = 500, owner = worms[1], rogue = true, grace = grace }))
+    step(after)
+    a.on.hit(a, { kind = "blast", damage = 1000, vx = 6, vy = -6, team = 1 })
+    step(200)
+    return a.burst == true
+  end
+  check("a blast in its first second passes it by", not blasted(50, 1))
+  check("and the frame its grace ends, reaches it", blasted(50, 50))
+  check("a bee spawned without one is hit at once", blasted(nil, 1))
+end
+
 print("all provoked-bee checks passed")
