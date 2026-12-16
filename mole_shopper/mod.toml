@@ -1,6 +1,6 @@
 id = "px.mole_shopper"
 name = "Mole Shopper"
-version = "0.1.21"
+version = "0.1.22"
 author = "popka, 0rang3 and Project X authors; WormBench port"
 api_version = 5
 format_version = 2
@@ -45,6 +45,10 @@ description = "Place a stationary coalition light for the rest of the round."
 entry = "weapons/far_sight.lua"
 icon = "sprites/far_sight/icon.png"
 default_position = { row = "F2", column = 1 }
+
+# A light to place, nothing for a computer team to aim.
+[components.suggests."core.cpu_teams"]
+cpu = false
 
 [[components.options]]
 key = "terrain_blocking"

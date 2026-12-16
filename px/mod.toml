@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.126"
+version = "0.20.127"
 author = "Project X authors"
 api_version = 5
 format_version = 2
@@ -4035,3 +4035,7 @@ entry = "components/cursor.lua"
 icon = "sprites/cursor/cursor.png"
 default_position = { row = "F8", column = 1 }
 launches = ["px.nuke_rocket"]
+
+# A sandbox tool, nothing for a computer team to aim.
+[components.suggests."core.cpu_teams"]
+cpu = false

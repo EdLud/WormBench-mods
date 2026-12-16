@@ -112,7 +112,7 @@ assert(not preset.charged and preset.speed == 12 and preset.fuse == nil)
 -- start, the add-on fires 1 to 3 weapons with pauses between, then passes.
 do
   local handlers, holds, inputs, equipped, logs = {}, {}, {}, {}, {}
-  local picked_at, now = {}, 0
+  local picked_at, now, refuse_until = {}, 0, 0
   local seed = 7
   local function worm(id, team, alliance, x, y)
     local w = { id = id, team = team, alliance = alliance, x = x, y = y, hp = 100, state = "standing",
@@ -124,6 +124,7 @@ do
     function w:equip(weapon, opts)
       assert(opts and opts.instant == false, "picked as a player picks, not instantly")
       if self.shots_used > 0 then return 0 end -- WA refuses a pick mid-use
+      if now < refuse_until then return 0 end -- and while a blast settles
       equipped[#equipped + 1] = weapon; picked_at[#picked_at + 1] = now; self.weapon = weapon
       self.shots = weapon == "px.twin_shot" and 2 or 1
       return -1
@@ -247,6 +248,24 @@ do
   until #fired >= 2
   assert(fired[2] >= up_at + 25, "fired after the worm stood ready again, " .. fired[2] .. " vs " .. up_at)
   me.state = "ready"
+
+  -- WA takes no pick for a while (a blast settling): the pick waits and
+  -- the weapon is still fired.
+  local refused_from
+  local turns = 0
+  fired = {}
+  while #fired < 2 do
+    refused_from, refuse_until = nil, 0
+    fired = play_turn(me, function(frame)
+      if not refused_from and #inputs > 0 and inputs[#inputs].fire == "release" then
+        refused_from, refuse_until = frame, frame + 500
+      end
+    end)
+    turns = turns + 1
+    assert(turns < 20, "a turn of two weapons")
+  end
+  assert(fired[2] >= refuse_until, "fired once WA took the pick, " .. fired[2] .. " vs " .. refuse_until)
+  refuse_until = 0
 
   -- Two weapons with a shot: each turn's pick is random, not the better one.
   handlers = {}

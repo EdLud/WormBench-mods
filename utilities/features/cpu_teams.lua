@@ -275,8 +275,16 @@ return function(ctx)
       -- As a player picks: WA puts the last weapon away (the rope the turn
       -- starts with), takes this one out and shows its name.
       if worm:equip(p.weapon, { instant = false }) == 0 then
+        -- WA takes no pick while a blast settles (the worm's own, with
+        -- "loss of control doesn't end turn"): asked again every frame. A
+        -- worm knocked about meanwhile is aimed afresh once it stands.
         t.tries = t.tries + 1
-        if t.tries >= 2 * FPS then
+        if t.tries == 2 * FPS then
+          wa.log("CPU teams: " .. p.weapon .. " waits for WA to take a pick")
+        end
+        if not READY[worm.state] then
+          pause(t, 0)
+        elseif wa.world.turn_clock() < LOW_CLOCK / 2 then
           wa.log("CPU teams: " .. p.weapon .. " can't be selected now")
           t.phase = "between"
         end
