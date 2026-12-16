@@ -1,22 +1,29 @@
 -- CPU teams: a computer team fires the profile's weapons.
 --
--- WA's AI plays a computer team's turn first: it thinks, walks and
--- fires WA's weapons as ever. It only knows WA's weapons, so when it
--- would skip the turn, or has stood idle for the set time without shooting,
--- this add-on stops it (`wa.cpu.hold`) and plays the rest of the turn:
--- it tries the team's weapons in a random order, aims each at the nearest
--- enemies with a path search (wf.sdk's wf-lib/cpu/aim) and fires the first
--- that would hit, else the best it found. A weaker team aims worse.
+-- WA's AI only knows WA's weapons and would pick the same few every turn,
+-- so this add-on holds it from the turn's start (`wa.cpu.hold`) and plays
+-- the turn itself. It rolls 1 to 3 weapons for the turn. For each, after a
+-- pause (a second before the first, 1 to 5 between) and once the worm
+-- stands ready, it shuffles the team's weapons, aims each in that order at
+-- the nearest enemies with a path search (wf.sdk's wf-lib/cpu/aim) and
+-- fires the first that has a shot, at its best. After the last it pauses
+-- once more and passes the turn. Only the scheme's "shot doesn't end turn"
+-- lets a second weapon follow; without it WA ends the turn after the first.
+-- A weaker team aims worse.
 
 local kinds = require("wf-lib/cpu/kinds")
 local aim = require("wf-lib/cpu/aim")
 
 local FPS = 50
 local TRACES_PER_FRAME = 300 -- land traces the search spends a frame
+local MAX_WEAPONS = 3 -- a turn fires 1 to this many weapons
+local GAP = { min = FPS, max = 5 * FPS } -- frames between them
+local CALM = FPS / 2 -- frames the worm stands ready before it aims
+local DRAW = FPS -- frames WA gets to put a weapon away and take the next out
+local SWING = FPS / 2 -- frames the crosshair gets to swing to the aim
 local THINK = 6 * FPS -- frames the search may take before it shoots its best
-local LOW_CLOCK = 8000 -- ms: take over by then whatever WA's AI does
+local LOW_CLOCK = 8000 -- ms: no more pauses once the clock is this low
 local TARGETS = 3 -- nearest enemies tried with each weapon
-local GOOD = 20 -- a shot this good is fired without looking further
 -- Aim (degrees) and power error at strength 1; none at 5.
 local NOISE = { aim = 6, power = 0.12 }
 local GUN_RANGE, SPRAY_RANGE = 700, 70
@@ -24,7 +31,7 @@ local DROP_REACH = { x = 40, y = 30 }
 local MELEE_REACH = { x = 24, y = 16 }
 
 local SHOOTING = { charging = true, prefiring = true, firing = true, fired = true }
-local MOVING = { walking = true, jump_prepare = true, jumping = true, jump_falling = true, falling = true }
+local READY = { ready = true, standing = true }
 
 local function live_worms()
   local out = {}
@@ -34,6 +41,14 @@ local function live_worms()
     end
   end
   return out
+end
+
+-- wa.land.trace as the path search reads it: where the line meets the
+-- land, as two numbers, or nil.
+local function land_hit(x0, y0, x1, y1)
+  local hit = wa.land.trace(x0, y0, x1, y1)
+  if hit then return hit.x, hit.y end
+  return nil
 end
 
 local function distance(a, b)
@@ -68,8 +83,6 @@ return function(ctx)
     wa.log("CPU teams: this WormBench can't play computer teams' turns (no wa.cpu); WA's AI plays them")
     return
   end
-  local wait = ctx.option("wait") * FPS
-
   -- The placed weapons the add-on may fire, in the profile's order.
   local choice = {}
   local placed = {}
@@ -98,16 +111,26 @@ return function(ctx)
     return nil
   end
 
-  -- Every worm gets WA's StartTurn; only the one whose turn it is counts.
+  -- A pause of `frames`, then until the worm has stood ready a moment.
+  local function pause(t, frames)
+    t.phase, t.frames, t.wait, t.calm = "wait", 0, frames, 0
+  end
+
+  -- WA sends StartTurn to the turn's team, a computer team's every worm,
+  -- before it marks the turn's worm (`worm.turn` is still false here): the
+  -- team is enough, and the worm is found once the turn runs.
   wa.on.turn_start(function(event)
     local worm = event.worm
-    if not worm or not worm.turn then return end
-    turn = nil
+    if not worm then return end
     local level = wa.cpu.level(worm.team)
-    if not level then return end
-    wa.cpu.hold(worm.team, "skip")
-    turn = { team = worm.team, level = level, phase = "watch", idle = 0,
-      x = worm.x, y = worm.y, aim = worm.aim_target }
+    if not level then
+      turn = nil
+      return
+    end
+    wa.cpu.hold(worm.team, true)
+    if turn and turn.team == worm.team then return end
+    turn = { team = worm.team, level = level, fired = 0, weapons = wa.random(1, MAX_WEAPONS) }
+    pause(turn, FPS)
   end)
   wa.on.turn_retreat(function() turn = nil end)
   wa.on.turn_end(function() turn = nil end)
@@ -143,7 +166,8 @@ return function(ctx)
     }
     t.best = nil
     t.phase = "think"
-    wa.log(string.format("CPU teams: team %d takes over with %d weapons and %d enemies", t.team, #weapons, #enemies))
+    wa.log(string.format("CPU teams: team %d aims weapon %d of %d from %d, at %d enemies",
+      t.team, t.fired + 1, t.weapons, #weapons, #enemies))
   end
 
   local function consider(t, plan)
@@ -175,8 +199,8 @@ return function(ctx)
     return nil
   end
 
-  -- Spend this frame's traces on the search; true once it has a shot to
-  -- fire or nothing more to try.
+  -- Spend this frame's traces on the search; true once a weapon has a shot
+  -- (the shuffled order picks it, not the score) or nothing more to try.
   local function search_step(t, worm)
     local s = t.search
     s.started = s.started + 1
@@ -194,7 +218,7 @@ return function(ctx)
         s.cases, s.cases_for = cases, id .. "/" .. s.e
         local case = cases[s.c]
         if case then
-          local plan = aim.evaluate(shot, s.env, worm, target, case, wa.land.trace)
+          local plan = aim.evaluate(shot, s.env, worm, target, case, land_hit)
           if plan then
             plan.score = blast_score(s.worms, worm.alliance, plan.x, plan.y, shot.power)
             plan.weapon, plan.target = id, target
@@ -203,8 +227,10 @@ return function(ctx)
           s.c = s.c + 1
         else
           s.e, s.c = s.e + 1, 1
-          if s.e > math.min(TARGETS, #s.enemies) then s.w, s.e = s.w + 1, 1 end
-          if t.best and t.best.weapon == id and t.best.score >= GOOD then return true end
+          if s.e > math.min(TARGETS, #s.enemies) then
+            s.w, s.e = s.w + 1, 1
+            if t.best then return true end
+          end
         end
       else
         local plan = direct(kind, data, worm, target, s)
@@ -215,7 +241,7 @@ return function(ctx)
         s.e = s.e + 1
         if s.e > math.min(TARGETS, #s.enemies) then
           s.w, s.e = s.w + 1, 1
-          if t.best and t.best.weapon == id and t.best.score >= GOOD then return true end
+          if t.best then return true end
         end
       end
     end
@@ -234,48 +260,70 @@ return function(ctx)
     end
   end
 
+  -- Plays the plan as a player would, a frame at a time: turn and pick the
+  -- weapon, let WA put the last one away and take this one out, aim, let
+  -- the crosshair swing round, fire. "between" once the weapon is fired
+  -- (all its shots, for one of several) or can't be.
   local function act_step(t, worm)
     local p = t.plan
-    t.step = t.step + 1
-    if t.step == 1 then
-      if worm:equip(p.weapon) == 0 then
-        wa.log("CPU teams: " .. p.weapon .. " can't be selected now")
-        t.phase = "done"
+    if t.wait > 0 then
+      t.wait = t.wait - 1
+      return
+    end
+    if t.stage == "pick" then
+      worm.facing = p.facing
+      -- As a player picks: WA puts the last weapon away (the rope the turn
+      -- starts with), takes this one out and shows its name.
+      if worm:equip(p.weapon, { instant = false }) == 0 then
+        t.tries = t.tries + 1
+        if t.tries >= 2 * FPS then
+          wa.log("CPU teams: " .. p.weapon .. " can't be selected now")
+          t.phase = "between"
+        end
+        return
       end
-    elseif t.step == 2 then
+      t.stage, t.wait = "aim", DRAW
+    elseif t.stage == "aim" then
       worm.facing = p.facing
       worm:input{ aim = p.aim, fuse = p.fuse }
       local click = worm.click
       if click == "strike" or click == "homing" or p.click then
         worm:input{ click = { x = p.target.x, y = p.target.y } }
       end
-    elseif t.step == 3 then
+      t.stage, t.wait = "press", SWING
+    elseif t.stage == "press" then
       worm:input{ fire = "press" }
-      t.release_at = t.step + p.hold
-    elseif t.step == t.release_at then
+      t.stage, t.wait = "release", p.hold - 1
+    elseif t.stage == "release" then
       worm:input{ fire = "release" }
-      t.shots = (t.shots or 0) + 1
-      t.again_at = t.step + 40
-    elseif t.again_at and t.step >= t.again_at then
-      -- A weapon of several shots (the Shotgun) waits for the next.
+      t.presses = t.presses + 1
+      t.stage, t.wait = "again", 40
+    elseif t.stage == "again" then
+      -- A weapon of several shots (the Shotgun) waits for the next; WA
+      -- refuses a new pick mid-use, so it is aimed and fired again.
       local used, shots = worm.shots_used or 0, worm.shots or 1
-      if used > 0 and used < shots and t.shots < 8 and not SHOOTING[worm.state] then
-        t.step, t.again_at = 1, nil
+      if used > 0 and used < shots and t.presses < 8 and not SHOOTING[worm.state] then
+        t.stage = "aim"
       else
-        t.phase = "done"
+        t.phase = "between"
       end
     end
   end
 
-  local function fallback(t, worm)
-    for _, id in ipairs({ "stock.skip_go" }) do
-      if worm:ammo(id) ~= 0 then
-        t.plan = { weapon = id, facing = worm.facing, aim = 0, hold = 1, target = worm }
-        t.phase, t.step = "act", 0
-        return
-      end
+  local function act(t, plan)
+    t.plan, t.phase, t.stage, t.wait, t.tries, t.presses = plan, "act", "pick", 0, 0, 0
+  end
+
+  -- The turn is over: Skip Go when the team has it, else the clock runs out.
+  local function pass(t, worm)
+    wa.log(string.format("CPU teams: team %d passes after %d of %d weapons", t.team, t.fired, t.weapons))
+    if worm:ammo("stock.skip_go") ~= 0 then
+      act(t, { weapon = "stock.skip_go", facing = worm.facing, aim = 0, hold = 1, target = worm })
+      t.passing = true
+    else
+      wa.world.set_turn_clock(0)
+      t.phase = "done"
     end
-    t.phase = "done"
   end
 
   wa.on.frame(function()
@@ -284,18 +332,12 @@ return function(ctx)
     local worm = the_worm(t)
     if not worm then return end
 
-    if t.phase == "watch" then
-      if SHOOTING[worm.state] then
-        t.phase = "done" -- WA's AI shoots one of its weapons
-        return
-      end
-      local moved = worm.x ~= t.x or worm.y ~= t.y or worm.aim_target ~= t.aim or MOVING[worm.state]
-      t.x, t.y, t.aim = worm.x, worm.y, worm.aim_target
-      t.idle = moved and 0 or t.idle + 1
-      if wa.cpu.held(t.team) or t.idle >= wait or wa.world.turn_clock() < LOW_CLOCK then
-        wa.cpu.hold(t.team, true)
-        start_search(t, worm)
-      end
+    if t.phase == "wait" then
+      t.frames = t.frames + 1
+      t.calm = READY[worm.state] and t.calm + 1 or 0
+      local hurry = wa.world.turn_clock() < LOW_CLOCK
+      if (t.frames < t.wait and not hurry) or t.calm < CALM then return end
+      if t.fired >= t.weapons then pass(t, worm) else start_search(t, worm) end
       return
     end
 
@@ -303,10 +345,10 @@ return function(ctx)
       if not search_step(t, worm) then return end
       if not t.best then
         wa.log(string.format("CPU teams: team %d found no shot", t.team))
-        fallback(t, worm)
+        pass(t, worm)
         return
       end
-      t.plan, t.phase, t.step = t.best, "act", 0
+      act(t, t.best)
       with_noise(t, t.plan)
       wa.log(string.format("CPU teams: team %d fires %s at (%d, %d), score %.0f",
         t.team, t.plan.weapon, math.floor(t.plan.x), math.floor(t.plan.y), t.plan.score))
@@ -314,5 +356,16 @@ return function(ctx)
     end
 
     if t.phase == "act" then act_step(t, worm) end
+
+    if t.phase == "between" then
+      if t.passing then
+        t.phase = "done"
+        return
+      end
+      -- With the scheme's "shot doesn't end turn" the turn goes on to the
+      -- next weapon; without it WA ends the turn and this is never reached.
+      t.fired = t.fired + 1
+      pause(t, wa.random(GAP.min, GAP.max))
+    end
   end)
 end

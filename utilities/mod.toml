@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.28.1"
+version = "0.28.2"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -436,17 +436,8 @@ description = "Fog brightness floor, percent. 0 is full darkness; higher values 
 id = "core.cpu_teams"
 type = "feature"
 name = "CPU teams"
-description = "Computer teams fire the profile's weapons. WA's AI plays first; when it would skip or stands idle, the team aims one of its weapons at the nearest enemies and fires it."
+description = "Computer teams fire the profile's weapons in place of WA's AI. Each turn the team fires 1 to 3 weapons picked at random, aimed at the nearest enemies, with a pause before each, then passes the turn. A second or third weapon needs \"shot doesn't end turn\" in the scheme."
 entry = "features/cpu_teams.lua"
-
-[[components.options]]
-key = "wait"
-type = "int"
-default = 4
-min = 1
-max = 30
-label = "Idle time (s)"
-description = "How long WA's AI may stand idle without shooting before the team fires one of the profile's weapons."
 
 [[components.weapon_options]]
 key = "cpu"
