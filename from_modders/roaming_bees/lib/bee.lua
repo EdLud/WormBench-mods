@@ -1607,6 +1607,9 @@ end
 local function hurt(a, ev)
   local s = state[a.id]
   if not s then return end
+  -- Fresh out of a Bee drum: what burst the drum (a chain of drums, a
+  -- cluster's bomblets) passes it by.
+  if s.graceUntil and (wa.world.frame() or 0) < s.graceUntil then return end
   ev = ev or {}
   takeHit(a, s, ev.damage, ev.kind ~= "blast")
   s.pushVx = (s.pushVx or 0) + (ev.vx or 0) * 1.5
@@ -1690,6 +1693,8 @@ function M.spawn_actor(opts)
       hp              = opts.hp or MAX_HP,
       maxHp           = opts.hp or MAX_HP,
       chaseScale      = opts.chase_scale or 1, -- the chase's speed, a factor
+      -- opts.grace: frames after its spawn in which no hit reaches it
+      graceUntil      = opts.grace and (wa.world.frame() or 0) + opts.grace or nil,
       burstOnReach    = opts.attack == "sting", -- bursts on reaching a worm, no carry
       dead            = false,
       freeMe          = false,

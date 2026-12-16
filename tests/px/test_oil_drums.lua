@@ -283,6 +283,7 @@ do
   check("bee: one rogue bee over the drum, the turn's worm's", #M.bees == 1 and M.bees[1].rogue
     and M.bees[1].x == 500 and M.bees[1].y == 286 and M.bees[1].owner == M.turn)
   check("bee: it floats out, slowly, not launched", M.bees[1].vx == 0 and M.bees[1].vy == -2)
+  check("bee: a second's grace from what burst the drum", M.bees[1].grace == 50)
   drum_of("bee")
   M.rng = function(lo, hi) return 1 end
   burst(M.drums[1])
