@@ -38,7 +38,7 @@ function controls.setup()
       local callbacks = actions[worm.weapon]
       if callbacks and callbacks.choose then callbacks.choose(worm, digit) end
     elseif msg == wa.msg.FIRE_WEAPON then
-      if tool_fire(worm) then return end -- the rope thrown again, not this utility
+      if tool_fire(worm, true) then return end -- the rope thrown again, not this utility
       local callbacks = actions[worm.weapon]
       if not (callbacks and callbacks.fire) then return end
       -- A held worm (the Swim Suit's swimmer) uses instant-use utilities only.

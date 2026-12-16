@@ -375,17 +375,18 @@ step()
 check(not shared.on_ladder(worm), "gone, nobody's on it")
 check(not tops[2].alive, "its top goes with it")
 
--- In a rope chain WA sends Space in mid-air as a fire too, and throws the rope again:
--- no ladder then (a replay, 2026-12-03). On the rope, Enter is the weapon's fire.
+-- Just off the rope WA sends Space as a fire too, and throws the rope again: no ladder
+-- then (a replay, 2026-12-03). In a jump WA fires the ladder itself, as any utility
+-- (0x51B120), so it goes down. On the rope, Enter is the weapon's fire.
 local spawned = #actors
-worm.taken, worm.state = false, "jumping"
-check(send(worm, wa.msg.FIRE_WEAPON) == nil and #actors == spawned, "Space in a rope chain, mid-air: the rope's, no ladder")
-worm.state = "after_rope"
+worm.taken, worm.state = false, "after_rope"
+check(send(worm, wa.msg.FIRE_WEAPON) == nil and #actors == spawned, "Space just off the rope: the rope's, no ladder")
+worm.state = "jumping"
 send(worm, wa.msg.FIRE_WEAPON)
-check(#actors == spawned, "just off the rope: no ladder either")
+check(#actors == spawned + 1, "in a jump: WA fires it, a ladder")
 worm.state = "roping"
 send(worm, wa.msg.FIRE_WEAPON)
-check(#actors == spawned + 1, "Enter on the rope: a ladder")
+check(#actors == spawned + 2, "Enter on the rope: a ladder")
 
 -- A worm flying its own way past a ladder isn't on it: Up is its own (in a replay,
 -- 2026-12-10, a Helicopter flying up past a map's ladder was put into a climb).

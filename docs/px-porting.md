@@ -1328,17 +1328,16 @@ and climbs in WA's fall (the user's choice over PX's slide pose):
 `px.medkit` is PX's Medkit 25 (`utility_all_medkits`, no author named), KTK
 3.3's Jet Pack slot; its `health` option (1 to 1000, default 25) covers PX's
 Medkit 50 to 250 too. PX added the health and cleared the worm's poison
-(`SickFlags`, `SickDamage`); Lua can't clear poison, so the port does what a
-vanilla health crate does: WA fires it as a scripted utility, and the pack
-spawns a health crate of that size on the worm, no drop, no camera move. A
-replay test (2026-12-03) showed WA leaves a crate on a standing worm until
-the worm acts: neither its standing state set again, nor the crate dropped
-on it from 30 pixels, nor a warp to where it stands took it, but its own
-facing key through `worm:input` did, that frame (250 to 275 health). So the
-worm gets that key each frame until the crate is gone, five at most; then the
-crate is left for anyone. WA's pickup gives the health, the cure, its sound
-and the number. PX's heal sound named "MedPack", not "Medkit 25", so PX's
-was silent. Not ported: the take-out (`pkit`, `akit`), as Climb's, and
+(`SickFlags`, `SickDamage`), and so does the port: WA fires it as a scripted
+utility, and the pack gives the worm `worm:heal` and
+`worm:cure{ animation = true }`, which clears the poison as WA's health crate
+does and plays the crate's cure look. Before `worm:cure` it dropped a health
+crate on the worm, which cured only as the scheme's Health Crates Cure Poison
+says. PX's heal sound named "MedPack", not "Medkit 25", so PX's was silent;
+the port has the worm say "Collect" in its team's voice, the line WA's health
+crate plays (0x50176F). A Medkit used in a jump or fall works too: WA fires a
+utility there (0x51B120), and only just off the rope is Space the rope's
+(`lib/tool_fire`). Not ported: the take-out (`pkit`, `akit`), as Climb's, and
 Forbidden Fruit.
 
 ## Weap/Util Crate and Die
