@@ -1,5 +1,5 @@
 # Random Race by 0rang3, September 2026 PX build: PX records for the panel, its WSC for the rest.
-description = "Random Race by 0rang3: each round of turns, every team races with the same movement weapons, chosen at random. God worms, indestructible land, no crates, worms placed by hand. Play it with one worm per team."
+description = "Random Race by 0rang3. Portal Gun, Ninja Rope, Helicopter, Winds and Agility Race in one scheme."
 features = ["core.utilities", "random_race.rules"]
 
 [crates]
