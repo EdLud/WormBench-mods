@@ -583,13 +583,13 @@ default = true
 label = "Skim voices"
 description = "The team whose turn it is cheers each skim off the water: Amazing, Brilliant, Excellent, then Perfect."
 
-# Maps may deal: a mission map's deal gives the teams their weapons.
+# Map scripts: the engine runs a map's script only under a profile that selects this.
 [[components]]
-id = "core.map_deal"
+id = "core.map_scripts"
 type = "feature"
-name = "Maps may deal"
-description = "A map that deals weapons, as a mission's map does, gives every team those weapons at the start of the match. Without this, its deal is skipped and the profile's weapons stay."
-entry = "features/map_deal.lua"
+name = "Map scripts"
+description = "Enables scripts in Maps (like rule settings or weapon load outs)"
+entry = "features/map_scripts.lua"
 
 # Map lights: what a map's layer puts on it to light or darken.
 [[components]]
