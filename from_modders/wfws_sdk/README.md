@@ -130,8 +130,9 @@ sb.flight(ctx, {
 The classifier doesn't use `m.sprite` for identity. That field is WA's render
 slot, not the cluster pellet index: a round that hides its own art can carry the
 cluster sprite there (a cluster grenade's main missile came out with
-`clustlet`), and the pellet flag (`MissileEntity+0x150`) isn't exposed to Lua.
-The reliable signal is timing:
+`clustlet`). DLLs after 1.0.0 pass the pellet flag WA keeps as `m.is_bit`
+(`MissileEntity+0x150`), which is exact and is used first. On 1.0.0 the
+signal is timing:
 
 - the **first** missile of the weapon is the round;
 - a missile that first appears within `bit_window` frames (default 8) after the
@@ -148,8 +149,7 @@ survived (a shot) or gone (one of its bits).
 
 `bits` with no table leaves cluster bits to WA (`bit_cfg` is `NATIVE`).
 `bits = "inherit"` draws them with the primary sheet but still calls them bits.
-`is_bit = function(m)` overrides the test, and if a build passes `m.bit`
-(`MissileEntity+0x150`, the pellet flag) that is used first because it is exact.
+`is_bit = function(m)` overrides the test, `m.is_bit` included.
 `bit_window = <frames>` widens or narrows the burst window for an unusual
 record, and `bit_radius = <px>` widens or narrows where its frags are expected.
 

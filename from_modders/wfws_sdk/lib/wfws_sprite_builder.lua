@@ -663,10 +663,10 @@ function M.flight(ctx, opts)
     local is_bit
     if opts.is_bit then
       is_bit = opts.is_bit(m) and true or false
-    elseif m.bit ~= nil then
+    elseif m.is_bit ~= nil then
       -- The engine's own answer (MissileEntity+0x150, `shoot_desc.pellet`),
-      -- when a build exposes it.
-      is_bit = m.bit and true or false
+      -- when a build exposes it (DLLs after 1.0.0).
+      is_bit = m.is_bit and true or false
     elseif bit_art then
       if dead_main_near(m, now) then
         is_bit = true

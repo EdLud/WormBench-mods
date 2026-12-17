@@ -441,8 +441,8 @@ function M.contact_aura(spec)
         if r == nil then return false end
         role = (r == "main") and "main" or "bit"
         classified[mid] = role
-      elseif m.bit ~= nil then
-        role = m.bit and "bit" or "main"
+      elseif m.is_bit ~= nil then
+        role = m.is_bit and "bit" or "main"
         classified[mid] = role
       else
         local other_main = false
