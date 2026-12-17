@@ -118,7 +118,8 @@ do
     local w = { id = id, team = team, alliance = alliance, x = x, y = y, hp = 100, state = "standing",
       turn = false, facing = 1, aim_target = 0, shots_used = 0, shots = 1, weapon = nil }
     function w:ammo(weapon)
-      return (weapon == "stock.bazooka" or weapon == "px.twin" or weapon == "px.twin_shot") and -1 or 0
+      return (weapon == "stock.bazooka" or weapon == "px.twin" or weapon == "px.twin_shot"
+        or weapon == "px.strike") and -1 or 0
     end
     function w:delay() return 0 end
     function w:equip(weapon, opts)
@@ -155,6 +156,7 @@ do
     },
     worms = { all = function() return worms end },
     weapons = { data = function(id)
+      if id == "px.strike" then return { fires = { as = "strike", type = 3 } } end
       if id == "stock.bazooka" or id == "px.twin" or id == "px.twin_shot" then
         return { fires = { as = "missile", type = 1, subtype = 3, launch_power_pct = "charged" },
           missile = { action = "none", gravity_pct = 100, wind_pct = 100, explosion = { power = 50 } } }
@@ -288,6 +290,22 @@ do
   })
   local presses, picks = play_turn(me)
   assert(#presses == 2 * #picks, "two shots for each pick: " .. #presses .. " for " .. #picks)
+
+  -- Land over the whole map: nothing has a clear shot, so the strike is
+  -- fired through the land at the enemy rather than the turn passed.
+  handlers = {}
+  install({
+    option = function(key) error("no option " .. key) end,
+    placed = { { id = "stock.bazooka", options = {} }, { id = "px.strike", options = {} } },
+  })
+  local open_land = env.wa.land.trace
+  env.wa.land.trace = function(x0, y0, x1, y1) return { x = x0, y = math.max(y0, 40), hit = true } end
+  local roofed, roof_picks = play_turn(me)
+  env.wa.land.trace = open_land
+  assert(#roofed >= 1 and roof_picks[1] == "px.strike", "a strike through the land: " .. table.concat(logs, " | "))
+  local clicked
+  for _, t in ipairs(inputs) do if t.click then clicked = t.click end end
+  assert(clicked and clicked.x == foe.x, "its click on the enemy")
 
   -- A player's team is never touched.
   handlers.turn_end()

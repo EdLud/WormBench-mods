@@ -174,9 +174,10 @@ return function(ctx)
     if plan and plan.score > 0 and (not t.best or plan.score > t.best.score) then t.best = plan end
   end
 
-  -- A plan for a weapon that isn't aimed by a path: a gun, strike, drop or
-  -- melee hit at the target, or nil.
-  local function direct(kind, data, worm, target, s)
+  -- A plan for weapon `id` when it isn't aimed by a path: a gun, strike,
+  -- drop or melee hit at the target, or nil. A strike with land over the
+  -- target is kept as the search's blind one instead.
+  local function direct(id, kind, data, worm, target, s)
     local dx, dy = target.x - worm.x, target.y - worm.y
     local facing = dx >= 0 and 1 or -1
     if kind == "gun" or kind == "spray" then
@@ -187,10 +188,17 @@ return function(ctx)
       local a = math.deg(math.atan(-dy, math.abs(dx)))
       return { facing = facing, aim = a, hold = 1, score = 25, x = target.x, y = target.y }
     elseif kind == "strike" then
-      s.env.traces = s.env.traces + 1
-      if wa.land.trace(target.x, wa.world.sky(), target.x, target.y - 12) then return nil end
       if friend_near(s.worms, worm, target, 60) then return nil end
-      return { facing = facing, aim = 0, hold = 1, score = 30, click = true, x = target.x, y = target.y }
+      local plan = { facing = facing, aim = 0, hold = 1, score = 30, click = true, x = target.x, y = target.y }
+      s.env.traces = s.env.traces + 1
+      if wa.land.trace(target.x, wa.world.sky(), target.x, target.y - 12) then
+        -- Land over the target: no clear shot, but one to fire should
+        -- nothing else have one (it digs, and some strikes go through).
+        plan.weapon, plan.target = id, target
+        s.blind = s.blind or plan
+        return nil
+      end
+      return plan
     elseif kind == "drop" or kind == "melee" then
       local reach = kind == "drop" and DROP_REACH or MELEE_REACH
       if math.abs(dx) > reach.x or math.abs(dy) > reach.y then return nil end
@@ -233,7 +241,7 @@ return function(ctx)
           end
         end
       else
-        local plan = direct(kind, data, worm, target, s)
+        local plan = direct(id, kind, data, worm, target, s)
         if plan then
           plan.weapon, plan.target = id, target
           consider(t, plan)
@@ -351,7 +359,13 @@ return function(ctx)
 
     if t.phase == "think" then
       if not search_step(t, worm) then return end
-      if not t.best then
+      local blind = not t.best and t.search.blind
+      if blind then
+        -- No clear shot anywhere: the first strike in the shuffled order
+        -- at its enemy, through the land over it, rather than no weapon.
+        t.best = blind
+        wa.log(string.format("CPU teams: team %d has no clear shot, strikes through the land", t.team))
+      elseif not t.best then
         wa.log(string.format("CPU teams: team %d found no shot", t.team))
         pass(t, worm)
         return
