@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.28.2"
+version = "0.28.3"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -414,6 +414,13 @@ type = "bool"
 default = true
 label = "Hide enemy labels and arrows"
 description = ""
+
+[[components.options]]
+key = "hide_enemy_pan"
+type = "bool"
+default = true
+label = "Centre sounds on enemy turns"
+description = "During another side's turn, every sound plays from the middle, so you can't tell by ear where it happened."
 
 [[components.options]]
 key = "placement_vision"

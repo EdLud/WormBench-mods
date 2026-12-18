@@ -23,7 +23,8 @@ local KEYS = {
   "spectator_mode",
   "placement_vision",
   "fog_floor",
-  "hide_enemy_hud"
+  "hide_enemy_hud",
+  "hide_enemy_pan"
 }
 
 return function(ctx)
