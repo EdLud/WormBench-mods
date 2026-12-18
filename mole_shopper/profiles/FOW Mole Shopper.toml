@@ -2,7 +2,7 @@
 # Starting ammo, start-of-round delays, crates, panel and handling come from PX records;
 # WA options from its WSC (its weapon delays are WA defaults PX replaces).
 description = "Mole Shopper by popka and 0rang3: coalition fog, 199 HP, 40-second turns, the original weapon/crate loadout and Shift for fast aim."
-features = ["core.fog", "core.utilities", "core.worm_glow"]
+features = ["core.fog", "core.utilities"]
 
 [crates]
 health = 0
@@ -20,6 +20,7 @@ discover = "texture"
 explosion_circle = 5
 explosion_ownership = "active"
 fog_floor = 0
+hide_enemy_pan = true
 placement_vision = false
 proj_circle = 150
 proj_cone_length = 0
