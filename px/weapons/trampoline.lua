@@ -38,6 +38,12 @@ local function spawn(owner, x, y, vx, vy, unbreakable)
 
   local function frame(a)
     if not s.alive then return end
+    -- WormBench 1.0.0 doesn't drown an actor with a brain: one left sinking fell on out of the world.
+    if a:in_water() then
+      s.alive = false
+      a:remove()
+      return
+    end
     if current_worm() and s.tired then s.active = true
     elseif not s.tired then s.active = false end
     if s.tiring then
@@ -62,6 +68,8 @@ local function spawn(owner, x, y, vx, vy, unbreakable)
     if not s.alive or type(other) ~= "userdata" and type(other) ~= "table" then return end
     local kind = other.kind
     if kind ~= "worm" and kind ~= "missile" and kind ~= "mine" then return end
+    -- Destroyed in the collision (a missile bursting on it): nothing left to throw.
+    if other.alive == false then return end
     if kind == "worm" then
       local state = other.state
       if state == "standing" or state == "walking" or state == "ready" then
@@ -163,7 +171,7 @@ function weapon.setup()
       if s.alive and a.alive then
         local brush = now <= s.jumped and JUMPED or TRAMP
         brush:box(a.x, a.y - HALF + 4, 70, 32)
-        if not s.unbreakable and not a:in_water() then
+        if not s.unbreakable then
           health_label.draw(s.health, HEALTH, a.x, a.y - HALF, wa.depth.OBJECTS - 2)
         end
       end

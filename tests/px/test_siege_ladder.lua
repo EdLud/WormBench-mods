@@ -39,6 +39,7 @@ wa = {
   actors = { spawn = function(spec)
     local a = { x = spec.x, y = spec.y, alive = true, spec = spec, ignoring = {} }
     function a:remove() self.alive = false end
+    function a:in_water() return self.wet == true end
     function a:explode(e) self.exploded = e end
     function a:collision_ignore(w, on) self.ignoring[w.id] = on; return true end
     function a:gfx(g) self.gfx_spec = g end
@@ -433,6 +434,13 @@ check(shared.on_ladder(hanger), "a worm on a hanging ladder is on it")
 worm.x, worm.y, worm.state, worm.taken = 100, 200, "standing", false
 send(worm, wa.msg.FIRE_WEAPON)
 check(sa.alive and ha.alive, "a worm's own Siege Ladder leaves the map's alone")
+
+-- WormBench 1.0.0 doesn't drown an actor with a brain: one in the water goes, its top with it.
+local sunk = shared.map_ladder(1300, 100, false, false)
+sunk.actor.wet = true
+step()
+check(not sunk.actor.alive and not sunk.top.alive, "a ladder in the water goes, its top too")
+check(sa.alive and ha.alive, "and only that one")
 
 -- A map's ladder as long as its length: its top, its hold and its last rung go with it.
 local short = shared.map_ladder(900, 400, false, false, 3)

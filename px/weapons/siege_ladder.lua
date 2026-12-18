@@ -218,12 +218,19 @@ function weapon.setup()
     return add(l, "none")
   end
 
-  -- A ladder that falls or slides takes its top with it.
+  -- A ladder that falls or slides takes its top with it, and one that's gone takes it away. One in
+  -- the water goes: WormBench 1.0.0 doesn't drown an actor with a brain, and one left sinking fell on
+  -- out of the world.
   wa.on.frame(function()
     for _, l in ipairs(ladders) do
-      local top = l.top
-      if top and top.alive and l.actor.alive then
-        top.x, top.y = l.actor.x, l.actor.y + SINK - l.h + TOP_MIDDLE
+      local a, top = l.actor, l.top
+      if a.alive and a:in_water() then a:remove() end
+      if top and top.alive then
+        if a.alive then
+          top.x, top.y = a.x, a.y + SINK - l.h + TOP_MIDDLE
+        else
+          top:remove()
+        end
       end
     end
   end)

@@ -71,6 +71,16 @@ function t1:remove() self.alive = false end
 t1.spec.on.hit(t1, { damage = 100 })
 check("a breakable one breaks as the weapon's does", not t1.alive and boom and boom.damage == 10)
 
+-- A missile that burst on it is handed over as a snapshot: no x, alive false.
+local touched = pcall(t2.spec.on.touched, t2, { other = { kind = "missile", id = 900, alive = false } })
+check("a source destroyed in the collision throws nothing and doesn't error", touched and #sounds == 0, #sounds)
+
+-- A brain's actor isn't drowned by the engine: a sinking one fell on past the 16.16 range and broke every draw.
+function t2:in_water() return true end
+function t2:remove() self.alive = false end
+t2.spec.on.frame(t2)
+check("one in the water goes", not t2.alive)
+
 for _, f in ipairs(turn_start) do f({}) end
 check("once only", #ladders == 2 and #actors == 2)
 
