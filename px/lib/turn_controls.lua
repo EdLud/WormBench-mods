@@ -42,7 +42,11 @@ function controls.setup()
       local callbacks = actions[worm.weapon]
       if not (callbacks and callbacks.fire) then return end
       -- A held worm (the Swim Suit's swimmer) uses instant-use utilities only.
-      if worm.taken and not (declared[worm.weapon] or {}).instant then return end
+      -- On WA's parachute (the Hot Air Balloon, the Hang Glider) its hold fires
+      -- whatever WA fires from there, the unit spent, so the utility works too.
+      if worm.taken and worm.state ~= "parachuting" and not (declared[worm.weapon] or {}).instant then
+        return
+      end
       return callbacks.fire(worm)
     end
   end, { msgs = { wa.msg.FRAME_FINISH, wa.msg.FIRE_WEAPON } })
