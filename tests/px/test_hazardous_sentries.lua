@@ -413,6 +413,49 @@ do
   check("and at red too", #M.bullets > 0, #M.bullets)
 end
 
+print("Map objects: a neutral sentry set to one colour fires at that colour's worms alone")
+do
+  mock()
+  local red = M.worm(1, 1, 0, 100, 300)
+  install(one("sentry_gun"))
+  turn_start(red)
+  local t = hazards()[1].t
+  local a, s = t.spawn_neutral(500, 300, 1, true, 1) -- blue's (worm.alliance 1)
+  check("of no team, going for blue", s.alliance == require("lib/turret").NEUTRAL and s.only == 1)
+  local glows = {}
+  for _, fn in ipairs(M.handlers.draw) do
+    M.quads = {}
+    fn()
+    for _, q in ipairs(M.quads) do
+      if q.sprite == require("lib/turret").GLOW then glows[#glows + 1] = q end
+    end
+  end
+  check("it glows blue behind the land, the add-on's own sentry doesn't glow", #glows == 1
+    and glows[1].color == 0xFF4764FF and glows[1].blend == "alpha" and glows[1].depth > wa.depth.BEHIND_TERRAIN, #glows)
+  local function shots()
+    local n = 0
+    for _, b in ipairs(M.bullets) do if b.owner == a then n = n + 1 end end
+    return n
+  end
+  frames(a, 60)
+  red.x, red.y, red.vx = a.x + 120, a.y - 5, 1
+  turn_start(red)
+  frames(a, 2)
+  red.x = red.x + 1
+  frames(a, 300)
+  check("red walks past it", shots() == 0, shots())
+  red.x = 5000
+  local blue = M.worm(2, 2, 1, a.x - 120, a.y - 5)
+  blue.vx = 1
+  turn_start(blue)
+  frames(a, 2)
+  blue.x = blue.x + 1
+  frames(a, 300)
+  check("blue is fired at", shots() > 0, shots())
+  t.capture(a, s, 1)
+  check("Lightning makes it blue's, for every other colour", s.alliance == 1 and s.only == nil)
+end
+
 print("Hazardous Sentries: an idle Sentry Gun sleeps, its sweep where an awake one's is")
 do
   -- The engine's `a:sleep` (engine/actor_sleep.rs): skipped calls, a living worm within

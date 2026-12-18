@@ -1,10 +1,11 @@
 -- Map objects: the sentries, turrets, oil drums, magnets, mines, ladders, trampolines, portals, teleports and zones a
--- map's layer places (wa.map). The sentries are neutral and grey like Hazardous Sentries'; the drums, magnets and mines
--- are lib/map_hazards.lua's, the ladders and trampolines lib/map_props.lua's, the portals lib/map_portals.lua's, the
--- teleports lib/map_teleports.lua's, the zones lib/map_zones.lua's and lib/map_damage_zones.lua's. A sentry, drum,
--- magnet or mine in one of the map's object clearers isn't placed.
+-- map's layer places (wa.map). The sentries are neutral and grey like Hazardous Sentries', and go for every team or
+-- one colour; the drums, magnets and mines are lib/map_hazards.lua's, the ladders and trampolines lib/map_props.lua's,
+-- the portals lib/map_portals.lua's, the teleports lib/map_teleports.lua's, the zones lib/map_zones.lua's and
+-- lib/map_damage_zones.lua's. A sentry, drum, magnet or mine in one of the map's object clearers isn't placed.
 
 local FACING = { left = -1, right = 1 }
+local COLOUR = { Red = 0, Blue = 1, Green = 2, Yellow = 3, Purple = 4, Cyan = 5 } -- a sentry's targets, as worm.alliance
 
 -- The objects in `list` outside the map's object clearers that clear `what` (wf-lib/map_clear).
 local function outside(list, what)
@@ -79,15 +80,18 @@ return {
     end
 
     -- Built now: art loads only while the components install.
-    local turrets = {}
+    local turrets, glow = {}, false
     for i, o in ipairs(sentries) do
       local kind = by_name[o.params.kind]
+      glow = glow or COLOUR[o.params.targets] ~= nil
       if kind then
         turrets[i] = turret(kind, o)
       else
         wa.log("Map objects: " .. o.name .. " is a " .. tostring(o.params.kind) .. ", which isn't a sentry kind here")
       end
     end
+
+    if glow then wa.assets.load({ sprites = { require("lib/turret").GLOW } }) end -- a sentry set to one colour's halo
 
     local placed = false
     wa.on.turn_start(function()
@@ -96,7 +100,8 @@ return {
       local middle = wa.world.size().w / 2
       for i, o in ipairs(sentries) do
         if turrets[i] then
-          turrets[i].spawn_neutral(o.x, o.y, FACING[o.params.facing] or (o.x < middle and 1 or -1), true)
+          turrets[i].spawn_neutral(o.x, o.y, FACING[o.params.facing] or (o.x < middle and 1 or -1), true,
+            COLOUR[o.params.targets])
         end
       end
     end)

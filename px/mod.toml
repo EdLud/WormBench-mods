@@ -1404,19 +1404,26 @@ launches = ["px.nuke_rocket"]
 id = "px.sentry"
 label = "Sentry"
 category = "Hazards"
-description = "A neutral grey sentry or turret that fires at every team."
+description = "A neutral grey sentry or turret that fires at every team, or at one team colour."
 params = [
   { key = "kind", type = "choice", label = "Kind", choices = ["Sentry Gun", "Sentry Laser", "Petrol Turret", "Flame Turret", "Mine Turret", "Auto Ballista"], default = "Sentry Gun" },
   { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way it looks before it finds a target; middle looks toward the middle of the map." },
+  { key = "targets", type = "choice", label = "Targets", choices = ["All", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "All", description = "The team colour whose worms it fires at, or whose missiles a Sentry Laser shoots down, and it glows in that colour. All is every team. A Lightning Strike makes it the striker's, and then it fires at every other team." },
   { key = "tracking_pct", type = "int", label = "Tracking speed (%)", min = 100, max = 1000, default = 100 },
   { key = "aim_ahead", type = "bool", label = "Aim ahead", default = false },
 ]
 
 # Map Studio draws a sentry as lib/turret.lua and lib/pyro_turret.lua do at the first turn: its feet on its
-# place, grey, facing its way, the green light of one that's ready.
+# place, grey, facing its way, the green light of one that's ready, and the glow of the colour it goes for.
 [components.map_objects.preview]
 facing = "facing"
 layers = [
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0xFF6447, behind = true, when = { targets = "Red" } },
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0x4764FF, behind = true, when = { targets = "Blue" } },
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0x47FF64, behind = true, when = { targets = "Green" } },
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0xE6E647, behind = true, when = { targets = "Yellow" } },
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0xE647E6, behind = true, when = { targets = "Purple" } },
+  { sprite = "sprites/map_sentry/glow.png", y = -18, size = [56, 56], tint = 0x47E6E6, behind = true, when = { targets = "Cyan" } },
   { sprite = "sprites/sentry_gun/turret_base.png", x = 1, y = -9, behind = true, when = { kind = "Sentry Gun" } },
   { sprite = "sprites/sentry_gun/turret_head.png", y = -17, tint = 0x9A9A9A, when = { kind = "Sentry Gun", faces = "right" } },
   { sprite = "sprites/sentry_gun/turret_head.png", frame = 128, y = -17, tint = 0x9A9A9A, when = { kind = "Sentry Gun", faces = "left" } },

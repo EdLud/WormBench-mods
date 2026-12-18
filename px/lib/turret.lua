@@ -4,6 +4,8 @@ local turret = {}
 local turrets = {}
 turret.NEUTRAL = 6 -- the side of a sentry no team owns: it targets every team
 turret.GREY = 0x9A9A9A -- a neutral sentry's tint
+turret.GLOW = "sprites/map_sentry/glow.png" -- the halo of a sentry set to one colour (components/map_objects.lua loads it)
+local ONLY_GLOW = { [0] = 0xFF6447, 0x4764FF, 0x47FF64, 0xE6E647, 0xE647E6, 0x47E6E6 } -- by worm.alliance
 local feet = require("lib/sentry_mask")
 local health_label = require("lib/sentry_health")
 local electrical = require("lib/electrical")
@@ -318,6 +320,13 @@ local function angle_gap(a, b)
   return d < 0 and -d or d
 end
 
+-- Whether a sentry goes for something of `alliance` (nil: no team's): never its own side's, and with `s.only` (a map's
+-- sentry set to one colour) only that colour's.
+function turret.goes_for(s, alliance)
+  alliance = alliance or turret.NEUTRAL
+  return alliance ~= s.alliance and (s.only == nil or alliance == s.only)
+end
+
 function turret.tint(t, s)
   if s.alliance == turret.NEUTRAL then return turret.GREY end
   return t.tints[s.alliance + 1] or t.tints[1]
@@ -358,7 +367,7 @@ function turret.new(cfg)
   local targets = cfg.targets or worm_targets
 
   local function can_track(a, s, c, need_motion)
-    if (c.alliance or turret.NEUTRAL) == s.alliance then return false end
+    if not turret.goes_for(s, c.alliance) then return false end
     if need_motion and t.require_motion and not c.moving then return false end
     local ex, ey = a.x, a.y - t.muzzle_up
     local dx, dy = (c.x - ex) // 1, (c.y - ey) // 1
@@ -733,6 +742,9 @@ function turret.new(cfg)
   local off_screen = cfg.draw_off_screen
   local REACH = 100 -- pixels a sentry's art and label reach past its body
   if wa.on.draw then
+    -- A sentry that goes for one colour glows in it, behind its art and the land it stands on; blended, not added,
+    -- so the colour still shows on a bright sky.
+    local GLOW = t.layer(turret.GLOW, wa.depth.BEHIND_TERRAIN + 1)
     wa.on.draw(function()
       if next(state) == nil then return end
       -- only the sentries the screen shows
@@ -741,6 +753,7 @@ function turret.new(cfg)
         local x, y = s.x, s.y
         if (not left or (x >= left and x <= right and y >= top and y <= bottom)
             or (off_screen and off_screen(s))) and s.body.id == id then
+          if s.only then GLOW:put(x, y - 18, 56, 56, 0, 0, 0xFF000000 | ONLY_GLOW[s.only]) end
           draw(s)
         end
       end
@@ -750,7 +763,7 @@ function turret.new(cfg)
 
   function t.capture(a, s, alliance)
     if alliance < 0 or alliance > 5 then return false end
-    s.alliance = alliance
+    s.alliance, s.only = alliance, nil
     if not t.capture_keeps_firing then disable(a, s) end
     return true
   end
@@ -871,11 +884,13 @@ function turret.new(cfg)
 
   -- A neutral sentry no team owns, dropped at x, y. `quiet`: its first landing
   -- makes no sound (placed at the round's start with the other objects, whose
-  -- sounds would all play at once).
-  function t.spawn_neutral(x, y, facing, quiet)
+  -- sounds would all play at once). `only`: the one colour (worm.alliance) it goes
+  -- for; nil goes for every team.
+  function t.spawn_neutral(x, y, facing, quiet, only)
     local body, s = spawn(x, y, "none", turret.NEUTRAL, facing)
-    s.quiet = quiet
-    wa.log(string.format("Sentry spawned %s id=%d at=(%.2f,%.2f) neutral", t.kind, body.id, x, y))
+    s.quiet, s.only = quiet, only
+    wa.log(string.format("Sentry spawned %s id=%d at=(%.2f,%.2f) neutral%s", t.kind, body.id, x, y,
+      only and (" targets=" .. only) or ""))
     return body, s
   end
 

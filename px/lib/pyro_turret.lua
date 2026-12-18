@@ -81,7 +81,7 @@ local function find_target(t, a, s, watch, seen)
     local id = ids[i]
     if all or turret.near(xs[id], ys[id], cx, py, reach) then
       local x, y = w.x, w.y
-      if w.alliance ~= s.alliance and turret.moving(w, id, x, y, seen) and w.hp > 0 and w.state ~= "frozen" then
+      if turret.goes_for(s, w.alliance) and turret.moving(w, id, x, y, seen) and w.hp > 0 and w.state ~= "frozen" then
         if w.visible == false then break end
         local dx, dy = x - cx, y - py
         local d = math.sqrt(dx * dx + dy * dy)
