@@ -1,8 +1,8 @@
--- Map objects: the sentries, turrets, oil drums, magnets, mines, ladders, trampolines, portals, teleports and zones a
--- map's layer places (wa.map). The sentries are neutral and grey like Hazardous Sentries', and go for every team or
--- one colour; the drums, magnets and mines are lib/map_hazards.lua's, the ladders and trampolines lib/map_props.lua's,
--- the portals lib/map_portals.lua's, the teleports lib/map_teleports.lua's, the zones lib/map_zones.lua's and
--- lib/map_damage_zones.lua's. A sentry, drum, magnet or mine in one of the map's object clearers isn't placed.
+-- Map objects: the sentries, turrets, oil drums, magnets, mines, flames, ladders, trampolines, portals, teleports and
+-- zones a map's layer places (wa.map). The sentries are neutral and grey like Hazardous Sentries', and go for every
+-- team or one colour; the drums, magnets and mines are lib/map_hazards.lua's, the flames lib/map_flames.lua's, the
+-- ladders and trampolines lib/map_props.lua's, the portals lib/map_portals.lua's, the teleports lib/map_teleports.lua's,
+-- the zones lib/map_zones.lua's and lib/map_damage_zones.lua's. A sentry, drum, magnet or mine in one of the map's object clearers isn't placed.
 
 local FACING = { left = -1, right = 1 }
 local COLOUR = { Red = 0, Blue = 1, Green = 2, Yellow = 3, Purple = 4, Cyan = 5 } -- a sentry's targets, as worm.alliance
@@ -57,6 +57,7 @@ return {
     if #trampolines > 0 then loader.also("weapons/trampoline") end
     loader.load(loader.place(ctx))
     hazards.install(drums, magnets, mines, ctx.weapons)
+    require("lib/map_flames").install(wa.map.objects("px.flame"))
     require("lib/map_props").install(ladders, trampolines, ctx.weapons)
     require("lib/map_portals").install(wa.map.objects("px.portal"), ctx.weapons["px.portal_gun"] ~= nil)
     require("lib/map_teleports").install(wa.map.objects("px.teleport"))

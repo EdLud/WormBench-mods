@@ -1394,7 +1394,7 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries, turrets, oil drums, magnets, mines, ladders, trampolines, portals, teleports and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places the sentries, turrets, oil drums, magnets, mines, flames, ladders, trampolines, portals, teleports and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
 entry = "components/map_objects.lua"
 before_weapons = true
 # A map's nuke drum fires the Nuke Rocket's rockets, placed or not.
@@ -1513,6 +1513,25 @@ layers = [
   { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x780078, when = { friendly = "Purple" } },
   { sprite = "sprites/friendly_mine/glow.png", size = [24, 24], tint = 0x007878, when = { friendly = "Cyan" } },
   { sprite = "sprites/oil_drums/mine_mineoff.png" },
+]
+
+[[components.map_objects]]
+id = "px.flame"
+label = "Flame"
+category = "Hazards"
+description = "Drops one flame at its place again and again, a flame of the short-lived kind the Flamethrower, a Napalm Strike and a burst oil drum leave. It hurts worms as WA's fire does and never spreads. It burns only while the turn clock counts down, so WA never waits on it between turns. Place it in the open, not in land."
+params = [
+  { key = "gap_min", type = "int", label = "Shortest gap (ms)", min = 20, max = 600000, default = 1000, description = "Each flame comes a random time after the last, from the shortest gap to the longest." },
+  { key = "gap_max", type = "int", label = "Longest gap (ms)", min = 0, max = 600000, default = 0, description = "0 makes every gap the shortest one, for a steady flame. A longest gap below the shortest drops no flames." },
+  { key = "tinted", type = "bool", label = "Coloured", default = false, description = "Draws its flames in a colour of their own, as the cursor's rainbow fire." },
+  { key = "colour", type = "colour", label = "Flame colour", default = 0x40A0FF, when = { tinted = true } },
+]
+
+# Map Studio draws a flame on its place: Project X's flame (WA's petrol3), in its colour when it has one.
+[components.map_objects.preview]
+layers = [
+  { sprite = "sprites/pyro_turrets/ammo_flame.png", when = { tinted = false } },
+  { sprite = "sprites/pyro_turrets/ammo_flame.png", tint = 0xFFFFFF, colour = "colour", when = { tinted = true } },
 ]
 
 [[components.map_objects]]
