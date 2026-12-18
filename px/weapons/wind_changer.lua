@@ -1,4 +1,5 @@
 -- Wind Changer: 0 to 9 choose the force; firing sets the wind toward where the worm faces.
+-- A swimmer uses it too.
 
 local weapon = {}
 
@@ -46,6 +47,7 @@ function weapon.setup()
       wa.world.set_wind((f * WIND_STEP) * worm.facing)
     end,
     finish = function() wind_force = 0 end,
+    swimming = true, -- a swimmer chooses with 0 to 9 and fires with Enter
     hint = function()
       return string.format("Wind Changer: force %d\n0-9: force, then Space", wind_force)
     end,

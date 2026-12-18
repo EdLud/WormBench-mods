@@ -13,6 +13,11 @@ function controls.register(id, callbacks)
   order[#order + 1] = callbacks
   if callbacks.hint then require("lib/weapon_hint").register(id, callbacks.hint) end
 end
+-- Whether a swimmer may use it too (its callbacks' `swimming = true`): the
+-- Swim Suit lets it fire with the instant-use utilities.
+function controls.swims(id)
+  return actions[id] ~= nil and actions[id].swimming == true
+end
 -- A weapon's data, from its configure: instant_use makes it an instant-use
 -- utility, and auto_use switches it on at the start of each turn (`on`).
 function controls.configure(id, data)
@@ -41,10 +46,12 @@ function controls.setup()
       if tool_fire(worm) then return end -- the rope thrown again, not this utility
       local callbacks = actions[worm.weapon]
       if not (callbacks and callbacks.fire) then return end
-      -- A held worm (the Swim Suit's swimmer) uses instant-use utilities only.
-      -- On WA's parachute (the Hot Air Balloon, the Hang Glider) its hold fires
-      -- whatever WA fires from there, the unit spent, so the utility works too.
-      if worm.taken and worm.state ~= "parachuting" and not (declared[worm.weapon] or {}).instant then
+      -- A held worm (the Swim Suit's swimmer) uses instant-use utilities only,
+      -- and those that say `swimming`. On WA's parachute (the Hot Air Balloon,
+      -- the Hang Glider) its hold fires whatever WA fires from there, the unit
+      -- spent, so the utility works too.
+      if worm.taken and worm.state ~= "parachuting" and not (declared[worm.weapon] or {}).instant
+          and not callbacks.swimming then
         return
       end
       return callbacks.fire(worm)

@@ -35,6 +35,7 @@ function weapon.setup()
   local shared = require("lib/shared")
   local own_time = require("wf-lib/own_time")
   local current_worm = shared.current_worm
+  local turn_controls = require("lib/turn_controls")
 
   do
 
@@ -69,9 +70,10 @@ function weapon.setup()
     local f = ok and type(data) == "table" and data.fires or nil
     return f ~= nil and (f.as == "strike" or f.as == "special" and (f.subtype == 10 or f.subtype == 17))
   end
-  -- What a swimmer may fire: the click weapons and the instant-use
-  -- utilities, WA's and those whose data says instant_use (Enter fires them,
-  -- as on the bungee).
+  -- What a swimmer may fire: the click weapons, the instant-use utilities,
+  -- WA's and those whose data says instant_use, and the utilities that say
+  -- they swim (lib/turn_controls `swimming`). Enter fires them, as on the
+  -- bungee.
   local function fireable()
     if not swim_fire then
       swim_fire = { list = {}, set = {} }
@@ -80,7 +82,7 @@ function weapon.setup()
         swim_fire.set[id] = true
       end
       for _, id in ipairs(placed) do
-        if not swim_fire.set[id] and (instant_use[id] or clickable(id)) then
+        if not swim_fire.set[id] and (instant_use[id] or clickable(id) or turn_controls.swims(id)) then
           swim_fire.list[#swim_fire.list + 1] = id
           swim_fire.set[id] = true
         end
