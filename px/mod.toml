@@ -1538,15 +1538,16 @@ layers = [
 id = "px.ladder"
 label = "Ladder"
 category = "Props"
-description = "A Siege Ladder no team owns, its foot on its place. Worms climb it, hang on it and stand on its top, as on a Siege Ladder."
+description = "A Siege Ladder no team owns, its foot on its place, as tall as you drag it. Worms climb it, hang on it and stand on its top, as on a Siege Ladder."
 params = [
+  { key = "length", type = "length", label = "Length", angle = 270, step = 12, min = 24, max = 2400, default = 120, description = "How tall it is from its foot up, a rung every 12 pixels. Drag the handle at its top. A Siege Ladder is 120." },
   { key = "hangs", type = "bool", label = "Hangs", default = false, description = "It stays where it's placed, even in the air. Off, it stands on the land under it and falls if that land is blown away." },
   { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a Siege Ladder." },
 ]
 
-# Map Studio draws the ladder as weapons/siege_ladder.lua does, its foot on its place, untinted.
+# Map Studio draws the ladder as weapons/siege_ladder.lua does, a rung at a time from its foot (2 px under its place) up, untinted.
 [components.map_objects.preview]
-layers = [{ sprite = "sprites/siege_ladder/stepladder.png", y = -58 }]
+layers = [{ sprite = "sprites/siege_ladder/rungs.png", y = -4, repeat = "length" }]
 
 [[components.map_objects]]
 id = "px.trampoline"
@@ -3814,8 +3815,8 @@ default_position = { row = "F8", column = 3 }
 [sprites."sprites/siege_ladder/hands.png"]
 frames = 12
 
-[sprites."sprites/siege_ladder/stepladder.png"]
-frames = 1
+[sprites."sprites/siege_ladder/rungs.png"]
+frames = 10
 
 [sprites."sprites/siege_ladder/top.png"]
 frames = 1

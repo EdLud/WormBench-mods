@@ -18,7 +18,7 @@ function M.install(ladders, trampolines, placed)
     done = true
     local shared = require("lib/shared")
     for _, o in ipairs(ladders) do
-      shared.map_ladder(o.x, o.y, not o.params.hangs, not o.params.breakable)
+      shared.map_ladder(o.x, o.y, not o.params.hangs, not o.params.breakable, o.params.length // 12)
     end
     local trampoline = require("weapons/trampoline")
     for _, o in ipairs(trampolines) do

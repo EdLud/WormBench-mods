@@ -15,8 +15,8 @@ end
 local ladders, arts, actors, sounds = {}, {}, {}, {}
 package.loaded["lib/shared"] = {
   current_worm = function() return nil end,
-  map_ladder = function(x, y, stands, unbreakable)
-    ladders[#ladders + 1] = { x = x, y = y, stands = stands, unbreakable = unbreakable }
+  map_ladder = function(x, y, stands, unbreakable, rungs)
+    ladders[#ladders + 1] = { x = x, y = y, stands = stands, unbreakable = unbreakable, rungs = rungs }
   end,
 }
 package.loaded["lib/map_hazards"] = { weapon_art = function(id, placed) if not placed[id] then arts[#arts + 1] = id end end }
@@ -40,7 +40,8 @@ wa = {
 local function object(x, y, params) return { name = "O", x = x, y = y, params = params } end
 local props = require("lib/map_props")
 props.install(
-  { object(100, 200, { hangs = false, breakable = true }), object(300, 50, { hangs = true, breakable = false }) },
+  { object(100, 200, { hangs = false, breakable = true, length = 120 }),
+    object(300, 50, { hangs = true, breakable = false, length = 36 }) },
   { object(500, GROUND, { breakable = true }), object(600, 120, { breakable = false }) },
   { ["px.siege_ladder"] = true })
 
@@ -51,6 +52,8 @@ for _, f in ipairs(turn_start) do f({}) end
 check("ladders: on their places, standing or hanging", #ladders == 2 and ladders[1].x == 100 and ladders[1].y == 200
   and ladders[1].stands and not ladders[2].stands)
 check("ladders: breakable unless the map says not", not ladders[1].unbreakable and ladders[2].unbreakable)
+check("ladders: a rung every 12 pixels of their length", ladders[1].rungs == 10 and ladders[2].rungs == 3
+  and math.type(ladders[2].rungs) == "integer", ladders[2].rungs)
 
 local t1, t2 = actors[1], actors[2]
 check("trampolines: two, no team's, still", #actors == 2 and t1.spec.owner == "none" and t1.spec.vx == 0

@@ -3,7 +3,11 @@
 
 local ID = "px.siege_ladder"
 local ART, SND = "sprites/siege_ladder/", "sounds/siege_ladder/"
-local LADDER, HANDS, FOOT = ART .. "stepladder.png", ART .. "hands.png", ART .. "foot.png"
+-- The ladder's rungs, a frame each (30 x 12: the rung and its rails), from the foot up: a
+-- ladder of n rungs draws frames 0 to n - 1, round the ten again past them, so the Siege
+-- Ladder's ten are Project X's stepladder as it was.
+local RUNG_ART, HANDS, FOOT = ART .. "rungs.png", ART .. "hands.png", ART .. "foot.png"
+local RUNG_FRAMES = 10
 -- Its top, land for worms alone: a worm stands and walks on it, and steps off its
 -- ends. The worm climbing through it, or setting off down from it, passes it.
 local TOP = ART .. "top.png"
@@ -21,7 +25,8 @@ local CLIMBING, STROKE = SND .. "climb.wav", 13
 local PULL = { 0.15, 0.2, 0.25, 0.3, 0.9, 1.6, 1.9, 1.7, 1.2, 0.7, 0.35, 0.2, 0.1 }
 local PULL_SUM = 0
 for _, w in ipairs(PULL) do PULL_SUM = PULL_SUM + w end
-local RUNG, FIRST_RUNG, RUNGS = 12, 5.5, 10 -- px between the art's rungs; the top one's middle
+-- px between the rungs; the top one's middle below the ladder's top edge; a Siege Ladder's rungs
+local RUNG, FIRST_RUNG, RUNGS = 12, 5.5, 10
 local SHORTEST = 6 -- a stroke from rest reaches the rung after a nearer one
 -- The hands: 6 of their 12 frames a stroke, the reaching hand at the top (frame 3)
 -- at the hit.
@@ -29,7 +34,7 @@ local HANDS_LEAD = 2.5
 local REMOVED = 21 -- WA's sound for the worm's earlier ladder going
 
 local AHEAD, ABOVE = 20, 30 -- where it's put down: 20 px in front of the worm, 30 up
-local W, H = 30, 120 -- the ladder; a worm within it, or up to 10 px over it, is on it
+local W = 30 -- the ladder's width; a worm within it, or up to 10 px over its top, is on it
 local OVER = 10
 local SINK = 2 -- its feet, a little into the ground
 local LIFT = 16 -- the most a map's ladder is lifted out of the land it's placed in
@@ -74,7 +79,7 @@ local weapon = {
     panel_icon = ART .. "stepladder_ico.png",
     handling = { remember_selection = false, ends_turn = false, retreat = 3000 },
     utility = { effect = "scripted" },
-    sprites = { LADDER, HANDS, TOP },
+    sprites = { RUNG_ART, HANDS, TOP },
     sounds = { PLACED, CLIMBING },
     params = { gpu_prefix = ART },
   },
@@ -98,14 +103,14 @@ function weapon.setup()
   -- From the worm, the distance to the rung a stroke ends on: the next one up or down
   -- at least SHORTEST away, no higher than one over the top, no lower than the last.
   local function stroke_length(worm, l, dir)
-    local first = l.actor.y + SINK - H + FIRST_RUNG
+    local first = l.actor.y + SINK - l.h + FIRST_RUNG
     if dir < 0 then
       local k = math.floor((worm.y - SHORTEST - first) / RUNG)
       local target = math.max(first + RUNG * k, first - RUNG)
       return math.max(0, worm.y - target)
     end
     local k = math.ceil((worm.y + SHORTEST - first) / RUNG)
-    local target = math.min(first + RUNG * k, first + RUNG * (RUNGS - 1))
+    local target = math.min(first + RUNG * k, first + RUNG * (l.rungs - 1))
     return math.max(0, target - worm.y)
   end
 
@@ -114,7 +119,7 @@ function weapon.setup()
     for _, l in ipairs(ladders) do
       local a = l.actor
       if a.alive and math.abs(worm.x - a.x) <= W / 2
-          and worm.y <= a.y + SINK and worm.y >= a.y + SINK - H - OVER then
+          and worm.y <= a.y + SINK and worm.y >= a.y + SINK - l.h - OVER then
         return l
       end
     end
@@ -148,10 +153,10 @@ function weapon.setup()
     end
   end
 
-  -- A ladder with its foot at x, y. `owner` is the worm that put it down, or "none" for a
-  -- map's: no team's, in the art's own colours. `gravity` 0 keeps it where it is.
-  local function spawn(owner, x, y, gravity, unbreakable)
-    local l = { health = HEALTH, unbreakable = unbreakable }
+  -- A ladder of `rungs` with its foot at x, y. `owner` is the worm that put it down, or "none"
+  -- for a map's: no team's, in the art's own colours. `gravity` 0 keeps it where it is.
+  local function spawn(owner, x, y, gravity, unbreakable, rungs)
+    local l = { health = HEALTH, unbreakable = unbreakable, rungs = rungs, h = RUNG * rungs }
     if owner ~= "none" then l.owner, l.team, l.alliance = owner.id, owner.team, owner.alliance end
     l.actor = wa.actors.spawn({
       sprite = false, owner = owner, x = x, y = y, vx = 0, vy = 0,
@@ -164,7 +169,7 @@ function weapon.setup()
 
   -- Its top, once the foot is where it starts.
   local function add(l, owner)
-    local edge = l.actor.y + SINK - H
+    local edge = l.actor.y + SINK - l.h
     -- A stamping body takes its outline from its sprite, drawn as nothing (the saw's way).
     -- The engine stamps only a body something can hit: melee alone, which does nothing.
     local ok, top = pcall(wa.actors.spawn, {
@@ -195,13 +200,14 @@ function weapon.setup()
       end
     end
     local f = worm.facing >= 0 and 1 or -1
-    add(spawn(worm, worm.x + AHEAD * f, worm.y - ABOVE, 1, false), worm)
+    add(spawn(worm, worm.x + AHEAD * f, worm.y - ABOVE, 1, false, RUNGS), worm)
   end
 
-  -- A map's ladder (lib/map_props.lua), its foot on x, y: one that stands falls onto the
-  -- land under it, lifted out of the land first when its foot is in it; one that hangs stays.
-  require("lib/shared").map_ladder = function(x, y, stands, unbreakable)
-    local l = spawn("none", x, y, stands and 1 or 0, unbreakable)
+  -- A map's ladder (lib/map_props.lua) of `rungs` (a Siege Ladder's 10 when nil), its foot on
+  -- x, y: one that stands falls onto the land under it, lifted out of the land first when its
+  -- foot is in it; one that hangs stays.
+  require("lib/shared").map_ladder = function(x, y, stands, unbreakable, rungs)
+    local l = spawn("none", x, y, stands and 1 or 0, unbreakable, rungs or RUNGS)
     local a = l.actor
     if stands then
       for up = 1, LIFT do
@@ -217,7 +223,7 @@ function weapon.setup()
     for _, l in ipairs(ladders) do
       local top = l.top
       if top and top.alive and l.actor.alive then
-        top.x, top.y = l.actor.x, l.actor.y + SINK - H + TOP_MIDDLE
+        top.x, top.y = l.actor.x, l.actor.y + SINK - l.h + TOP_MIDDLE
       end
     end
   end)
@@ -247,7 +253,7 @@ function weapon.setup()
     if GRABS[worm.state] and not climbing[worm.id] then
       if not l then
         left_from[worm.id] = false
-      elseif worm.turn and left_from[worm.id] ~= l and worm.y + FEET > l.actor.y + SINK - H + 1 then
+      elseif worm.turn and left_from[worm.id] ~= l and worm.y + FEET > l.actor.y + SINK - l.h + 1 then
         worm:set_state(CLIMB)
         worm.vx, worm.vy = 0, 0
         climbing[worm.id] = true
@@ -263,7 +269,7 @@ function weapon.setup()
     if l and worm.turn and CLIMBS[worm.state] then
       local keys = wa.world.keys()
       -- On the top, Down climbs down through it.
-      local on_top = math.abs(worm.y + FEET - (l.actor.y + SINK - H)) <= 2
+      local on_top = math.abs(worm.y + FEET - (l.actor.y + SINK - l.h)) <= 2
       local grounded = not on_top and not worm:fits(worm.x, worm.y + 1, "terrain")
       -- At either end, only the arrow back along the ladder climbs: Left and Right
       -- are WA's, to walk off. Within a short stroke of an end counts, so a worm WA
@@ -313,7 +319,7 @@ function weapon.setup()
       local top = other.top
       if top and top.alive then
         local pass = other == l and (strokes[worm.id] ~= nil
-          or worm.y + FEET > other.actor.y + SINK - H + 1)
+          or worm.y + FEET > other.actor.y + SINK - other.h + 1)
         if (other.passing[worm.id] or false) ~= pass and top:collision_ignore(worm, pass) then
           other.passing[worm.id] = pass or nil
         end
@@ -339,16 +345,32 @@ function weapon.setup()
   -- facing right, hidden where the worm is. A DLL without occluded_by (it has no
   -- wa.hud.reserve either) draws the ladder behind the terrain, and so the worms.
   local over = wa.hud and wa.hud.reserve and { "terrain", "water" }
-  local ladder_brush = wa.draw.brush{ sprite = LADDER, depth = over and wa.depth.FRONT - 1 or wa.depth.TERRAIN,
+  local ladder_brush = wa.draw.brush{ sprite = RUNG_ART, depth = over and wa.depth.FRONT - 1 or wa.depth.TERRAIN,
     occluded_by = over or nil }
   local hands_brush = wa.draw.brush{ sprite = HANDS, depth = over and wa.depth.FRONT - 2 or wa.depth.WORMS - 1,
     occluded_by = over or nil }
-  local quad = {}
+  local quad, rungs = {}, {}
+  local MOST_BOXES = 4096 -- brush:boxes' most in one call
   wa.on.draw(function()
+    -- Every ladder's rungs in one list, from the foot up, seven numbers a box.
+    local n = 0
     for _, l in ipairs(ladders) do
       local a = l.actor
-      if a.alive then ladder_brush:box(a.x, a.y + SINK - H / 2, W, H, 0, 0, TINT[l.alliance] or 0xFFFFFFFF) end
+      if a.alive then
+        local colour = TINT[l.alliance] or 0xFFFFFFFF
+        for i = 0, l.rungs - 1 do
+          if n == MOST_BOXES then
+            ladder_brush:boxes(rungs, n)
+            n = 0
+          end
+          local at = n * 7
+          rungs[at + 1], rungs[at + 2], rungs[at + 3], rungs[at + 4] = a.x, a.y + SINK - RUNG * (i + 0.5), W, RUNG
+          rungs[at + 5], rungs[at + 6], rungs[at + 7] = 0, i % RUNG_FRAMES, colour
+          n = n + 1
+        end
+      end
     end
+    if n > 0 then ladder_brush:boxes(rungs, n) end
     for _, worm in ipairs(wa.worms.all()) do
       if climbing[worm.id] then
         local x, y = worm.x + 2 * worm.facing, worm.y

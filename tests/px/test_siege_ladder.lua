@@ -56,6 +56,13 @@ wa = {
       box = function(_, x, y, w, h, angle, f, color)
         boxes[#boxes + 1] = { sprite = spec.sprite, depth = spec.depth, x = x, y = y, w = w, h = h, color = color }
       end,
+      boxes = function(_, list, n)
+        for i = 0, (n or #list // 7) - 1 do
+          local b = table.move(list, i * 7 + 1, i * 7 + 7, 1, {})
+          boxes[#boxes + 1] = { sprite = spec.sprite, depth = spec.depth, x = b[1], y = b[2], w = b[3], h = b[4],
+            frame = b[6], color = b[7] }
+        end
+      end,
       quads = function(_, list, n, vis)
         quads[#quads + 1] = { sprite = spec.sprite, frame = list[9], vis = vis, left = list[1], right = list[3] }
       end,
@@ -251,10 +258,13 @@ check(near(worm.vx, -0.02) and worm.facing == -1 and plays() == n + 1, "Left: 0.
 
 -- Drawn: the ladder in the team's colour behind the worms, the climber's hands over it.
 draw()
-local lb
-for _, b in ipairs(boxes) do if b.sprite:find("stepladder") then lb = b end end
-check(lb and lb.color == 0xFFD28080 and lb.depth == wa.depth.TERRAIN and lb.w == 30 and lb.h == 120
-  and near(lb.y, 302 - 60), "the ladder, red team's tint, behind the terrain, its feet on the ground")
+local rungs = {}
+for _, b in ipairs(boxes) do if b.sprite:find("rungs") then rungs[#rungs + 1] = b end end
+local lb, top_rung = rungs[1], rungs[10]
+check(#rungs == 10 and lb.color == 0xFFD28080 and lb.depth == wa.depth.TERRAIN and lb.w == 30 and lb.h == 12
+  and near(lb.y, 302 - 6) and lb.frame == 0, "the ladder, red team's tint, behind the terrain, its feet on the ground")
+check(top_rung.frame == 9 and near(top_rung.y, 302 - 120 + 6) and top_rung.x == lb.x,
+  "ten rungs up from the foot, each its own frame of Project X's art")
 check(#quads == 1 and quads[1].sprite:find("hands") and quads[1].vis == worm, "PX's hands over the climbing worm")
 keys = {}
 step(15)
@@ -410,9 +420,9 @@ check(ha.y == 100 and ha.spec.gravity == 0, "a hanging one stays where it's put"
 draw()
 local untinted = 0
 for _, b in ipairs(boxes) do
-  if b.sprite:find("stepladder") and b.x == 500 and b.color == 0xFFFFFFFF then untinted = untinted + 1 end
+  if b.sprite:find("rungs") and b.x == 500 and b.color == 0xFFFFFFFF then untinted = untinted + 1 end
 end
-check(untinted == 1, "map ladders: in the art's own colours")
+check(untinted == 10, "map ladders: in the art's own colours, a Siege Ladder's ten rungs when the map says none")
 sa.spec.on.hit(sa, { kind = "arrow", team = 1, damage = 20, x = 500, y = 290 })
 check(stood.health == 10, "map ladders: every team's arrows wear it", stood.health)
 ha.spec.on.hit(ha, { kind = "blast", power = 100, x = 700, y = 100 })
@@ -423,6 +433,38 @@ check(shared.on_ladder(hanger), "a worm on a hanging ladder is on it")
 worm.x, worm.y, worm.state, worm.taken = 100, 200, "standing", false
 send(worm, wa.msg.FIRE_WEAPON)
 check(sa.alive and ha.alive, "a worm's own Siege Ladder leaves the map's alone")
+
+-- A map's ladder as long as its length: its top, its hold and its last rung go with it.
+local short = shared.map_ladder(900, 400, false, false, 3)
+local tall = shared.map_ladder(1100, 290, false, false, 30)
+check(short.top.y == 400 + 2 - 36 + 2 and tall.top.y == 290 + 2 - 360 + 2, "a ladder's top: its length over its foot",
+  short.top.y)
+draw()
+local short_rungs, tall_frames = 0, {}
+for _, b in ipairs(boxes) do
+  if b.sprite:find("rungs") and b.x == 900 then short_rungs = short_rungs + 1 end
+  if b.sprite:find("rungs") and b.x == 1100 then tall_frames[#tall_frames + 1] = b.frame end
+end
+check(short_rungs == 3 and #tall_frames == 30, "drawn a rung a step", short_rungs)
+check(tall_frames[11] == 0 and tall_frames[30] == 9, "past ten rungs the art's frames come round again")
+local climber = new_worm(5, 4, 3, 1100, 290 - 340)
+check(shared.on_ladder(climber), "a worm near a tall ladder's top is on it")
+climber.y = 290 + 2 - 360 - 11
+check(not shared.on_ladder(climber), "and one more than 10 px over it isn't")
+climber.y = 400 - 200
+climber.x = 900
+check(not shared.on_ladder(climber), "a short ladder holds nobody far above its top")
+-- Its rungs: -62.5 + 12k, the 30th at 285.5. Down from the 29th reaches it, and no further.
+worm.x, worm.y, worm.vx, worm.vy, worm.state, worm.taken = 1100, 273.5, 0, 0, "standing", false
+keys = {}
+step(2)
+keys = { down = true }
+step(14)
+check(near(worm.y, 285.5), "Down on a tall ladder: to its last rung, its thirtieth", worm.y)
+step(28)
+check(near(worm.y, 285.5), "and no further", worm.y)
+keys = {}
+step(2)
 
 if failed > 0 then
   print(failed .. " check(s) failed")
