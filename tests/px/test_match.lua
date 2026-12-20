@@ -1952,6 +1952,20 @@ do
     near(a.angle, landed) and a.gravity == 0, tostring(a.angle))
   a.spec.on.frame(a)
   check("and keeps that angle", near(a.angle, landed), tostring(a.angle))
+  -- 2026-12-10 16.50.13 replay: shot down while stuck, its own blast reached its hit as it
+  -- exploded and loosened it, a gravity write the engine refused mid-explode.
+  a.spec.on.hit(a, { kind = "bullet", damage = 25 })
+  local boom, gravity_in_boom = getmetatable(a.explode).__call, nil
+  getmetatable(a.explode).__call = function(t, self, opts)
+    M.solid = nil -- the blast digs away the land it stuck in
+    self.spec.on.hit(self, { kind = "blast", damage = 40, x = self.x, y = self.y })
+    gravity_in_boom = self.gravity
+    boom(t, self, opts)
+  end
+  a.spec.on.frame(a)
+  check("shot down while stuck it explodes, and its own blast doesn't loosen it",
+    a.dead and gravity_in_boom == 0, tostring(gravity_in_boom))
+  M.solid = function(_, y) return y >= 110 end
 
   -- A ceiling 10 pixels over the centre, where the worm-shaped body's top meets it.
   M.solid = function(_, y) return y < 90 end
