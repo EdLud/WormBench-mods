@@ -75,6 +75,7 @@ function weapon.setup()
   end
 
   local function hit(m, a, event)
+    if not m.alive then return end -- its own blast, as it explodes
     if m.phase == STUCK then
       local melee = event.kind ~= "blast" and event.kind ~= "bullet" and event.kind ~= "fire"
       if melee or not land_ahead(m) then loosen(m, a) end

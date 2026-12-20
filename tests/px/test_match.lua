@@ -1870,6 +1870,41 @@ do
   M.solid, M.gravity = nil, nil
 end
 
+print("Magnetic Missile: shot down while stuck, its own blast doesn't loosen it")
+do
+  new_match()
+  local field = wa.magnetism.field
+  wa.magnetism.field = function()
+    return { move = function() end, contains = function() return false end, remove = function() end }
+  end
+  require("weapons/magnetic_missile").setup()
+  local shooter = worm(16)
+  for _, w in ipairs(worms) do w.x, w.y = 5000, 5000 end
+  shooter.x, shooter.y = 100, 100
+  M.spawned, M.solid = {}, function(_, y) return y >= 110 end
+  require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 12, vy = 0 })
+  local a = M.spawned[#M.spawned]
+  a.x, a.y, a.vx, a.vy = 140, 105, 10, 5
+  a.spec.on.frame(a)
+  a.spec.on.contact(a, { other = "land", vx = 10, vy = 5, x = 140, y = 105, frame = 20, first = true })
+  check("it sticks in the floor", a.gravity == 0)
+  -- 2026-12-10 16.50.13 replay: shot down while stuck, its own blast reached its hit as it
+  -- exploded and loosened it, a gravity write the engine refused mid-explode.
+  a.spec.on.hit(a, { kind = "bullet", damage = 25 })
+  local boom, gravity_in_boom = getmetatable(a.explode).__call, nil
+  getmetatable(a.explode).__call = function(t, self, opts)
+    M.solid = nil -- the blast digs away the land it stuck in
+    self.spec.on.hit(self, { kind = "blast", damage = 40, x = self.x, y = self.y })
+    gravity_in_boom = self.gravity
+    boom(t, self, opts)
+  end
+  a.spec.on.frame(a)
+  check("shot down while stuck it explodes, and its own blast doesn't loosen it",
+    a.dead and gravity_in_boom == 0, tostring(gravity_in_boom))
+  wa.magnetism.field = field
+  M.solid = nil
+end
+
 print("Sentry Laser: shoots enemy projectiles out of the air, not worms")
 do
   new_match()
