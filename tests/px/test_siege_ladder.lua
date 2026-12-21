@@ -139,7 +139,7 @@ check(not a.alive and not tops[1].alive and actors[2].alive and sounds[#sounds] 
 a = actors[2]
 a.x, a.y = 120, 300 -- landed: its foot at 300, the ladder up to 178
 local top = tops[2]
-check(top and top.spec.body.mask.worms and not top.spec.body.mask.weapons and top.spec.gravity == 0
+check(top and top.spec.body.mask.worms and top.spec.body.mask.only_worms and not top.spec.body.mask.weapons and top.spec.gravity == 0
   and top.spec.grab == false, "its top: land for worms alone, staying where the ladder puts it")
 check(top.gfx_spec and top.gfx_spec.tint == 0 and top.gfx_spec.blend == "add", "and drawn as nothing")
 
@@ -249,6 +249,25 @@ check(plays() == n + 1 and worm.vy > 0, "at the top: Down climbs")
 check(top.ignoring[worm.id] == true, "climbing down: the top lets it through")
 keys = {}
 step(14)
+
+-- Jumping up off the ladder's side under its top: the top lets the worm on through while any
+-- of it is under the top, and holds it again once it's past (in two replays, 2026-12-20 and
+-- 12-21, the top came back with the worm's middle off the ladder and caught it by the head).
+worm.x, worm.y, worm.vx, worm.vy, worm.state = 118, 210, 0, 0, "standing"
+step()
+check(top.ignoring[worm.id] == true, "standing on the ladder under its top: the top lets it through")
+worm.state, worm.x, worm.y, worm.vx, worm.vy = "jumping", 136, 195, 2.25, -2.7
+step()
+check(not shared.on_ladder(worm) and top.ignoring[worm.id] == true,
+  "jumped off the side, its middle off the ladder, its body still under the top: let through")
+worm.x, worm.y = 141, 190
+step()
+check(not top.ignoring[worm.id], "past the top's end: the top holds it again")
+worm.x, worm.y, worm.vx, worm.vy, worm.state = 136, 195, 0, 0, "standing"
+step()
+check(not top.ignoring[worm.id], "a worm not let through doesn't get through beside the ladder")
+worm.x, worm.state = 118, "standing"
+step(2)
 
 -- Left: Project X's 0.02 a frame, the worm facing left, with the sound and the hands.
 keys = { left = true }

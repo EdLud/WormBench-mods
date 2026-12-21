@@ -12,6 +12,7 @@ local RUNG_FRAMES = 10
 -- ends. The worm climbing through it, or setting off down from it, passes it.
 local TOP = ART .. "top.png"
 local FEET = 6 -- px from a worm's middle to its lowest row (WA's 9x16 shape)
+local HALF_WIDTH = 5 -- half that shape's width, a pixel to spare
 -- The strip's middle below the ladder's top edge: its rows are the edge and the two
 -- under it (in a replay, 1 put them a pixel above, and the worm stepped up).
 local TOP_MIDDLE = 2
@@ -174,7 +175,7 @@ function weapon.setup()
     -- The engine stamps only a body something can hit: melee alone, which does nothing.
     local ok, top = pcall(wa.actors.spawn, {
       sprite = TOP, owner = owner, x = l.actor.x, y = edge + TOP_MIDDLE, origin = "center", persist = true,
-      gravity = 0, grab = false, body = { hit_by = { melee = true }, mask = { worms = true } },
+      gravity = 0, grab = false, body = { hit_by = { melee = true }, mask = { worms = true, only_worms = true } },
       on = { hit = function() end },
     })
     if ok and top then
@@ -321,12 +322,17 @@ function weapon.setup()
     if climbing[worm.id] and worm.state ~= CLIMB then climbing[worm.id] = nil end
 
     -- Each ladder's top lets through a worm climbing on that ladder, or with its feet
-    -- below the top; it holds the rest.
+    -- below the top; it holds the rest. A worm it lets through keeps going through while
+    -- any of it is still under the top: in two replays, 2026-12-20 and 12-21, a worm
+    -- jumping up off the ladder's side left it by its middle, and the top, back again,
+    -- caught it by the head (it fell, or stuck in the top for good).
     for _, other in ipairs(ladders) do
       local top = other.top
       if top and top.alive then
-        local pass = other == l and (strokes[worm.id] ~= nil
-          or worm.y + FEET > other.actor.y + SINK - other.h + 1)
+        local under = worm.y + FEET > other.actor.y + SINK - other.h + 1
+        local pass = other == l and (strokes[worm.id] ~= nil or under)
+          or other.passing[worm.id] and under and math.abs(worm.x - other.actor.x) < W / 2 + HALF_WIDTH
+          or false
         if (other.passing[worm.id] or false) ~= pass and top:collision_ignore(worm, pass) then
           other.passing[worm.id] = pass or nil
         end
