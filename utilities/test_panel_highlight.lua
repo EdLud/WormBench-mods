@@ -58,7 +58,7 @@ check("fully faded in", rects[1].color >> 24 == 255 and texts[1].alpha == 1, rec
 -- Halfway into the fade.
 frame(0.125)
 check("half faded", rects[1].color >> 24 == 127 and math.abs(texts[1].alpha - 0.5) < 1e-9, rects[1].color >> 24)
-check("green", rects[1].color & 0xFFFFFF == 0x40E040, string.format("%x", rects[1].color))
+check("green", rects[1].color & 0xFFFFFF == 0x30A830, string.format("%x", rects[1].color))
 
 -- A weapon whose record can't be read isn't highlighted, and is asked again.
 records["px.missing"] = { handling = { ends_turn = false } }

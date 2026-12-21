@@ -1,7 +1,7 @@
 -- Panel highlight: a green square round each weapon on the panel that doesn't
 -- end the turn, and a key above the panel, both fading in as it opens.
 
-local GREEN = 0x40E040
+local GREEN = 0x30A830
 local FADE = 0.25 -- seconds
 local LINE = 2 -- outline thickness, pixels
 local KEY = 12 -- the key's square, pixels
