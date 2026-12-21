@@ -289,7 +289,7 @@ end
 
 -- PX's mask: drawn over the worms and the land, four turns, then the fade.
 do
-  local claim = spot_hider({ look = "mask" })
+  local claim = spot_hider({ look = "mask", turns = 4 })
   assert(claim.wep == "weps/spot_hider_wep.wep" and claim.handling.ends_turn)
   assert(claim.hold.sheet == "sprites/spot_hider/pulse.png" and claim.hold.frames == 1)
   assert(#claim.sprites == 2 and claim.sprites[2] == "sprites/spot_hider/mask.png")
@@ -302,13 +302,13 @@ do
   end
   mask(100); four_turns(); mask(100)
   assert(a.light == nil, "the mask look casts nothing")
-  frames(375); mask(50)
-  frames(375); assert(a.dead and #draw() == 0, "gone after the fade")
+  frames(250); mask(50)
+  frames(250); assert(a.dead and #draw() == 0, "gone after the 10 second fade")
 end
 
 -- The shadow look: a darkness without fog that spreads out and fades.
 for _, hides_for in ipairs({ "everyone", "enemies" }) do
-  local claim = spot_hider({ look = "shadow", hides_for = hides_for, spread_seconds = 4 })
+  local claim = spot_hider({ look = "shadow", hides_for = hides_for, spread_seconds = 4, turns = 4 })
   assert(#claim.sprites == 1, "no mask sheet in the shadow look")
   local a, shooter = fire(claim)
   assert(a.owner == shooter, "the darkness belongs to the shooter's side")
@@ -327,13 +327,13 @@ for _, hides_for in ipairs({ "everyone", "enemies" }) do
   frames(100); light(256, 255, own)
   assert(#draw() == 0, "the shadow look draws no quad: the engine draws the darkness")
   four_turns(); light(256, 255, own)
-  frames(375); light(256, 128, own and 64)
-  frames(375); assert(a.dead, "the darkness goes with its object")
+  frames(250); light(256, 128, own and 64)
+  frames(250); assert(a.dead, "the darkness goes with its object")
 end
 -- A worm touching the darkness, as this machine sees it, has WA's HUD over
 -- it hidden; out of it, or once the darkness is gone, it comes back.
 do
-  local claim = spot_hider({ look = "shadow" })
+  local claim = spot_hider({ look = "shadow", turns = 4 })
   fire(claim)
   local function at(x, y) return { id = x, x = x, y = y } end
   local inside, edge, outside = at(350, 200), at(395, 200), at(600, 200)
@@ -353,7 +353,7 @@ do
   assert(outside.hide_hud == nil, "a worm in the light is left alone")
   edge.x = 405; draw()
   assert(edge.hide_hud == false, "half darkness (the shooter's side) shows it again")
-  four_turns(); frames(750); draw()
+  four_turns(); frames(500); draw()
   assert(inside.hide_hud == false, "shown again once the darkness is gone")
   shade_at = nil
   worms = {}
@@ -375,4 +375,17 @@ do
   frames(300)
   local l = assert(a.light)
   assert(l.reach == 120 and l.circle == 120 and l.fill == true, "the radius sets the fill's size")
+end
+-- The spread defaults to 3 seconds and the darkness to 6 turns; the turns option sets how long it stays.
+do
+  local a = fire(spot_hider({ look = "shadow" }))
+  frames(75); assert(a.light.circle == 128, "half size after 1.5 seconds")
+  frames(75); assert(a.light.circle == 256, "full size after 3 seconds")
+  for turn = 1, 5 do event("turn_end"); frames(1); event("turn_start"); frames(50) end
+  assert(a.light.strength == 255, "still full after five turns")
+  event("turn_end"); frames(250); assert(a.light.strength == 128, "fading after the sixth")
+  a = fire(spot_hider({ look = "shadow", turns = 2 }))
+  for turn = 1, 2 do event("turn_end"); frames(1); event("turn_start"); frames(50) end
+  assert(a.light.strength < 255, "fading after two turns")
+  frames(500); assert(a.dead, "gone 10 seconds later")
 end

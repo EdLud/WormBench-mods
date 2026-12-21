@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.128"
+version = "0.20.129"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -3200,7 +3200,7 @@ type = "weapon"
 name = "Spot Hider"
 authors = ["PyroMan"]
 credits = "ported by reddaz"
-description = "A zone that hides the spot it lands on in darkness for four turns."
+description = "A zone that hides the spot for the enemy team."
 entry = "weapons/spot_hider.lua"
 icon = "sprites/spot_hider/icon.png"
 default_position = { row = "F9", column = 7 }
@@ -3226,7 +3226,7 @@ key = "spread_seconds"
 type = "int"
 min = 0
 max = 60
-default = 30
+default = 3
 label = "Spread (seconds)"
 description = "How long the shadow takes to spread out from where the round lands to its full size."
 
@@ -3238,6 +3238,15 @@ max = 350
 default = 125
 label = "Size (radius)"
 description = "How much the shadow hides: a circle of this radius, flowing out of pockets up to twice as far."
+
+[[components.options]]
+key = "turns"
+type = "int"
+min = 1
+max = 20
+default = 6
+label = "Turns"
+description = "How many turns the darkness stays before it fades out over 10 seconds."
 
 [[components]]
 id = "px.buffalo_of_lies"

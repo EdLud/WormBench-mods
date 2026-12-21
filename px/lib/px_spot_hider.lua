@@ -27,13 +27,12 @@ function M.install(ctx)
   local sb = require("lib/px_sprite_builder")
   local zone = require("lib/px_zone")
 
-  local MASK_TURNS = 4 -- `SpotHiderParams->turns = 4`
   local MASK_SPRITE = 128 -- black_mask.png is a 128 pixel sprite
   local MASK_SCALE = 4 -- `SH_scale = 4`, `scale = SH_scale`
   local MASK_SIZE = MASK_SPRITE * MASK_SCALE
   local MASK_ALPHA = 100 -- `ARGB`: black at 100/255
   local MASK_DEPTH = wa.depth.EFFECTS -- `ZPlane = 4.95`, his nearest plane
-  local FADE_FRAMES = 15 * 50 -- `duration = 15` seconds of 50 frames
+  local FADE_FRAMES = 10 * 50 -- fades out over 10 seconds (PX: `duration = 15`)
   local MASK_SHEET = ART .. "mask.png"
 
   local PULSE_SHEET = ART .. "pulse.png"
@@ -47,7 +46,8 @@ function M.install(ctx)
   end
   local shadow = option("look", "shadow") == "shadow"
   local enemies_only = option("hides_for", "everyone") == "enemies"
-  local spread_frames = math.max(1, option("spread_seconds", 4) * 50)
+  local spread_frames = math.max(1, option("spread_seconds", 3) * 50)
+  local turns = math.max(1, option("turns", 6)) -- PX: `SpotHiderParams->turns = 4`
   local OWN_SIDE = 128
 
   local function opacity(z)
@@ -153,7 +153,7 @@ function M.install(ctx)
     sprites = shadow and { PULSE_SHEET } or { PULSE_SHEET, MASK_SHEET },
     params = { gpu_prefix = ART },
     on_explode = function(ev)
-      local z = ZONES.place(ev.x, ev.y, { turns = MASK_TURNS, owner = shooter })
+      local z = ZONES.place(ev.x, ev.y, { turns = turns, owner = shooter })
       if shadow then
         shade(z)
         placed[#placed + 1] = z

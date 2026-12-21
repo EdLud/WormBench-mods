@@ -1,4 +1,4 @@
--- Spot Hider: a thrown zone that hides the spot it lands on in darkness for four turns.
+-- Spot Hider: a thrown zone that hides the spot it lands on in darkness for a few turns.
 
 local spot_hider = require("lib/px_spot_hider")
 
