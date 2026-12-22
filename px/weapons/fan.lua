@@ -303,7 +303,7 @@ function weapon.setup()
     local f = {
       team = worm.team, alliance = worm.alliance or 0, side = side,
       vertical = vertical[worm.id] == true, force = strength,
-      health = HEALTH, turns = 7 - strength, grate = true, alive = true, age = 0,
+      health = HEALTH, turns = 7 - strength, max_turns = 7 - strength, grate = true, alive = true, age = 0,
       cycle = 0, speed = 0, max_speed = 0.06 + strength * 0.025,
       arrows = {}, next_arrow = 0,
       arrow_speed = 2 + strength * 3, arrow_period = 40 // strength,
@@ -450,13 +450,21 @@ function weapon.setup()
     plus_held[id] = pressed
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
-  -- The Tazer's arc destroys a running fan.
+  -- All its turns back; a stopped fan starts again.
+  local function recharge(f)
+    if not f.alive or f.sinking then return end
+    if f.turns <= 0 then f.next_arrow = 0 end
+    f.turns = f.max_turns
+  end
+
+  -- The Tazer's arc destroys a running fan and starts a stopped one; the
+  -- Lightning Strike recharges either.
   require("lib/electrical").register({
     kind = "fan",
     targets = function()
       local out = {}
       for _, f in ipairs(fans) do
-        if active(f) then
+        if f.alive and not f.sinking then
           out[#out + 1] = { id = f.a.id, x = art_x(f), y = anchor_y(f) - 1, radius = 14, f = f }
         end
       end
@@ -464,12 +472,13 @@ function weapon.setup()
     end,
     zap = function(obj)
       local f = obj.f
-      if not active(f) then return end
+      if not f.alive or f.sinking then return end
+      if f.turns <= 0 then recharge(f); return end
       f.health = 1
       if f.grate then knock_grate(f, f.a) end
       f.health = f.health - 12
     end,
-    strike = function() end, -- the Lightning Strike recharges nothing yet
+    strike = function(obj) recharge(obj.f) end,
   })
 
   -- A Javelin that stops on a fan hits it, with no push, as PX's does;

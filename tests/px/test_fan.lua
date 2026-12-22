@@ -125,6 +125,9 @@ print("upright: rising air")
 blue.x = 800
 shared.fires.fan({ worm = blue })
 local v = actors[2]
+local function target_of(actor)
+  for _, t in ipairs(providers.fan.targets()) do if t.id == actor.id then return t end end
+end
 wind = 0.05
 frames(1)
 check("an upright fan leaves the wind alone", near(wind, 0.05), wind)
@@ -162,7 +165,7 @@ missiles = {}
 
 print("damage and the grate")
 v.on.hit(v, { kind = "blast", damage = 8 })
-check("a small blast leaves the grate", providers.fan.targets()[1] ~= nil)
+check("a small blast leaves the grate", target_of(v).f.grate)
 local before = #blue.hits
 blue.x, blue.y = v.x, v.y - 20
 frames(40)
@@ -173,9 +176,9 @@ check("without the grate the blades hit a worm above them", #blue.hits > before,
 check("the first blade hit takes 14", blue.hits[before + 1] and blue.hits[before + 1].amount == 14)
 frames(6)
 check("the next takes 4 less", blue.hits[before + 2] and blue.hits[before + 2].amount == 10)
-local health = providers.fan.targets()[1].f.health
+local health = target_of(v).f.health
 check("a Javelin on the fan hits it", shared.fan_hit(v.x, v.y - 10, 20, 77))
-check("for 20", providers.fan.targets()[1].f.health == health - 20)
+check("for 20", target_of(v).f.health == health - 20)
 v.vx = 0
 v.on.touched(v, { other = { kind = "missile", id = 77 }, vx = 8, vy = 0 })
 check("and its touch doesn't push it again", v.vx == 0)
@@ -184,7 +187,7 @@ check("a worm running into it pushes it with half its speed", v.vx == 2, v.vx)
 v.vx = 0
 
 print("the Tazer")
-local target = providers.fan.targets()[1]
+local target = target_of(v)
 check("the Tazer targets a running fan", target and target.id == v.id)
 providers.fan.zap(target, 1)
 local removed_before, explosions_before = removed, explosions
@@ -192,6 +195,28 @@ frames(1)
 check("a zap destroys it, with its blast", removed == removed_before + 1 and explosions == explosions_before + 1)
 check("a destroyed fan lifts nothing", airflow.lift(v.x, v.y - 40) == 0)
 check("Javelins no longer find it", not shared.fan_hit(v.x, v.y - 10, 20))
+
+local spent = target_of(a)
+check("the Tazer targets a stopped fan too", spent and spent.f.turns == 0)
+wind = -0.2
+frames(1)
+providers.fan.zap(spent, 1)
+frames(1)
+check("a zap starts it again, undamaged", spent.f.alive and spent.f.health == 55 and spent.f.grate)
+check("and it blows again", near(wind, -0.2 + 0.35), wind)
+turn(2); frames(1)
+turn(1); frames(1)
+check("for all its turns, 7 - force", spent.f.turns == 1, spent.f.turns)
+providers.fan.strike(spent)
+check("the Lightning Strike gives a running fan its turns back", spent.f.turns == 2, spent.f.turns)
+turn(2); turn(1); turn(2); turn(1); frames(1)
+check("then it stops again", spent.f.turns == 0 and near(wind, -0.2), wind)
+providers.fan.strike(spent)
+check("and the Lightning Strike starts a stopped one", spent.f.turns == 2)
+providers.fan.zap(spent, 1)
+frames(1)
+check("a zap destroys the restarted fan", not spent.f.alive)
+frames(1)
 
 print("airflow")
 red.x, red.facing = 300, -1
