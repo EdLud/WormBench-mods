@@ -73,8 +73,10 @@ local function resolve_depth(band)
   local d = wa and wa.depth
   if type(band) == "number" then return band end
   if d then
-    if band == "BEHIND" and d.BEHIND ~= nil then return d.BEHIND end
+    if band == "BEHIND" then return d.BEHIND or d.OBJECTS or 0xE0000 end
     if band == "OBJECTS" and d.OBJECTS ~= nil then return d.OBJECTS end
+    if band == "WORMS" and d.WORMS ~= nil then return d.WORMS end
+    if band == "BEHIND_TERRAIN" and d.BEHIND_TERRAIN ~= nil then return d.BEHIND_TERRAIN end
     if band == "EFFECTS" and d.EFFECTS ~= nil then return d.EFFECTS end
     if band == "FRONT" and d.FRONT ~= nil then return d.FRONT end
     if d.FRONT ~= nil then return d.FRONT end
@@ -84,6 +86,23 @@ end
 
 local function frame_now()
   return (wa and wa.world and wa.world.frame and wa.world.frame()) or 0
+end
+
+local function make_stale_gc(last_seen, forget_fn, max_age)
+  local tick_count = 0
+  local age = max_age or 1500
+  return function(now)
+    tick_count = tick_count + 1
+    if tick_count % 256 ~= 0 then return end
+    local k = next(last_seen)
+    while k ~= nil do
+      local nxt = next(last_seen, k)
+      if now - last_seen[k] > age then
+        forget_fn(k)
+      end
+      k = nxt
+    end
+  end
 end
 
 local function turn_worm()
@@ -174,9 +193,6 @@ local function make_missile_role_filter(target_mode, role_fn)
         local r = role_fn(mid)
         if r == nil then return false end
         role = (r == "main") and "main" or "bit"
-        classified[mid] = role
-      elseif m.bit ~= nil then
-        role = m.bit and "bit" or "main"
         classified[mid] = role
       else
         local other_main = false
@@ -451,7 +467,6 @@ function M.contact_aura(spec)
   local last_seen = {}
   local hit_stamp = {}
   local claimed_mines = {}
-  local tick_count = 0
   local allow_missile, forget_role = make_missile_role_filter(target_mode, role_fn)
 
   local function forget_source(key)
@@ -462,18 +477,7 @@ function M.contact_aura(spec)
     forget_role(key)
   end
 
-  local function gc_stale(now)
-    tick_count = tick_count + 1
-    if tick_count % 256 ~= 0 then return end
-    local k = next(last_seen)
-    while k ~= nil do
-      local nxt = next(last_seen, k)
-      if now - last_seen[k] > 1500 then
-        forget_source(k)
-      end
-      k = nxt
-    end
-  end
+  local gc_stale = make_stale_gc(last_seen, forget_source, 1500)
 
   local function is_missile_allowed(m, now)
     return allow_missile(m, now)
@@ -663,7 +667,7 @@ function M.contact_aura(spec)
       end
       if ok_list and all_actors then
         for idx, a in ipairs(all_actors) do
-          if a and a.x ~= nil and a.y ~= nil and a.hit ~= nil and not a.dead and a.solid ~= false and a.visible ~= false and not (self_actor_id ~= nil and a.id == self_actor_id) then
+          if a and a.x ~= nil and a.y ~= nil and a.hit ~= nil and a.alive and a.visible ~= false and not (self_actor_id ~= nil and a.id == self_actor_id) then
             local key = target_key("actor", a, idx)
             if can_hit(cd_map, key, now) then
               local vx, vy = push_of(mx, my, a.x, a.y, half, r_actor, force, lift)
@@ -765,12 +769,38 @@ function M.contact_aura(spec)
     })
   end
 
+  function handle.attach_actor(target_actor, owner)
+    if not (target_actor and wa and wa.actors and wa.actors.spawn) then return end
+    local aid = target_actor.id
+    local real_owner = matching_worm(owner) or turn_worm()
+    local spawn_owner = real_owner or living_worm() or "none"
+    local src_key = "actor:" .. tostring(aid or frame_now())
+    wa.actors.spawn({
+      sprite = false,
+      visible = false,
+      x = 0,
+      y = 0,
+      gravity = 0,
+      persist = true,
+      drown = false,
+      owner = spawn_owner,
+      on = function(a)
+        if target_actor.alive == false or target_actor.dead == true then
+          forget_source(src_key)
+          a:remove()
+          return
+        end
+        scan_aura(src_key, target_actor.x, target_actor.y, real_owner, nil, frame_now(), aid)
+      end,
+    })
+  end
+
   return handle
 end
 
 -- ---- Owner rides weapon & teleport landing -------------------------------
 -- Shared lockstep terrain guards (adapted from PX's `tele_landing` 11x11 scan)
--- used on drop/dismount/teleport so worms don't finish buried inside land.
+-- used on drop/dismount/teleport so worms do not finish buried inside land.
 local function worm_by_id(id)
   if id == nil or id == 0 then return nil end
   if not (wa and wa.worms and wa.worms.all) then return nil end
@@ -851,6 +881,7 @@ function M.owner_ride(opts)
 
   local ride = nil
   local saw_missiles = {}
+  local last_end = nil
 
   local function restore_visible(w, cur)
     if cur and cur.hidden and w then
@@ -872,6 +903,9 @@ function M.owner_ride(opts)
 
     local tx = tonumber(x) or cur.last_safe_x
     local ty = tonumber(y) or cur.last_safe_y
+    if reason == "explode" then
+      last_end = { frame = frame_now(), x = tx, y = ty }
+    end
     local lx, ly
     if terrain_guard then
       lx, ly = find_safe_landing(w, tx, ty, 96)
@@ -919,7 +953,16 @@ function M.owner_ride(opts)
       if not ride then
         if saw_missiles[mid] then return end
         saw_missiles[mid] = true
-        if is_bit and is_bit(mid) then return end
+        if is_bit then
+          if is_bit(mid) then return end
+        elseif last_end ~= nil then
+          local now = frame_now()
+          if now - last_end.frame <= 8 then
+            local dx = (tonumber(m.x) or 0) - last_end.x
+            local dy = (tonumber(m.y) or 0) - last_end.y
+            if dx * dx + dy * dy <= 4096 then return end
+          end
+        end
         local w = turn_worm()
         if not w or worm_dead(w) then return end
         if not (w.take and w:take({ turn = "run", fire = false })) then return end
@@ -992,8 +1035,12 @@ function M.owner_ride(opts)
   end
 
   if wa and wa.on and wa.on.worm_message and wa.msg and wa.msg.FRAME_FINISH then
+    local last_ride_frame = -1
     wa.on.worm_message(function()
       if not ride then return end
+      local now = frame_now()
+      if now == last_ride_frame then return end
+      last_ride_frame = now
       local w = worm_by_id(ride.worm_id)
       if not w or worm_dead(w) or w.taken == false then
         end_ride(ride.last_safe_x, ride.last_safe_y, false)
@@ -1026,6 +1073,8 @@ function M.owner_ride(opts)
     if wa.on.turn_cleanup then
       wa.on.turn_cleanup(function()
         if ride then end_ride(ride.last_safe_x, ride.last_safe_y, true) end
+        saw_missiles = {}
+        last_end = nil
       end)
     end
     if wa.on.death then
@@ -1121,7 +1170,6 @@ function M.dig_land(spec)
 
   local alive_ticks = {}
   local last_seen = {}
-  local tick_count = 0
   local allow_missile, forget_role = make_missile_role_filter(target_mode, role_fn)
 
   local function forget_id(id)
@@ -1130,18 +1178,7 @@ function M.dig_land(spec)
     forget_role(id)
   end
 
-  local function gc_stale(now)
-    tick_count = tick_count + 1
-    if tick_count % 256 ~= 0 then return end
-    local k = next(last_seen)
-    while k ~= nil do
-      local nxt = next(last_seen, k)
-      if now - last_seen[k] > 1500 then
-        forget_id(k)
-      end
-      k = nxt
-    end
-  end
+  local gc_stale = make_stale_gc(last_seen, forget_id, 1500)
 
   if wa and wa.on and wa.on.missile_frame then
     wa.on.missile_frame(function(m)

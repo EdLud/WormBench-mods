@@ -460,6 +460,30 @@ function M.melee_step(entry, w, st, tick)
   return landed
 end
 
+-- Airborne or incapacitated worm states where Space must not freeze the worm
+-- into a melee swing (matches `worm_state_name` in wormbench-engine).
+local NO_SWING_STATE = {
+  falling = true,
+  jumping = true,
+  jump_prepare = true,
+  jump_falling = true,
+  tumbling = true,
+  roping = true,
+  bungee = true,
+  after_rope = true,
+  jetpacking = true,
+  parachuting = true,
+  blasted = true,
+  hit = true,
+  skimming = true,
+  dying = true,
+  drowning = true,
+  dead = true,
+  frozen = true,
+  teleporting = true,
+  getting_up = true,
+}
+
 -- The simulation half of the swing: one handler for every layer, run per worm
 -- message, gated to the first call of each 50 Hz frame so the entries and the
 -- worm list are walked once. `wa.world.keys().space` is the turn player's
@@ -511,13 +535,11 @@ function M.ensure(hold_entries, clamp_aim)
         end
         local holds = w and w.weapon == entry.weapon
         local sw = st.worm
-        -- Once the swing owns its worm, only that worm dying ends it early: WA
-        -- has no say in the clip, and a selection that drifts mid-clip must not
-        -- cut the animation short.
-        local live = sw and (sw.hp or 0) > 0
+        -- Once the swing owns a frame window, that worm dying or losing the turn
+        -- ends it early so a swing never strikes on the next turn.
+        local live = sw and sw.turn and (sw.hp or 0) > 0
         if st.start and not live then
-          if st.taken and sw then pcall(sw.release, sw, 0, 0) end
-          st.taken, st.worm, st.worm_id, st.start = nil, nil, nil, nil
+          st.start, st.worm, st.worm_id = nil, nil, nil
         end
         if st.start then
           -- The clip is its own clock: WA's worm states can't end it, so a
@@ -526,39 +548,28 @@ function M.ensure(hold_entries, clamp_aim)
           if entry.melee then M.melee_step(entry, sw, st, tick) end
           if tick >= entry.clip.ticks then
             st.start = nil
-            if st.taken then
-              st.taken = nil
-              -- WA flies and lands a released worm, as it does after any shot.
-              pcall(sw.release, sw, 0, 0)
-            end
             st.worm, st.worm_id = nil, nil
             if entry.melee and entry.melee.log then
               wa.log(("[melee] swing done: %d ticks, %d hit(s)")
                 :format(entry.clip.ticks, st.hits or 0))
             end
-            -- The clip ends here. The scheme and the weapon's native handling
-            -- own turn flow, so nothing in the swing changes the turn clock.
+            -- The clip ends here without calling `worm:take` / `worm:release`.
+            -- In WormBench, `worm:release` unconditionally calls
+            -- `WORM_SET_STATE(handle, 0x7E)` (falling) and `thaw_turn()`, which
+            -- ends the turn on clip finish even for `eat_fire = true` clips and
+            -- under SDET/LDET schemes.
           end
-        elseif holds and space and not st.space then
+        elseif holds and space and not st.space and not NO_SWING_STATE[w.state] then
           -- One press, one swing: the edge is the turn player's synchronised
-          -- keyboard, so every peer starts on the same frame. No aiming state
-          -- test: a clip-only claim eats WA's fire, and a melee claim fires the
-          -- ghost shot WA ends the turn for, so the swing starts from the key
-          -- edge and never from what WA says about the worm.
-          -- `fire = true` is the half that lets the melee's ghost shot happen:
-          -- a taken worm's fire messages are the engine's to eat, so a hold that
-          -- took the worm silently swallowed the press and WA never fired, never
-          -- took the ammo and never ran its own retreat, which is the turn flow a
-          -- melee weapon wants (WA ends the turn when the shot is gone). A
-          -- clip-only claim still eats the shot at dispatch (`eat_fire`), so this
-          -- changes nothing for one that did not ask for a shot.
-          local took = w.take and w:take{ turn = "freeze", fire = true } or false
+          -- keyboard, so every peer starts on the same frame. Run purely on
+          -- `wa.world.frame() - st.start` without `worm:take` so the clip never
+          -- calls `worm:release` (which forces state 0x7E) or freezes/thaws the
+          -- turn clock.
           st.worm = w
           st.worm_id = w.id
           st.start = now
           st.aim = clamp_aim and clamp_aim(entry, w.aim) or (w.aim or 0.5)
           st.facing = w.facing
-          st.taken = took or nil
           st.hit = {}
           st.hits = 0
           st.struck = nil
@@ -569,9 +580,9 @@ function M.ensure(hold_entries, clamp_aim)
             -- (0 level, +90 up, -90 down, relative to facing): the number the
             -- shot itself uses, printed here so a press can be checked without
             -- guessing at the art.
-            wa.log(("[melee] swing at tick %d: %s the worm at %.0f,%.0f (weapon %s), " ..
+            wa.log(("[melee] swing at tick %d: started at %.0f,%.0f (weapon %s), " ..
               "aim %.3f (FireAngle %.1f deg) facing %d, hit frame(s) %s")
-              :format(now, took and "took" or "could not take", w.x or 0, w.y or 0,
+              :format(now, w.x or 0, w.y or 0,
                 tostring(w.weapon), w.aim or -1, w.aim_target or 0, w.facing or 1,
                 entry.melee.frames_text))
             if st.aim ~= (w.aim or 0.5) then

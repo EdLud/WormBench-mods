@@ -24,6 +24,9 @@ local sole_weapon_id = nil
 local active_strikes = {}
 local launched_mains = {}
 local launched_born = {}
+local homing_targets = {}
+local main_targets = {}
+local homing_states = {}
 local shots = {}
 local shot_pool = {}
 local casings = {}
@@ -111,6 +114,15 @@ end
 local function trunc(n)
   if n < 0 then return math.ceil(n) end
   return math.floor(n)
+end
+
+local function clear_table(t)
+  while true do
+    local k = next(t)
+    if k == nil then break end
+    t[k] = nil
+  end
+  return t
 end
 
 local function copy_record_fields(dst, src)
@@ -314,6 +326,23 @@ local function normalize_spec(weapon_id, raw)
 
     effects = r.effects or {},
     trail_lib = find_trail_lib(r),
+    homing = (function()
+      if type(r.homing) ~= "table" then return nil end
+      local function norm_h(hr)
+        if type(hr) ~= "table" then return nil end
+        return {
+          kind = opt(hr.kind, "lock"),
+          arm = math.max(0, math.floor(opt(hr.arm, 500))),
+          time = math.max(0, math.floor(opt(hr.time, 3500))),
+          speed = math.max(0.1, opt(hr.speed, 13)),
+          turn = math.max(0, math.min(1, opt(hr.turn, 0.5))),
+        }
+      end
+      local hm = norm_h(r.homing.main)
+      local hb = norm_h(r.homing.bit)
+      if hm or hb then return { main = hm, bit = hb } end
+      return nil
+    end)(),
   }
 
   -- Pre-build static per-shot missile override template so hot path never allocates.
@@ -382,6 +411,18 @@ local function prune_mains(now)
     if now - born > 500 then
       launched_mains[id] = nil
       launched_born[id] = nil
+      main_targets[id] = nil
+    end
+  end
+end
+
+local function prune_homing(now)
+  if not (wa and wa.sorted) then return end
+  local ids = wa.sorted(homing_states)
+  for _, id in ipairs(ids) do
+    local st = homing_states[id]
+    if st and now - (st.seen or 0) > 2 then
+      homing_states[id] = nil
     end
   end
 end
@@ -397,6 +438,13 @@ local function recycle_shot(id)
   s.trail_lib = nil
   s.brush = nil
   shot_pool[#shot_pool + 1] = s
+end
+
+local function prune_casings(now)
+  while casings[1] and now - casings[1].born >= casings[1].life do
+    local old = table.remove(casings, 1)
+    casing_pool[#casing_pool + 1] = old
+  end
 end
 
 local function prune_shots(now)
@@ -417,27 +465,71 @@ local function ensure_hooks()
   if wa.on.missile_frame then
     wa.on.missile_frame(function(m)
       local r = shots[m.id]
-      if not r then return end
-      if m.phase == "pre" then
-        if r.hide_sprite then m.sprite = 0 end
-        if r.steer_frames > 0 then
-          r.steer_frames = r.steer_frames - 1
-          local dx, dy = r.tx - m.x, r.ty - m.y
-          local dist = math.sqrt(dx * dx + dy * dy)
-          if dist > 0 then
-            m.vx = dx / dist * r.speed
-            m.vy = dy / dist * r.speed
+      if r then
+        if m.phase == "pre" then
+          if r.hide_sprite then m.sprite = 0 end
+          if r.steer_frames > 0 then
+            r.steer_frames = r.steer_frames - 1
+            local dx, dy = r.tx - m.x, r.ty - m.y
+            local dist = math.sqrt(dx * dx + dy * dy)
+            if dist > 0 then
+              m.vx = dx / dist * r.speed
+              m.vy = dy / dist * r.speed
+            end
           end
+          return
         end
+        r.px = r.cx ~= nil and r.cx or m.x
+        r.py = r.cy ~= nil and r.cy or m.y
+        r.cx = m.x
+        r.cy = m.y
+        r.vx = m.vx
+        r.vy = m.vy
+        r.seen = wa.world.frame()
         return
       end
-      r.px = r.cx ~= nil and r.cx or m.x
-      r.py = r.cy ~= nil and r.cy or m.y
-      r.cx = m.x
-      r.cy = m.y
-      r.vx = m.vx
-      r.vy = m.vy
-      r.seen = wa.world.frame()
+      -- Scripted click-target homing (matching WormForge-mods/px/lib/px_homing.lua):
+      -- `wa.weapons.launch` hardcodes its native target to the launch point in
+      -- the sky, so airstrike homing steers in Lua toward the saved click (tx, ty).
+      if m.phase ~= "post" or not m.weapon then return end
+      local spec = registry[m.weapon]
+      if not spec or not spec.homing then return end
+      local is_main = launched_mains[m.id] == true
+      local hcfg = is_main and spec.homing.main or spec.homing.bit
+      if not hcfg then return end
+      local now = wa.world.frame()
+      local hs = homing_states[m.id]
+      if not hs then
+        local tgt = (is_main and main_targets[m.id]) or homing_targets[m.weapon]
+        if not tgt or tgt.tx == nil or tgt.ty == nil then return end
+        local arm_ticks = math.max(0, math.floor(hcfg.arm / 20))
+        local home_ticks = math.max(0, math.floor(hcfg.time / 20))
+        hs = {
+          tx = tgt.tx,
+          ty = tgt.ty,
+          wait = arm_ticks,
+          left = arm_ticks + home_ticks,
+          speed = hcfg.speed,
+          turn = hcfg.turn,
+          seen = now,
+        }
+        homing_states[m.id] = hs
+      end
+      hs.seen = now
+      if not hs.tx or hs.left <= 0 then return end
+      hs.left = hs.left - 1
+      if hs.wait > 0 then
+        hs.wait = hs.wait - 1
+        return
+      end
+      hs.wait = 1
+      local dx, dy = hs.tx - m.x, hs.ty - m.y
+      local dist = math.sqrt(dx * dx + dy * dy)
+      if dist > 0 then
+        dx, dy = dx / dist, dy / dist
+      end
+      m.vx = m.vx + (dx * hs.speed - m.vx) * hs.turn
+      m.vy = m.vy + (dy * hs.speed - m.vy) * hs.turn
     end)
   end
 
@@ -454,16 +546,12 @@ local function ensure_hooks()
       local depth_obj = wa.depth and wa.depth.OBJECTS or 0x20000
       local depth_bg = wa.depth and wa.depth.BEHIND_TERRAIN or 0x10000
 
-      -- FIFO casing visuals
-      while casings[1] and now - casings[1].born >= casings[1].life do
-        local old = table.remove(casings, 1)
-        casing_pool[#casing_pool + 1] = old
-      end
+      -- FIFO casing visuals (read-only in draw; simulation prunes expired entries)
       local cur_brush = nil
       local out = 0
       for _, c in ipairs(casings) do
         local age = now - c.born
-        if age < c.life then
+        if age >= 0 and age < c.life then
           local t = age + f
           local cx = c.x + c.vx * t
           local cy = c.y + c.vy * t + c.g * t * (t + 1) / 2
@@ -551,7 +639,9 @@ local function ensure_hooks()
           M.cancel(wid)
         end
       end
-      prune_shots(wa.world.frame())
+      local now = wa.world.frame()
+      prune_shots(now)
+      prune_casings(now)
     end)
   end
 end
@@ -751,10 +841,7 @@ local function eject_casing(s, sx, sy)
   local spd = wa.random(opt(cas.speed_min, 200), opt(cas.speed_max, 300)) / 100
   local now = wa.world.frame()
   local life = opt(cas.life, 100)
-  while casings[1] and now - casings[1].born >= life do
-    local old = table.remove(casings, 1)
-    casing_pool[#casing_pool + 1] = old
-  end
+  prune_casings(now)
   local rec = table.remove(casing_pool) or {}
   rec.sheet = cas.sheet
   rec.brush = s.spec._casing_brush
@@ -774,10 +861,10 @@ end
 local function despawn_strike_actors(s)
   if s.parts then
     for _, p in ipairs(s.parts) do
-      if p.actor and not p.actor.dead then p.actor:remove() end
+      if p.actor and p.actor.alive then p.actor:remove() end
     end
   end
-  if s.hull and not s.hull.dead then s.hull:remove() end
+  if s.hull and s.hull.alive then s.hull:remove() end
   s.fade_draw = false
   active_strikes[s.spec.weapon] = nil
 end
@@ -803,6 +890,7 @@ local function boom_plane(s)
     local offs = { { -3, -1 }, { 3, 20 }, { 0, -3 } }
     for i = 1, count do
       local f = offs[i]
+      clear_table(FIRE_REQ)
       FIRE_REQ.owner = s.owner
       FIRE_REQ.x = s.x + f[1]
       FIRE_REQ.y = s.y + f[2]
@@ -835,13 +923,13 @@ local function boom_plane(s)
       })
     end
     local want_native_vis = pc.boom_visual == "native" or pc.boom_visual == "both"
-    if want_native_vis and s.hull and not s.hull.dead and s.hull.explode then
+    if want_native_vis and s.hull and s.hull.alive and s.hull.explode then
       s.hull:explode({ damage = 0, id = pc.boom_kind, below = pc.boom_below })
     elseif pc.boom_sound == nil and pc.boom_visual ~= "none" and s.owner and wa.sound and wa.sound.play then
       wa.sound.play(s.owner, wa.random(69, 71))
     end
   else
-    if s.hull and not s.hull.dead and s.hull.explode then
+    if s.hull and s.hull.alive and s.hull.explode then
       s.hull:explode({ damage = pc.boom_damage, id = pc.boom_kind, below = pc.boom_below })
     end
   end
@@ -915,6 +1003,7 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     local now = wa.world.frame()
     prune_mains(now)
     prune_shots(now)
+    prune_homing(now)
 
     LAUNCH_REQ.weapon = pay.weapon
     LAUNCH_REQ.owner = s.owner
@@ -947,10 +1036,12 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     if id then
       launched_mains[id] = true
       launched_born[id] = now
+      main_targets[id] = { tx = s.tx, ty = s.ty, weapon = spec.weapon }
 
       local st = spec.strafe
       if is_strafe and (st.steer_frames > 0 or st.art_sheet ~= nil or st.trail ~= nil) then
         local sh = table.remove(shot_pool) or {}
+        sh.weapon = spec.weapon
         sh.x = sx
         sh.y = sy
         sh.px = sx
@@ -997,7 +1088,7 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     MINE_REQ.fuse = opt(mc.fuse, 400)
     MINE_REQ.arm = opt(mc.arm, 0)
     MINE_REQ.damage = opt(mc.damage, 50)
-    MINE_REQ.radius = opt(mc.radius, 48)
+    MINE_REQ.radius = math.max(1, opt(mc.radius, 48))
     MINE_REQ.dud_proof = opt(mc.dud_proof, false)
     local ok, m = pcall(wa.mines.spawn, MINE_REQ)
     if not ok then
@@ -1009,16 +1100,24 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     return true, m
   elseif kind == "crate" then
     local cc = pay.crate
+    local ckind = opt(cc.kind, "weapon")
     CRATE_REQ.x = sx
     CRATE_REQ.y = sy
-    CRATE_REQ.kind = opt(cc.kind, "weapon")
-    CRATE_REQ.health = opt(cc.health, 25)
+    CRATE_REQ.kind = ckind
+    CRATE_REQ.health = math.max(1, opt(cc.health, 25))
     CRATE_REQ.drop = opt(cc.drop, "chute")
-    CRATE_REQ.contents = cc.contents
-    CRATE_REQ.amount = cc.amount
+    if ckind == "health" then
+      CRATE_REQ.contents = nil
+      CRATE_REQ.amount = nil
+    else
+      CRATE_REQ.contents = cc.contents
+      CRATE_REQ.amount = cc.amount
+    end
     local ok, c = pcall(wa.crates.spawn, CRATE_REQ)
     if not ok and CRATE_REQ.kind ~= "health" then
       CRATE_REQ.kind = "health"
+      CRATE_REQ.contents = nil
+      CRATE_REQ.amount = nil
       ok, c = pcall(wa.crates.spawn, CRATE_REQ)
     end
     play_release_sound(s, sound_target)
@@ -1026,8 +1125,8 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     return ok, c
   elseif kind == "actor" then
     local ac = pay.actor
+    clear_table(ACTOR_REQ)
     ACTOR_REQ.gravity = 1
-    ACTOR_REQ.body = nil
     ACTOR_REQ.sprite = false
     copy_record_fields(ACTOR_REQ, ac)
     if type(ACTOR_REQ.gravity) == "boolean" then
@@ -1053,6 +1152,7 @@ local function spawn_one_payload(s, drop_x, drop_y, item_idx)
     return true, a
   elseif kind == "fire" then
     local fc = pay.fire
+    clear_table(FIRE_REQ)
     copy_record_fields(FIRE_REQ, fc)
     FIRE_REQ.owner = s.owner
     FIRE_REQ.x = sx
@@ -1100,7 +1200,7 @@ local function sync_parts_and_hull(s)
   local face = s.dir
   if pc.facing_flip then face = -face end
 
-  if s.hull and not s.hull.dead then
+  if s.hull and s.hull.alive then
     s.hull.x = s.x
     s.hull.y = s.y
     s.hull.vx = 0
@@ -1120,7 +1220,7 @@ local function sync_parts_and_hull(s)
   for _, p in ipairs(s.parts) do
     local a = p.actor
     local c = p.cfg
-    if a and not a.dead then
+    if a and a.alive then
       local ox = opt(c.ox, 0) * (right and 1 or -1)
       local oy = opt(c.oy, 0)
       a.x = s.x + ox
@@ -1229,7 +1329,7 @@ local function step_plane(s)
   if (pc.collide or pc.crash_on_terrain) and pc.crash_on_water and wa.world.water then
     local water_y = wa.world.water()
     if s.y >= water_y and s.x > -300 and s.x < s.map_w + 300 then
-      if s.hull and not s.hull.dead then
+      if s.hull and s.hull.alive then
         s.hull.x = s.x
         s.hull.y = s.y
       end
@@ -1455,7 +1555,7 @@ local function step_plane(s)
       if not s.fade_draw then
         s.fade_draw = true
         s.fade_alpha = 255
-        if s.hull and not s.hull.dead and s.hull.gfx then
+        if s.hull and s.hull.alive and s.hull.gfx then
           s.hull:gfx({ blend = "add", tint = 0 }) -- hide actor sprite cleanly during quad fade
         end
       end
@@ -1481,7 +1581,7 @@ local function step_plane(s)
     end
     if hit_x then
       s.x, s.y = hit_x, hit_y
-      if s.hull and not s.hull.dead then
+      if s.hull and s.hull.alive then
         s.hull.x = s.x
         s.hull.y = s.y
       end
@@ -1493,7 +1593,7 @@ local function step_plane(s)
   if (pc.collide or pc.crash_on_terrain) and pc.crash_on_water and wa.world.water then
     local water_y = wa.world.water()
     if s.y >= water_y and s.x > -300 and s.x < s.map_w + 300 then
-      if s.hull and not s.hull.dead then
+      if s.hull and s.hull.alive then
         s.hull.x = s.x
         s.hull.y = s.y
       end
@@ -1519,6 +1619,7 @@ local function step_plane(s)
     end
   end
 
+  prune_casings(now)
   update_aim_and_bank(s, false)
   sync_parts_and_hull(s)
 end
@@ -1528,7 +1629,7 @@ local function step_direct_payload(s)
   local now = wa.world.frame()
   local elapsed = now - s.start_frame
   local spec = s.spec
-  local rel = spec.release
+  local rel = s.active_rel or spec.release
 
   if elapsed >= s.plane_cfg.timeout_frames then
     s.done = true
@@ -1538,41 +1639,64 @@ local function step_direct_payload(s)
     return
   end
 
-  if elapsed < rel.windup then return end
+  if s.cooldown > 0 then
+    s.cooldown = s.cooldown - 1
+    return
+  end
   if s.cadence_cd > 0 then
     s.cadence_cd = s.cadence_cd - 1
     return
   end
 
+  local stage_total = rel.count or 0
+  local stage_rem = math.max(0, stage_total - s.stage_released)
   local batch = 1
   if rel.pattern == "burst" or rel.frames_between == 0 then
-    batch = s.count - s.released
+    batch = stage_rem
   elseif rel.pattern == "ripple" then
-    batch = math.min(s.count - s.released, rel.per_tick)
+    batch = math.min(stage_rem, rel.per_tick)
   elseif rel.pattern == "pairs" then
-    batch = math.min(s.count - s.released, 2)
+    batch = math.min(stage_rem, 2)
   end
 
   for _ = 1, batch do
+    local stage_item = s.stage_released + 1
     local idx = s.released + 1
-    local sx = s.drops[idx] ~= nil and s.drops[idx] or s.x
+    local sx = s.drops[stage_item] ~= nil and s.drops[stage_item] or s.x
     local ok, res = spawn_one_payload(s, sx, s.y, idx)
     if ok then
+      s.stage_released = stage_item
       s.released = idx
       s.pool_retries = 0
     elseif res == "pool_full" then
       s.pool_retries = s.pool_retries + 1
       if s.pool_retries > rel.max_pool_retries then
+        s.stage_released = stage_item
         s.released = idx
         s.pool_retries = 0
       else
         break
       end
     else
+      s.stage_released = stage_item
       s.released = idx
     end
   end
-  s.cadence_cd = rel.frames_between
+
+  if s.stage_released >= stage_total then
+    if s.stage_idx < #s.stages then
+      s.stage_idx = s.stage_idx + 1
+      local nxt = s.stages[s.stage_idx]
+      s.active_rel = nxt.rel
+      s.drops = nxt.drops
+      s.stage_released = 0
+      s.cooldown = nxt.rel.windup or 0
+      s.cadence_cd = 0
+      return
+    end
+  else
+    s.cadence_cd = rel.frames_between
+  end
 
   if s.released >= s.count then
     s.done = true
@@ -1595,7 +1719,8 @@ function M.install(ctx, spec)
   if norm.strafe.art_sheet then
     norm._strafe_brush = make_brush(norm.strafe.art_sheet, opt(norm.strafe.art_depth, depth_obj - 1))
   end
-  if norm.plane.fade_out_frames > 0 and norm.plane.sprite then
+  if norm.plane.fade_out_frames > 0 and type(norm.plane.sprite) == "string"
+    and (string.find(norm.plane.sprite, "/", 1, true) or string.find(norm.plane.sprite, ".", 1, true)) then
     norm._fade_brush = make_brush(norm.plane.sprite, opt(norm.plane.depth, depth_obj + 2))
   end
   registry[weapon_id] = norm
@@ -1734,18 +1859,21 @@ function M.strike(ev, explicit_weapon_id)
   }
 
   active_strikes[spec.weapon] = s
+  homing_targets[spec.weapon] = { tx = ev.x, ty = ev.y }
 
-  -- Instant click-only payload delivery when windup == 0 and frames_between == 0 (or count <= 1 with no windup)
-  if is_payload_only and rel.windup == 0 and (rel.frames_between == 0 or rel.count <= 1 or rel.pattern == "burst" or rel.pattern == "offsets") then
-    local total = rel.count
+  -- Instant click-only payload delivery for single-phase strikes when windup == 0 and cadence is instant
+  if is_payload_only and #stages == 1 and active_rel.windup == 0 and (active_rel.frames_between == 0 or active_rel.count <= 1 or active_rel.pattern == "burst" or active_rel.pattern == "offsets") then
+    local total = active_rel.count
     local handled = 0
     for idx = 1, total do
       local sx = drops[idx] ~= nil and drops[idx] or start_x
       local ok, res = spawn_one_payload(s, sx, start_y, idx)
       if ok then
         s.released = s.released + 1
+        s.stage_released = s.stage_released + 1
         handled = handled + 1
       elseif res == "blocked" then
+        s.stage_released = s.stage_released + 1
         handled = handled + 1
       end
     end
@@ -1787,19 +1915,16 @@ function M.strike(ev, explicit_weapon_id)
     spawn_spec.body = {
       layer = pc.as_object and "object" or "missile",
       hit_by = "all",
+      shape = pc.shape or (pc.sprite and "sprite" or "worm"),
     }
   end
   if pc.collide then
     spawn_spec.on = {
       frame = function() step_plane(s) end,
-      hit = function(a, event)
+      hit = function(_, event)
         if s.done then return end
+        -- `event.damage` is already WA's distance-attenuated explosion/hit damage.
         local dmg = math.max(0, event.damage or 0)
-        if event.kind == "blast" and dmg > 0 then
-          local dx = a.x - (event.x or a.x)
-          local dy = a.y - (event.y or a.y)
-          dmg = trunc((1 - (dx * dx + dy * dy) / (dmg * dmg * 4)) * dmg)
-        end
         if pc.hp > 0 then
           s.hp = s.hp - dmg
           if s.hp <= 0 then boom_plane(s) end
@@ -1876,7 +2001,10 @@ function M.cancel(weapon_id)
   if wa and wa.sorted then
     local sids = wa.sorted(shots)
     for _, id in ipairs(sids) do
-      recycle_shot(id)
+      local sh = shots[id]
+      if not key or (sh and sh.weapon == key) then
+        recycle_shot(id)
+      end
     end
   end
 end
