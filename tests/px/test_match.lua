@@ -4227,6 +4227,21 @@ do
   run(20)
   check("rolling off fast through the worm that set it down, it leaves it unhurt",
     thrower.hp == 100 and set.x < 260, thrower.hp .. " " .. set.x)
+  -- From a standing worm it rolls on forward, as PX's does (about 14 pixels on
+  -- the flat): the worm it starts inside doesn't hold it.
+  for _, facing in ipairs({ 1, -1 }) do
+    rolling(-1000, 0)
+    M.trace_worms = true
+    require("weapons/bowling_ball_single").setup()
+    local setter = stand(worm(16), 300)
+    setter.facing, setter.vx, setter.vy = facing, 0, 0
+    require("weapons/bowling_ball_single").definition().on_fire({ worm = setter })
+    local rolled = shared.bowling_balls[M.spawned[#M.spawned].id]
+    run(80)
+    check("set down by a standing worm facing " .. facing .. ", it rolls off forward",
+      (rolled.x - 300) * facing > 10, tostring(rolled.x - 300))
+    M.trace_worms = nil
+  end
   -- The Lightning Strike's overcharge.
   local zapped_actor, zapped = rolling(400, 0)
   local _, far = shared.spawn_bowling_ball(worm(16), 600, 183, 0, 0)

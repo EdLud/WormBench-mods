@@ -130,7 +130,10 @@ function balls.setup()
     end
     local res = trace_from(x, y, 1, with)
     if res and res.starts_solid then
-      res = trace_from(x, y, 1, SOLID_FAST)
+      -- Inside a worm (the one that set it down, at first): worms don't hold
+      -- it this frame, nor stop the lift below, or it would never roll off.
+      with = SOLID_FAST
+      res = trace_from(x, y, 1, with)
       if res and res.starts_solid then
         if not res.left_x then
           res = trace_from(x, y, -8, SOLID_FAST)
