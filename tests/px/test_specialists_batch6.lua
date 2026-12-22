@@ -97,6 +97,17 @@ local barrel=require("weapons/barrel_launcher")
 barrel.setup()
 check(barrel.definition.wep=="weps/barrel_launcher.wep" and barrel.requires[1]=="lib/electrical",
   "Barrel Launcher: PX's scheme record; it needs the Tazer's arc (lib/electrical), no other weapon")
+do
+  -- WA offers + and - as minimum and maximum bounce when a launched round's bounciness (+0xAC) is
+  -- 0 (0x565B6E), and the worm keeps the choice for its grenades. WA's Bazooka has 1.
+  local file=assert(io.open(root..barrel.definition.wep,"rb"))
+  file:seek("set",4+0xAC)
+  local bounciness=string.unpack("<i4",file:read(4))
+  file:close()
+  check(bounciness==1,"Barrel Launcher, Normal Barrel, Magnetic Missile: no bounce setting on + and -")
+end
+local jump=require("weapons/jump").record.missile
+check(jump.bounce.bounciness==1 and jump.fuse==9000,"Jump: no bounce or fuse setting, it throws nothing")
 local shooter=worm(7,50,50);shooter.turn=true;shooter.weapon="px.barrel_launcher"
 function shooter:ammo(id,n)log.ammo[#log.ammo+1]={id,n}end
 turn_worm=shooter

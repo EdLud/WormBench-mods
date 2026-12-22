@@ -16,7 +16,11 @@ weapon.record = {
     action = "bounce",
     alarm_worms = true,
     animation = 1,
+    -- Nothing is thrown, so neither is used: at 0, WA offers the player a bounce
+    -- setting on + and - and a fuse setting on 1 to 5.
+    fuse = 9000,
     bounce = {
+      bounciness = 1,
       contact_sides = 8,
       hits = {
         crates = true,
