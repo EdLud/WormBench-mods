@@ -1,5 +1,5 @@
 -- Magnets: a field that pulls or pushes mines and missiles for some turns,
--- set off mines it holds, health, the + key's polarity and the rings drawn
+-- set off mines it holds, health, the + and - keys' polarity and the rings drawn
 -- round it. The Electromagnet's and the Magnetic Missile's.
 
 local on_missile = require("lib/on_missile")
@@ -17,8 +17,7 @@ magnet.sprites = { BODY .. "ring_in.png", BODY .. "ring_out.png", BODY .. "magne
 
 local magnets = {}
 local polarity = {}
-local plus_held = {} -- worm id -> the synchronized + key last frame
-local toggled_by = {} -- weapon ids whose + key switches the worm's polarity
+local toggled_by = {} -- weapon ids whose + and - keys set the worm's polarity
 
 local function trunc(x) return x >= 0 and math.floor(x) or -math.floor(-x) end
 
@@ -27,7 +26,7 @@ function magnet.polarity(worm)
   return polarity[worm.id] or 1
 end
 
--- The + key switches the worm's polarity while it holds this weapon.
+-- While the worm holds this weapon, + sets it to attract and - to repel.
 function magnet.toggle_with(id)
   toggled_by[id] = true
 end
@@ -121,7 +120,7 @@ end
 local radius_of = 8 -- a magnet's reach for the Tazer's arc
 
 function magnet.setup()
-  magnets, polarity, plus_held = {}, {}, {}
+  magnets, polarity = {}, {}
 
   require("lib/electrical").register({
     kind = "magnet",
@@ -210,10 +209,10 @@ function magnet.setup()
   end, { weapons = wa.sorted(DAMPED), phase = "pre" })
 
   wa.on.worm_message(function(worm)
-    local id = worm.id
-    local pressed = worm.turn and toggled_by[worm.weapon] and wa.world.keys().plus_key or false
-    if pressed and not plus_held[id] then polarity[id] = -(polarity[id] or 1) end
-    plus_held[id] = pressed
+    if not (worm.turn and toggled_by[worm.weapon]) then return end
+    local keys = wa.world.keys()
+    if keys.plus_key then polarity[worm.id] = -1
+    elseif keys.minus_key then polarity[worm.id] = 1 end
   end, { msgs = { wa.msg.FRAME_FINISH } })
 
   if wa.on.draw and wa.draw.quad then

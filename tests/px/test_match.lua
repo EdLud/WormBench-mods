@@ -423,7 +423,7 @@ local function new_match(opts)
       gravity = function() return M.gravity or 0 end,
       wind = function() return M.wind or 0 end,
       keys = function()
-        return { shift = M.shift or false, digit = M.digit, plus_key = M.plus_key or false,
+        return { shift = M.shift or false, digit = M.digit, plus_key = M.plus_key or false, minus_key = M.minus_key or false,
           ctrl = M.ctrl or false, left = M.left or false, right = M.right or false, space = M.space or false }
       end,
       set_gravity = function(v) M.gravity = v end,
@@ -1435,7 +1435,7 @@ do
     not M.unselectable["px.reinforcement@1"] and M.unselectable["px.reinforcement@2"])
 end
 
-print("Electromagnet: plus-key polarity, stock object force and discharge")
+print("Electromagnet: + and - polarity, stock object force and discharge")
 do
   new_match()
   local function magnet_frame(a) M.magnetic_step(); a.on(a) end
@@ -1480,7 +1480,11 @@ do
   end)())
   M.plus_key = true
   M.message(w, wa.msg.FRAME_FINISH)
-  M.message(w, wa.msg.FRAME_FINISH) -- held key must not switch twice
+  M.message(w, wa.msg.FRAME_FINISH) -- held
+  M.plus_key = false
+  M.message(w, wa.msg.FRAME_FINISH)
+  M.plus_key = true
+  M.message(w, wa.msg.FRAME_FINISH) -- a second press stays on attract
   M.plus_key = false
   M.message(w, wa.msg.FRAME_FINISH)
   M.hud()
@@ -1491,7 +1495,16 @@ do
   local attract = M.spawned[#M.spawned]
   mine.dx = 0
   magnet_frame(attract)
-  check("one plus press switches the next magnet to attract", mine.dx < 0)
+  check("+ sets the next magnet to attract, however often it's pressed", mine.dx < 0)
+  local polarity = require("lib/magnet").polarity
+  M.minus_key = true
+  M.message(w, wa.msg.FRAME_FINISH)
+  M.minus_key = false
+  check("- sets it to repel", polarity(w) == 1)
+  M.minus_key = true
+  M.message(w, wa.msg.FRAME_FINISH)
+  M.minus_key = false
+  check("a second - stays on repel", polarity(w) == 1)
   -- The Hellish Hand-Grenade slows in a live field; another missile doesn't.
   local hellish = { phase = "pre", weapon = "holy_grenade", x = 120, y = 100, vx = 1000, vy = 0 }
   local bazooka = { phase = "pre", weapon = "bazooka", x = 120, y = 100, vx = 1000, vy = 0 }

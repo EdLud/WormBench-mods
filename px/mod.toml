@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.134"
+version = "0.20.135"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -2458,7 +2458,7 @@ id = "px.electromagnet"
 type = "weapon"
 name = "Electromagnet"
 authors = ["_Kilburn"]
-description = "Place a magnet that pulls or pushes mines and missiles for four turns; press + to switch the pole."
+description = "Place a magnet that pulls or pushes mines and missiles for four turns. Press + to attract or - to repel."
 entry = "components/weapon.lua"
 icon = "sprites/electromagnet/ico_magnet.png"
 default_position = { row = "F7", column = 4 }
@@ -4049,7 +4049,7 @@ id = "px.magnetic_missile"
 type = "weapon"
 name = "Magnetic Missile"
 authors = ["_Kilburn"]
-description = "A magnet fired like a bazooka: it pulls or pushes mines and missiles for three turns, and sticks in the land it hits nose first. + switches it between attracting and repelling."
+description = "A magnet fired like a bazooka: it pulls or pushes mines and missiles for three turns, and sticks in the land it hits nose first. Press + to attract or - to repel."
 entry = "components/weapon.lua"
 icon = "sprites/magnetic_missile/ico_magmissile.png"
 default_position = { row = "F6", column = 4 }

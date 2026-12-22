@@ -14,6 +14,8 @@ weapon.definition = {
   name = "Magnetic Missile",
   panel_icon = ART .. "ico_magmissile.png",
   sprites = { ART .. "magmissile.png", ART .. "magmissile2.png", BEAM, table.unpack(magnet.sprites) },
+  -- Its polarity is the Electromagnet's too, whose worm sprites follow this toggle.
+  worm_sprites_toggle = { key = "plus_key", off_key = "minus_key", worm_sprites = {} },
   params = { gpu_prefix = "sprites/" },
   on_fire = function(fire) require("lib/shared").fires.magnetic_missile(fire) end,
 }
@@ -230,7 +232,7 @@ function weapon.setup()
   end
 
   require("lib/weapon_hint").register(ID, function(worm)
-    return magnet.polarity(worm) < 0 and "Magnetic Missile: ATTRACT\n+ to repel"
+    return magnet.polarity(worm) < 0 and "Magnetic Missile: ATTRACT\n- to repel"
       or "Magnetic Missile: REPEL\n+ to attract"
   end)
 end

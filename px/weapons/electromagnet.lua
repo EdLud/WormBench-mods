@@ -29,7 +29,7 @@ function weapon.definition()
           wdynlnku = "sprites/electromagnet/wmag2lnku.png",
           wdynlnkd = "sprites/electromagnet/wmag2lnkd.png",
         },
-    worm_sprites_toggle = { key = "plus_key", worm_sprites = {
+    worm_sprites_toggle = { key = "plus_key", off_key = "minus_key", worm_sprites = {
           wdynlnk = "sprites/electromagnet/wmaglnk.png",
           wdynlnku = "sprites/electromagnet/wmaglnku.png",
           wdynlnkd = "sprites/electromagnet/wmaglnkd.png",
@@ -186,7 +186,7 @@ function weapon.setup()
     end)
   end
   require("lib/weapon_hint").register("px.electromagnet", function(worm)
-    return magnet.polarity(worm) < 0 and "Electromagnet: ATTRACT\n+ to repel"
+    return magnet.polarity(worm) < 0 and "Electromagnet: ATTRACT\n- to repel"
       or "Electromagnet: REPEL\n+ to attract"
   end)
 end
