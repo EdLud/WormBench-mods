@@ -49,6 +49,12 @@ local function reset(rate, turns, both)
     fog = { enabled = function() return fog_on end,
       shade = function(x, y) return shade_at and shade_at(x, y) or 0 end },
     log = function() end,
+    sorted = function(t)
+      local keys = {}
+      for k in pairs(t) do keys[#keys + 1] = k end
+      table.sort(keys)
+      return keys
+    end,
     world = { explode = function(e)
         assert(e.damage == 30 and e.id == 30 and e.below == false and e.owner)
         blasts = blasts + 1
@@ -101,7 +107,11 @@ end
 local function worm(x)
   local w = { kind="worm", id=1, x=x or 100, y=100, vx=0, vy=0, hp=100,
     weapon="px.health_zone", turn=true, aiming=false, aim=0.5, facing=1, alliance=2 }
-  function w:heal(n) assert(math.type(n)=="integer"); self.hp=self.hp+n end
+  -- As WA's: a worm at 0 HP is raised only with from_zero.
+  function w:heal(n, opts)
+    assert(math.type(n)=="integer")
+    if self.hp > 0 or (opts and opts.from_zero) then self.hp=self.hp+n end
+  end
   -- The zone's damage is a drain, not a hit: a hit a second on the turn's
   -- worm kept WA's damage pause up, and the turn never resumed.
   function w:hit() error("zone damage must not be a hit") end
@@ -155,6 +165,27 @@ health = reset(30)
 local grave = {kind="grave",id=2,x=100,y=100,worm_id=17}
 function grave:revive(id,hp) assert(id==17 and hp==1); self.revived=true end
 nearby={grave}; health.on_explode({x=100,y=100}); frames(50); assert(grave.revived)
+-- A worm burned to 0 HP that WA hasn't started killing is healed in the zone,
+-- though electrical_nearby leaves it out; one that is flying, dying, gone or
+-- outside is not, and a damaging zone leaves it at 0.
+for _, case in ipairs({
+  { state="standing", x=100, hp=1 }, { state="tumbling", x=100, hp=0, vx=3 },
+  { state="dying", x=100, hp=0 }, { state="drowning", x=100, hp=0 }, { state="dead", x=100, hp=0 },
+  { state="kamikaze", x=100, hp=0 }, { state="standing", x=130, hp=0 },
+  { state="standing", x=100, hp=0, damaging=true }, { state="standing", x=100, hp=0, freed=true },
+}) do
+  health = reset(60); w = worm(case.x)
+  if case.damaging then
+    keys.plus_key=true; event("worm_message",w,wa.msg.FRAME_FINISH); keys.plus_key=false
+  end
+  health.on_explode({x=100,y=100})
+  w.hp, w.state, w.turn, w.vx = 0, case.state, false, case.vx or 0
+  nearby = {}
+  event("worm_message",w,wa.msg.FRAME_FINISH)
+  if case.freed then w.state = nil end
+  frames(50)
+  assert(w.hp==case.hp, "a worm at 0 HP, " .. case.state .. " at " .. case.x .. ": " .. w.hp .. " HP")
+end
 -- Graves stacked as near: the one for the lower worm id comes back first on
 -- every peer, whatever order their addresses (`id`) and uids put them in.
 for _, ids in ipairs({{0x2000, 0x1000}, {0x1000, 0x2000}}) do

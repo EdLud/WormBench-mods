@@ -47,6 +47,31 @@ function M.install(ctx)
 
   local shooter
 
+  local function resting(obj)
+    if obj.kind == "grave" then return true end
+    return (obj.vx or 0) == 0 and (obj.vy or 0) == 0
+  end
+
+  -- Worms at 0 HP that WA hasn't started killing, by worm id. A revived worm
+  -- has 1 HP, so any burn takes it to 0, and WA kills it only when the turn is
+  -- over. electrical_nearby and wa.worms.all leave out a worm at 0 HP.
+  -- Only one at rest counts: a killed worm flying through stays killed.
+  local DEATH = { dying = true, drowning = true, dead = true, kamikaze = true }
+  local downed = {}
+
+  local function at_zero(worm)
+    return worm.hp <= 0 and worm.state ~= nil and not DEATH[worm.state]
+  end
+
+  local function downed_worms(z)
+    local list = {}
+    if not z.healing then return list end
+    for _, id in ipairs(wa.sorted(downed)) do
+      if at_zero(downed[id]) and resting(downed[id]) then list[#list + 1] = downed[id] end
+    end
+    return list
+  end
+
   local function add_health(z, obj)
     if obj.kind == "grave" then
       if obj.worm_id ~= 0 then obj:revive(obj.worm_id, 1) end
@@ -54,7 +79,7 @@ function M.install(ctx)
       z.healing_credit = (z.healing_credit or 0) + healing_per_minute
       local amount = math.floor(z.healing_credit / 60)
       z.healing_credit = z.healing_credit % 60
-      if amount > 0 then obj:heal(amount) end
+      if amount > 0 then obj:heal(amount, { from_zero = true }) end
     end
   end
 
@@ -62,11 +87,6 @@ function M.install(ctx)
   -- tick every second restarts it before it ends, so the turn never resumes.
   local function damage_health(obj)
     if obj.kind == "worm" and obj.hp > MIN_HP then obj:reduce_health(1) end
-  end
-
-  local function resting(obj)
-    if obj.kind == "grave" then return true end
-    return (obj.vx or 0) == 0 and (obj.vy or 0) == 0
   end
 
   local ZONES = zone.register({
@@ -77,6 +97,7 @@ function M.install(ctx)
     radius = RADIUS,
     half_height = HALF_HEIGHT,
     kinds = { worm = true, grave = true },
+    also = downed_worms,
     wakes = function(z, obj) return not z.start_be_inactive or resting(obj) end,
     tick = function(z, obj)
       if z.healing then add_health(z, obj) else damage_health(obj) end
@@ -96,6 +117,7 @@ function M.install(ctx)
       if worm.weapon == "px.health_zone" then shooter = worm end
       return
     end
+    downed[worm.id] = at_zero(worm) and worm or nil
     local keys = worm.turn and worm.weapon == "px.health_zone" and wa.world.keys() or nil
     if keys then
       if keys.plus_key and not plus_held[worm.id] then

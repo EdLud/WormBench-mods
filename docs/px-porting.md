@@ -123,7 +123,9 @@ hands out together with its missile flight drawing (`sb.flight`).
   it.
 - **Health Zone** (`px.health_zone`), by PyroMan: a thrown zone that once a
   second heals the worm inside it, resurrects a grave at 1 health, or damages
-  one without killing it. Weapon settings control **Healing per minute**
+  one without killing it. A healing zone also raises a worm at 0 health
+  that WA hasn't started killing, such as a revived worm burned before the
+  turn ends. Weapon settings control **Healing per minute**
   (1–60000, default 60 = 1 HP/sec) and **Turns** (1–20, default 3). Fractional
   rates accumulate: 30 HP/min heals 1 HP every two seconds. Empty time does
   not bank healing. Duration counts from the next turn: if A plants a

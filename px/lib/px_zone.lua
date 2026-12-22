@@ -37,16 +37,19 @@ end
 local function activator(o)
   local spec = o.spec
   local found, best
-  for _, obj in ipairs(wa.world.electrical_nearby(o.x, o.y, spec.reach, true)) do
-    if spec.kinds[obj.kind] then
-      local dx, dy = (obj.x or o.x) - o.x, (obj.y or o.y) - o.y
-      if math.abs(dx) <= spec.radius and math.abs(dy) <= spec.half_height then
-        local d = dx * dx + dy * dy
-        if not best or d < best or (d == best and before(obj, found)) then
-          found, best = obj, d
-        end
+  local function consider(obj)
+    if not spec.kinds[obj.kind] then return end
+    local dx, dy = (obj.x or o.x) - o.x, (obj.y or o.y) - o.y
+    if math.abs(dx) <= spec.radius and math.abs(dy) <= spec.half_height then
+      local d = dx * dx + dy * dy
+      if not best or d < best or (d == best and before(obj, found)) then
+        found, best = obj, d
       end
     end
+  end
+  for _, obj in ipairs(wa.world.electrical_nearby(o.x, o.y, spec.reach, true)) do consider(obj) end
+  if spec.also then
+    for _, obj in ipairs(spec.also(o)) do consider(obj) end
   end
   return found
 end
