@@ -1223,7 +1223,13 @@ local function actor_hittable(a)
   if not a or a.alive == false or a.visible == false or a.hit == nil then return false end
   local hb = a.hit_by
   if hb == "all" then return true end
-  if type(hb) == "table" then return next(hb) ~= nil end
+  -- `hit_by` reads back with every key present, false where nothing hits: an
+  -- actor without a body (a driver, a follower) has them all false.
+  if type(hb) == "table" then
+    for _, on in next, hb do
+      if on then return true end
+    end
+  end
   return false
 end
 

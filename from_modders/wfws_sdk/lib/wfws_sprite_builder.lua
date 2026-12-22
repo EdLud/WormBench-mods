@@ -520,7 +520,15 @@ function M.flight(ctx, opts)
   local primary_record_fuse_ms = 0
   local primary_countdown_ms = 0
   local bit_record_fuse_ms = 0
-  if wa.weapons and wa.weapons.data then
+  local user_fuse_selectable = false
+  local fuse_record_read = false
+  -- Read at the first frame that needs it, never while `install` runs: WA
+  -- builds its weapon table after the installs, so there the record is missing
+  -- or still the last match's.
+  local function read_fuse_record()
+    if fuse_record_read then return end
+    fuse_record_read = true
+    if not (wa.weapons and wa.weapons.data) then return end
     local ok, data = pcall(wa.weapons.data, weapon_id)
     if ok and type(data) == "table" then
       primary_record_fuse_ms =
@@ -530,8 +538,8 @@ function M.flight(ctx, opts)
       primary_countdown_ms = tonumber(data.missile and data.missile.countdown) or 0
       bit_record_fuse_ms = tonumber(data.clusters and data.clusters.bit and data.clusters.bit.fuse) or 0
     end
+    user_fuse_selectable = primary_record_fuse_ms <= 0 and primary_countdown_ms > 0
   end
-  local user_fuse_selectable = (primary_record_fuse_ms <= 0 and primary_countdown_ms > 0)
 
   -- Bit identity is decided by when a missile first appears, not by its
   -- sprite. `m.sprite` is WA's render slot and it isn't the pellet index: a
@@ -870,7 +878,7 @@ function M.flight(ctx, opts)
     swap_start_age[id] = nil
   end
 
-  if user_fuse_selectable and wa.on and wa.on.frame then
+  if wa.on and wa.on.frame then
     local fuse_aim_states = {
       aim = true, stand = true, idle = true, walk = true,
       jump = true, fall = true, crouch = true,
@@ -879,6 +887,8 @@ function M.flight(ctx, opts)
       local f = frame_now()
       if f == fuse_last_sample_frame then return end
       fuse_last_sample_frame = f
+      read_fuse_record()
+      if not user_fuse_selectable then return end
       local keys = wa.world.keys and wa.world.keys() or nil
       local digit = keys and keys.digit
       if type(digit) ~= "number" or digit < 1 or digit > 5 then return end
@@ -931,6 +941,7 @@ function M.flight(ctx, opts)
       remember_role(id, ent.ident)
       age[id] = 0
       if missile_fuse_ms[id] == nil then
+        read_fuse_record()
         if ent.ident == "bit" then
           missile_fuse_ms[id] = bit_record_fuse_ms
         elseif primary_record_fuse_ms > 0 then

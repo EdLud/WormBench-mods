@@ -1873,6 +1873,7 @@ function M.strike(ev, explicit_weapon_id)
         s.stage_released = s.stage_released + 1
         handled = handled + 1
       elseif res == "blocked" then
+        s.released = s.released + 1
         s.stage_released = s.stage_released + 1
         handled = handled + 1
       end

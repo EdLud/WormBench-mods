@@ -509,14 +509,12 @@ arithmetic the editor's preview runs.
   and its player's keyboard is the only input, so the sampler asks for that worm
   (`worm.turn`) and keeps one swing per weapon, not a map per worm. There is no
   second swing to reconcile with, and code that pretends otherwise hides bugs.
-- **The swing takes the worm** (`worm:take{ turn = "freeze" }`). The clip is a
-  custom animation, so nothing the engine does may end it: the stock worm states
-  aren't the clock. A taken worm stays where it is, WA's fire is eaten, and the
-  turn timer stops for the clip, so a swing of any length plays in full and a
-  worm can't walk away mid-cut. The aim and facing at the press are latched for
-  the whole clip (a swing is one committed motion). When it ends the worm is
-  given back with `worm:release(0, 0)`. The clip never sets the turn clock:
-  whether the turn ends stays with the scheme and the weapon's native handling.
+- **The swing leaves the worm to WA.** The clip runs on its own clock
+  (`wa.world.frame() - start`), and nothing takes or releases the worm, because
+  `worm:release` puts it in WA's falling state and can end the turn. The aim and
+  facing at the press are latched for the whole clip (a swing is one committed
+  motion). It stops early only if the worm dies or loses the turn, and it doesn't
+  start while the worm is in the air, hurt, frozen or dying.
 - **The art is drawn while the swing runs, not while the worm aims.** The draw
   pass keeps rendering the clip's quads for every tick even if WA has moved the
   worm out of its aim pose (which is what stopped a firing animation after a
@@ -525,9 +523,8 @@ arithmetic the editor's preview runs.
 - **A worm handle isn't comparable.** `wa.worms.all()` builds a new
   `WormHandle` userdata on every call and the engine defines no `__eq`, so
   `st.worm == w` is false in the next frame even for the same worm. The swing
-  keeps the handle for the calls it has to make (`take`, `release`, the strike)
-  and compares `worm.id` (team * 16 + index, stable across peers). Comparing
-  handles is why a swing once ran, hit and released with no art at all: the draw
+  keeps the handle for the strike and compares `worm.id` (team * 16 + index,
+  stable across peers). Comparing handles is why a swing once ran, hit and released with no art at all: the draw
   pass thought no swing was in progress.
 - **Every channel is relative to the engine's aim pose.** `angle` is degrees
   added to the drawn angle *before* the side mirror (so the art cuts the same
@@ -680,7 +677,7 @@ Unified lockstep firing engine (API 5) replacing `px.fire_seq`, adding a native 
 - **Native gun mode (`firing.launch`, `firing.actor`)**: Pairs an outer `"stock.minigun"` / gun claim (`gun.bullets`, `gun.shot_interval_ms`, `gun.burst_size`, integer `gun.spread_deg`, zeroed `gun.damage = 0` and `gun.explosion = { push_pct = 0 }`) with a separate `projectile = { copy_from = "stock.<missile>" }` record. WA handles firing cadence and interruption while `on_fire` launches real missiles or actors along WA's prepared `ev.vx`/`ev.vy`.
 - **Timed sequencer (`firing.sequence`)**: Deterministic 50 Hz ticker holding `worm.shots_fired`/`shots_to_fire` across `first_delay_ms`, uniform `interval_ms` or per-shot `intervals_ms`, optional `live_aim`, `aim_clamp`, `cancel_weapon` / `NOT_FIRING` interruption, `firing.cancel`, `fire_fn(shot_ev, i)` (composable with `firing.beam`), and `max_ticks` timeout protection.
 - **Fuses, homing & power**: `firing.install_fuse(default_ms)` + `firing.fuse(record_ms, worm)` samples synchronised `wa.world.keys().digit` (`1..5` -> `1000..5000` ms) whenever `record_ms == 0`. `scale_by_power = true` multiplies speed directly by `ev.power` (`0.0 .. 1.0`, matching WA `WORM_FIRE_POWER`). `firing.homing.lock` provides PX-compatible `pre` near-snap (`< 50 px`) and `post` every-other-frame steering, and `firing.chain` / `anim*` tracks `buffer -> fire -> after` hold windows.
-- **Beam discharge (`firing.beam(ev, spec)`)**: Lockstep hitscan and progressive beam engine built purely on API 5 primitives (`wa.land.trace`, `wa.world.trace`, `wa.world.electrical_nearby`, `wa.land.cut`, `wa.draw.ribbon`, `wa.draw.trail`) with zero `wf.sdk` effects or `px.electric` dependency inside the library (`1.2.1` updated the orb fallback glow path to `wf-lib/px/sprites/px_effects/glow.png`):
+- **Beam discharge (`firing.beam(ev, spec)`)**: Lockstep hitscan and progressive beam engine built purely on API 5 primitives (`wa.land.trace`, `wa.world.trace`, `wa.world.collides`, `wa.land.cut`, `wa.draw.ribbon`, `wa.draw.trail`) with zero `wf.sdk` effects or `px.electric` dependency inside the library (`1.2.1` updated the orb fallback glow path to `wf-lib/px/sprites/px_effects/glow.png`):
   - **Phases**: Optional pre-fire charge `buffer` frames (tracks live aim and plays optional `charge_sound`), `reach = "instant" | "progressive"` (`grow` + `grow_ease`), `hold`, and `fade` (`dissipate = "fade" | "retract" | "dissolve" | "none"`).
   - **Hurt shapes & throttling**: `hits = "corridor"` (parallel band of half-width `width`), `"cone"` (expanding cone starting at `width0` opening at `cone_deg`), `"first"` (swept circle stopping at nearest wall or body), or `"none"` (visual only). Progressive beams gate damage strictly to the advancing `head`; a beam cut off at the muzzle (`len = 0`, including muzzle-over-terrain and point-blank body overlap) still hits bodies at the origin and applies its terrain `cut`/impact. `hit_cooldown = 0` latches once per beam per body; `hit_cooldown > 0` throttles repeated ticks to every N frames during `grow`/`hold`. `hit_limit = N` caps each body at N total hits from that beam instance (default `0` = no extra cap; with `hit_cooldown = 0` and `hit_limit > 1` it lands one hit per active tick up to N); once the cap is reached the body joins the beam's hit-ignore list and is skipped in candidate collection and hit checks for the rest of the beam.
   - **Damage & burn split**: `interact = "hit"` calls API 5 `worm:hit{ amount, vx, vy, kind }`, `mine:arm(400)` when `trigger_mines = true`, and `obj:hit(amount, vx, vy, kind)`. Mines are ignored by default (`trigger_mines` defaults to `false`, so beams pass through them); explicit `taze_mines = true` + `on_taze_mine` still replaces detonation. `interact = "burn"` calls `worm:hit{ amount, react = false }` on worms only (refuses `kind` and nonzero `push`). Optional `on_hit(body, amount, dx, dy, beam)` lets weapon files attach `px.electric` taze holds or `wf.sdk` effects (`wf-lib/effects/px_effects`) sparks without adding library dependencies.
@@ -698,27 +695,6 @@ Deterministic 50 Hz `wa.draw.brush` particle runtime for projectile trails and b
 - **One-shot bursts**: `trail.burst(pool, count, x, y, dir_deg, facing, spread_deg?, speed_override?)` spawns `count` particles immediately along `dir_deg`.
 - **Direct trigger**: `trail.trigger(target, worm, opts)` calls `M.burst` for a pool or `target(mx, my, deg, worm, facing)` for a callback function (for example `fx.burst` from `wf.sdk` `wf-lib/effects/px_effects`).
 - **Passive shot listeners**: `trail.on_fire(target, { weapon, msg = "fire" | "release" | "space", count, forward, side, lift, spread, speed, angle_offset, aim_clamp })` observes `FIRE_WEAPON`, `WEAPON_RELEASED`, or rising-edge `keys().space` without claiming `on_fire`. `trail.off_fire(handle)` detaches a listener.
-
-## `wf-lib/map_actor` (1.3.0+)
-
-Shared map placement lifecycle for WFWS actor add-ons: reads `wa.map.objects(kind)`
-once at install, filters object clearers through `wf-lib/map_clear`, resolves the
-standard `health`, `team` and `facing` fields (a missing colour team logs once and
-falls back to Neutral), and spawns each placed object exactly at its map coordinate
-at the first turn start through the caller's `spawn(inst)` factory.
-
-```lua
-local map_actor = require("wf-lib/map_actor")
-map_actor.install{
-  kind = "my.pack.turret",
-  label = "Turret",
-  clear_with = "sentries",
-  default_health = 100,
-  default_team = "Neutral",
-  default_facing = "auto",
-  spawn = function(inst) return actor.spawn(ACTOR, { map = true, x = inst.x, y = inst.y }) end,
-}
-```
 
 ## 1.2.1 Notes
 
