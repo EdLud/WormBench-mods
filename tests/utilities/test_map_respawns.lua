@@ -92,7 +92,7 @@ local function respawn_point(name, team, x1, x2, delay, health, facing)
 end
 
 wa = {
-  msg = { FRAME_FINISH = 0x10 },
+  msg = { FRAME_FINISH = 0x10, JUMP = 0x24, JUMP_UP = 0x25, FIRE_WEAPON = 0x26, RELEASE_WEAPON = 0x27 },
   log = function(text) logs[#logs + 1] = text end,
   random = function(a, b) return a end,
   sound = { play = function(target, id) sounds[#sounds + 1] = { target = target, id = id } end },
@@ -135,9 +135,15 @@ wa = {
   end },
   on = setmetatable({}, {
     __index = function(_, name)
-      return function(fn)
+      return function(fn, opts)
         on[name] = on[name] or {}
-        on[name][#on[name] + 1] = fn
+        if name == "worm_message" and opts and opts.msgs then
+          local set = {}
+          for _, m in ipairs(opts.msgs) do set[m] = true end
+          on[name][#on[name] + 1] = { fn = fn, msgs = set }
+        else
+          on[name][#on[name] + 1] = fn
+        end
       end
     end,
   }),
@@ -161,6 +167,22 @@ local function install(ctx)
 end
 
 local function emit(name, ...)
+  if name == "worm_message" then
+    local w, msg = ...
+    msg = msg or wa.msg.FRAME_FINISH
+    for _, entry in ipairs(on[name] or {}) do
+      if type(entry) == "table" then
+        if entry.msgs[msg] then
+          local r = entry.fn(w, msg)
+          if r == "eat" then return "eat" end
+        end
+      else
+        local r = entry(w, msg)
+        if r == "eat" then return "eat" end
+      end
+    end
+    return nil
+  end
   for _, fn in ipairs(on[name] or {}) do
     local r = fn(...)
     if r == "eat" then return "eat" end
@@ -218,6 +240,12 @@ check("wdie finished and exploded at y+10 with damage 30", #explosions == 1 and 
 -- Invulnerable while ghosted.
 check("ghost eats further hits", emit("hurt", { worm = r1, phase = "pre", kind = "blast", expected = 50 }) == "eat")
 check("ghost HP stays 1", r1.hp == 1)
+
+-- Firing and jumping are eaten for ghosted worms, untouched for living worms.
+for _, msg_name in ipairs({ "FIRE_WEAPON", "RELEASE_WEAPON", "JUMP", "JUMP_UP" }) do
+  check("ghost eats " .. msg_name, emit("worm_message", r1, wa.msg[msg_name]) == "eat")
+  check("living allows " .. msg_name, emit("worm_message", r2, wa.msg[msg_name]) == nil)
+end
 
 -- Water interception on Blue1 (delay = 0, health = 75, facing = left).
 b1.y = WATER - 1; b1.vy = 4

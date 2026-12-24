@@ -26,10 +26,10 @@ local WDIE_FPS = 35
 local WDIE_VOICE_FRAME = 23
 local WDIE_TOTAL_FRAMES = 86
 
--- OpenWorms / wormhead wdrown (sprite 640): group(half_fps=50 -> 25 fps, 19 frames, ping-ponging);
+-- OpenWorms / wormhead wdrown (sprite 640): 10 frames (0..9), ping-pong (playback=3, period 18) at 25 fps;
 -- underwater physics: vx = vx * 0.8, vy = vy * 0.8 + 19660/65536 (terminal 1.5 px/frame),
 -- despawns at water + 200 px (bottom_despawn_y), bubble every 4th frame at (x + 3*facing, y - 5).
-local WDROWN_FRAMES = 19
+local WDROWN_FRAMES = 10
 local WDROWN_PERIOD = 2 * (WDROWN_FRAMES - 1)
 local WDROWN_FPS = 25
 local WDROWN_RETENTION = 0xCCCC / 65536
@@ -527,6 +527,17 @@ function M.install(ctx)
     if across > 6 and down < 8 and across > 1.5 * math.abs(down) then return end
     enter_ghost(w, "water")
   end, { msgs = { wa.msg.FRAME_FINISH } })
+
+  -- Block firing and jumping while ghosted (clear_keys only clears directional movement keys).
+  local block_msgs = {}
+  for _, k in ipairs({ "FIRE_WEAPON", "RELEASE_WEAPON", "JUMP", "JUMP_UP" }) do
+    if wa.msg and wa.msg[k] then block_msgs[#block_msgs + 1] = wa.msg[k] end
+  end
+  if #block_msgs > 0 then
+    wa.on.worm_message(function(w)
+      if ghosts[w.id] then return "eat" end
+    end, { msgs = block_msgs })
+  end
 
   -- Turn start: tick team's ghosts, respawn due ones, and skip the turn if 0 worms are alive.
   wa.on.turn_start(function(event)
