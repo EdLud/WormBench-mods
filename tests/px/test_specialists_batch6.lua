@@ -12,6 +12,7 @@ package.preload["lib/shared"]=function()return shared end
 local hooks={missile={},message={},turn_start={},turn_end={},draw={},explode={}}
 local log={cuts={},hurts={},hits={},spawned={},booms={},drums={},sounds={},messages={},fires={},mines={},ammo={},quads={}}
 local frame,collides=0,false
+local land -- land(x, y): whether an actor fits there; nil: anywhere
 local worms,mines,crates,oil={}, {}, {}, {}
 wa={
   msg={FRAME_FINISH=2},depth={OBJECTS=0xE0000},
@@ -35,6 +36,8 @@ wa={
     function a:remove()self.id,self.alive=0,false end
     function a:explode(e)self.booms[#self.booms+1]=e end
     function a:in_water()return false end
+    function a:fits(x,y)return not land or land(x,y) end
+    function a:warp(p)self.x,self.y=p.x or self.x,p.y or self.y end
     log.spawned[#log.spawned+1]=a;return a end},
   sound={play=function(t,s)log.sounds[#log.sounds+1]=s end},
   hud={message_top=function(t)log.messages[#log.messages+1]=t end},
@@ -156,6 +159,7 @@ local trampoline=require("weapons/trampoline")
 trampoline.setup()
 local thrower=worm(9,100,100);thrower.facing=1
 turn_worm=thrower
+function thrower:ammo(id,n)if n then log.ammo[#log.ammo+1]={id,n} end return self.endless and -1 or 0 end
 trampoline.definition.on_fire({worm=thrower})
 local t=log.spawned[#log.spawned]
 check(t.x==103 and t.y==94 and t.vx==2 and t.vy==-3 and t.spec.persist and t.spec.body.hits.land
@@ -218,6 +222,27 @@ log.quads={};each(hooks.draw)
 check(label()=="5","Trampoline: the label counts down")
 t.spec.on.hit(t,{damage=5})
 check(t.id==0 and #t.booms==1 and t.booms[1].damage==10,"Trampoline: broken at 40, with a blast of 10")
+-- Where it starts in land it hung on the worm (Orange's report, 2026-12-20).
+local function throw_in(fits)
+  land=fits;trampoline.definition.on_fire({worm=thrower});land=nil
+  return log.spawned[#log.spawned]
+end
+local low=throw_in(function(_,y)return y<=91 end)
+check(low.x==103 and low.y==91 and low.vx==2 and low.vy==-3,"Trampoline: starting in the ground, it's lifted out and thrown on")
+local walled=throw_in(function(x)return x<=85 end)
+check(walled.x==83 and walled.y==94 and walled.vx==-2 and walled.vy==-3,"Trampoline: a wall in front: thrown backwards")
+thrower.facing=-1
+walled=throw_in(function(x)return x>=115 end)
+check(walled.x==117 and walled.vx==2,"Trampoline: so it is facing left")
+thrower.facing=1
+local refunds,told=#log.ammo,#log.messages
+local none=throw_in(function()return false end)
+check(not none.alive and log.ammo[refunds+1][1]=="px.trampoline" and log.ammo[refunds+1][2].set==1 and #log.messages==told+1 and log.sounds[#log.sounds]==120,
+  "Trampoline: no room on either side: none thrown, the shot is refunded")
+thrower.endless=true
+none=throw_in(function()return false end)
+check(not none.alive and #log.ammo==refunds+1,"Trampoline: endless ammo stays endless")
+thrower.endless=nil
 
 -- Mine Launcher ---------------------------------------------------------------
 log.mines,log.messages,log.sounds={}, {}, {}

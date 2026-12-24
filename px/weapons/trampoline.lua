@@ -1,6 +1,7 @@
 -- Trampoline: a thrown, breakable trampoline that throws worms, missiles and mines back up.
 
 local weapon = {}
+local ID = "px.trampoline"
 local ART = "sprites/trampoline/"
 local SND = "sounds/trampoline/"
 local trampolines = {}
@@ -13,7 +14,8 @@ local TIRES_AFTER = 250 -- inactive_timer_limit: frames after a turn ends
 local LOOP_WINDOW = 125 -- loop_timer_limit
 local LOOP_JUMPS = 10 -- loop_jumps_limit: off past twice this
 local HALF = 6
-local LIFT = 16 -- the most a map's trampoline is lifted out of the land it's placed in
+local LIFT = 16 -- the most a trampoline is lifted out of the land it starts in
+local BACK = 50 -- the most a thrown one starts behind its place, off a wall in front
 
 local STAYS = { standing = true, walking = true, ready = true, charging = true,
   prefiring = true, firing = true, fired = true, punching = true, drilling = true,
@@ -111,10 +113,34 @@ local function spawn(owner, x, y, vx, vy, unbreakable)
   return s
 end
 
+-- Moves a trampoline that starts in land to where it can move: up, or back off a wall in
+-- front, thrown backwards from there. Left in the land it hung on the worm.
+local function make_room(a, side)
+  if a:fits(a.x, a.y) then return true end
+  local x, y = a.x, a.y
+  for back = 0, BACK, 10 do
+    for up = 0, LIFT do
+      if a:fits(x - back * side, y - up) then
+        a:warp({ x = x - back * side, y = y - up })
+        a.vx, a.vy = (back > 0 and -2 or 2) * side, -3
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function place(fire)
   local worm = fire.worm
   local side = worm.facing > 0 and 1 or -1
-  spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, 2 * side, -3, false)
+  local s = spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, 2 * side, -3, false)
+  if make_room(s.actor, side) then return end
+  s.alive = false
+  s.actor:remove()
+  local ammo = worm:ammo(ID)
+  if ammo >= 0 then worm:ammo(ID, { set = ammo + 1 }) end
+  wa.sound.play(worm, 120)
+  require("lib/weapon_hint").notice(worm, "No space for the Trampoline!")
 end
 
 -- A map's trampoline (lib/map_props.lua), its bottom on x, y: lifted out of the land first
@@ -146,6 +172,8 @@ weapon.definition = {
 }
 
 function weapon.setup()
+  -- No hint of its own: this readies the window its notice shows in.
+  require("lib/weapon_hint").hint(ID, function() end)
   wa.on.turn_end(function()
     for _, s in ipairs(trampolines) do s.tiring = true end
   end)
