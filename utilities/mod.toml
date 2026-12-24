@@ -673,6 +673,39 @@ default = 1
 label = "Turns to wait"
 description = "How many of its team's turns a dead worm sits out. 0 brings it back at its team's next turn."
 
+# Respawn points: standalone areas where dead worms come back, per team colour or match-wide.
+[[components]]
+id = "core.map_respawns"
+type = "feature"
+name = "Respawn points"
+description = "Brings dead worms back at the respawn points a map puts on it, keeping them hidden and untargetable until their turn delay is up. A map with respawn points adds it automatically."
+entry = "features/map_respawns.lua"
+conflicts = ["core.respawn"]
+
+[[components.map_objects]]
+id = "core.respawn_point"
+label = "Respawn point"
+category = "Zones"
+description = "Where a team colour's dead worms come back on the floor after waiting out their delay. Several points of one colour share its worms; All takes every colour that has no point of its own."
+params = [
+  { key = "size", type = "area", label = "Size", default = [120, 80], min = 20, max = 20000 },
+  { key = "team", type = "choice", label = "Team", choices = ["All", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "All", description = "The team colour that respawns here. All takes every colour that has no respawn point of its own." },
+  { key = "facing", type = "choice", label = "Facing", choices = ["left", "right"], default = "right", description = "Which way the worm looks when it comes back here." },
+  { key = "delay", type = "int", label = "Turns to wait", min = 0, max = 10, default = 1, description = "How many of its team's turns a dead worm sits out before coming back. 0 brings it back at its team's next turn." },
+  { key = "health", type = "int", label = "Health", min = 0, max = 1000, default = 0, description = "The health a worm comes back with. 0 restores the health it started the match with." },
+]
+
+[components.map_objects.preview]
+layers = [
+  { fill = 0x403CE0A0, behind = true, when = { team = "All" } },
+  { fill = 0x50FF4040, behind = true, when = { team = "Red" } },
+  { fill = 0x504060FF, behind = true, when = { team = "Blue" } },
+  { fill = 0x5040E040, behind = true, when = { team = "Green" } },
+  { fill = 0x50FFE040, behind = true, when = { team = "Yellow" } },
+  { fill = 0x50C050FF, behind = true, when = { team = "Purple" } },
+  { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
+]
+
 # Object clearers: areas a map's layer keeps clear of mines, drums, sentries, bees and magnets at the start.
 [[components]]
 id = "core.map_clearers"
