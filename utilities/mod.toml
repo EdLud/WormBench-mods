@@ -1,7 +1,7 @@
 # Core utilities: a collection of features that could fit a diverse set of schemes
 id = "core.utilities"
 name = "Core utilities"
-version = "0.28.5"
+version = "0.28.6"
 author = "WormBench"
 api_version = 5
 format_version = 2
@@ -134,7 +134,7 @@ key = "panel_highlight"
 type = "bool"
 default = false
 label = "Panel highlight"
-description = "A green square marks each weapon on the panel that doesn't end the turn. Leave it off when the scheme has Weapon Use Doesn't End Turn."
+description = "A small green square marks each weapon on the panel that doesn't end the turn. Leave it off when the scheme has Weapon Use Doesn't End Turn."
 
 [[components.options]]
 key = "rope_counter"

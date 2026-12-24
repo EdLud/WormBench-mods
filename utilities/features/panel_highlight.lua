@@ -1,10 +1,12 @@
--- Panel highlight: a green square round each weapon on the panel that doesn't
--- end the turn, and a key above the panel, both fading in as it opens.
+-- Panel highlight: a small green square in the corner of each weapon on the panel
+-- that doesn't end the turn, and a key above the panel, both fading in as it opens.
 
-local GREEN = 0x30A830
+local GREEN = 0x00FF00
 local FADE = 0.25 -- seconds
-local LINE = 2 -- outline thickness, pixels
-local KEY = 12 -- the key's square, pixels
+local MARK = 6 -- the green square, pixels
+local EDGE = 1 -- the black round it, pixels
+local KEY_ROW = 18 -- the key text's top, pixels above the panel
+local KEY_DROP = 4 -- centres the key's square on its text, pixels
 local KEY_TEXT = " = sdet"
 
 local continues = {} -- [weapon id] = true when using it doesn't end the turn
@@ -21,11 +23,12 @@ local function keeps_turn(id)
   return known
 end
 
-local function outline(x, y, size, color)
-  wa.hud.rect{ x = x, y = y, w = size, h = LINE, color = color }
-  wa.hud.rect{ x = x, y = y + size - LINE, w = size, h = LINE, color = color }
-  wa.hud.rect{ x = x, y = y + LINE, w = LINE, h = size - 2 * LINE, color = color }
-  wa.hud.rect{ x = x + size - LINE, y = y + LINE, w = LINE, h = size - 2 * LINE, color = color }
+-- The green square with its top left at x, y, on black.
+local function mark(x, y, alpha)
+  local solid = math.floor(alpha * 255) * 0x1000000
+  local back = MARK + 2 * EDGE
+  wa.hud.rect{ x = x - EDGE, y = y - EDGE, w = back, h = back, color = solid }
+  wa.hud.rect{ x = x, y = y, w = MARK, h = MARK, color = solid + GREEN }
 end
 
 return function()
@@ -37,17 +40,17 @@ return function()
     local panel = wa.panel.stock()
     if not panel then return end
     local alpha = math.min(1, panel.opened / FADE)
-    local color = math.floor(alpha * 255) * 0x1000000 + GREEN
     local left
     for _, cell in ipairs(panel.cells) do
       if not left or cell.x < left then left = cell.x end
       if keeps_turn(cell.weapon) then
-        outline(cell.x - LINE, cell.y - LINE, cell.size + 2 * LINE, color)
+        local corner = cell.size - MARK
+        mark(cell.x + corner, cell.y + corner, alpha)
       end
     end
     if not left then return end
-    local top = panel.y - KEY - 6
-    outline(left - LINE, top, KEY, color)
-    wa.hud.text{ text = KEY_TEXT, x = left - LINE + KEY + 2, y = top, alpha = alpha }
+    local top = panel.y - KEY_ROW
+    mark(left, top + KEY_DROP, alpha)
+    wa.hud.text{ text = KEY_TEXT, x = left + MARK + 2, y = top, alpha = alpha }
   end)
 end

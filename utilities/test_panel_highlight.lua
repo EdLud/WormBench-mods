@@ -47,23 +47,29 @@ end
 frame(nil)
 check("shut panel draws nothing", #rects == 0 and #texts == 0, #rects)
 
--- Open: the rope's four sides and the key's four, with the key's text.
+-- Open: the rope's mark and the key's, each green on black, with the key's text.
 frame(1)
-check("one outlined cell and the key", #rects == 8, #rects)
-check("the rope's outline is round its icon", rects[1].x == 560 and rects[1].y == 331 and rects[1].w == 28, rects[1].x)
-check("the key sits above the panel, at the first column", rects[5].x == 531 and rects[5].y < 300, rects[5].y)
-check("the key text", #texts == 1 and texts[1].text == " = sdet", texts[1] and texts[1].text)
-check("fully faded in", rects[1].color >> 24 == 255 and texts[1].alpha == 1, rects[1].color)
+check("one marked cell and the key", #rects == 4, #rects)
+local back, green = rects[1], rects[2]
+check("the green square fills the icon's bottom right corner",
+  green.x == 580 and green.y == 351 and green.w == 6 and green.h == 6, green.x .. "," .. green.y)
+check("a pixel of black round it", back.x == 579 and back.y == 350 and back.w == 8 and back.h == 8, back.x .. "," .. back.y)
+check("the key sits above the panel, at the first column",
+  rects[4].x == 533 and rects[3].y + rects[3].h < 300, rects[4].y)
+check("the key's square is the same size", rects[4].w == green.w and rects[4].h == green.h, rects[4].w)
+check("the key text", #texts == 1 and texts[1].text == " = sdet" and texts[1].x > rects[3].x + rects[3].w - 1,
+  texts[1] and texts[1].text)
+check("fully faded in", green.color == 0xFF00FF00 and back.color == 0xFF000000 and texts[1].alpha == 1, green.color)
 
 -- Halfway into the fade.
 frame(0.125)
-check("half faded", rects[1].color >> 24 == 127 and math.abs(texts[1].alpha - 0.5) < 1e-9, rects[1].color >> 24)
-check("green", rects[1].color & 0xFFFFFF == 0x30A830, string.format("%x", rects[1].color))
+check("half faded", rects[1].color == 0x7F000000 and rects[2].color == 0x7F00FF00
+  and math.abs(texts[1].alpha - 0.5) < 1e-9, rects[2].color)
 
 -- A weapon whose record can't be read isn't highlighted, and is asked again.
 records["px.missing"] = { handling = { ends_turn = false } }
 frame(1)
-check("a record readable later is highlighted then", #rects == 12, #rects)
+check("a record readable later is highlighted then", #rects == 6, #rects)
 
 if failed > 0 then
   print(("panel highlight: %d failed"):format(failed))
