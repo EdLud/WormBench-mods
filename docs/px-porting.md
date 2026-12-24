@@ -101,8 +101,8 @@ they take no part in Highlander's pools.
   A buffalo charges along the land and explodes on what it hits; the next of
   three pops back up and charges again. Keys 1 to 3 pick which way it goes
   after a collision (straight on, the opposite way, a random way), as in PX;
-  each worm keeps its own pick. **After a collision** sets where every worm
-  starts (PX: straight on).
+  each worm keeps its own pick, straight on until it chooses another. The
+  current pick shows in the weapon hint.
   One that stands still for 10 frames hops forward up to three times, then
   explodes. Its own pack (`px.buffalo`) until 0.20.75.
 
