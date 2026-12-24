@@ -27,12 +27,10 @@ function weapon.setup()
   local FIELD = { range = 120, strength = 12000, max_force = 12, attract_softening = 20, repel_softening = 10 }
   local RING = { max = 60, speed = 0.8, gap = 23, cycle = 69 }
   local BEHIND = 14 -- the field sits this far behind the nose
-  local AHEAD = 8 -- land this far ahead of the nose holds it
-  -- The worm-shaped body reaches 9 pixels above its centre and 6 below, so a missile flying up
-  -- meets a ceiling 3 pixels further off than a floor: the reach grows by that much straight up.
-  local AHEAD_UP = 3
+  local AHEAD = 8 -- land this far ahead of its centre holds it
   local BOUNCE_SPEED, PUNCH_SPEED, PUNCH, PUNCH_DAMAGE = 5, 0.5, 0.3, 5
   local WORM_PUNCH = 0.5 -- a worm takes half the punch PX gave it
+  local SENTRY_PUNCHES = 2 -- Project X punched a sentry for as long as it stayed in the way
   local WEDGED = 12 -- a sentry wedged in a corner, or a worm pinned under the missile, lets it go after this many bumps
   local STICK_SOUND, PUNCH_SOUND = 28, 101
   local SINK, SUNK = 1 / 2, 200
@@ -49,22 +47,21 @@ function weapon.setup()
 
   local function land_ahead(m)
     local dx, dy = wa.math.cos(m.angle), wa.math.sin(m.angle)
-    local reach = AHEAD + AHEAD_UP * math.max(0, -dy)
-    local hit = wa.world.trace({ x0 = m.x, y0 = m.y, x1 = m.x + dx * reach, y1 = m.y + dy * reach,
-      radius = 2, with = { "terrain" } })
+    local hit = wa.world.trace({ x0 = m.x, y0 = m.y, x1 = m.x + dx * AHEAD, y1 = m.y + dy * AHEAD,
+      with = { "terrain" } })
     return hit ~= nil
   end
 
   local function stick(m, a)
-    m.phase, m.ax, m.ay = STUCK, a.x, a.y
+    m.phase, m.ax, m.ay = STUCK, m.x, m.y
     m.ignore_damage = false
     a.gravity = 0
-    a:warp({ x = a.x, y = a.y, vx = 0, vy = 0 })
+    a:warp({ x = m.x, y = m.y, vx = 0, vy = 0 })
     wa.sound.play(a, STICK_SOUND)
   end
 
   local function loosen(m, a)
-    m.phase, m.ignore_damage, m.through = LOOSE, false, nil
+    m.phase, m.ignore_damage = LOOSE, false
     a.gravity = 1
   end
 
@@ -82,9 +79,9 @@ function weapon.setup()
   end
 
   -- The missile's movement passes through a worm it starts inside, so a worm it's fired into
-  -- point blank takes the punch as the missile leaves the launcher. Both bodies are WA's worm
-  -- shape, a 9 x 16 block 4 pixels left of and 9 above the centre: they overlap within 8
-  -- columns and 15 rows.
+  -- point blank takes the punch as the missile leaves the launcher. The missile's body is WA's
+  -- mine shape, 3 pixels either side of its centre and 2 above and below; a worm's reaches 4
+  -- either side, 9 above and 6 below.
   local function point_blank(m, a, firer)
     local speed = math.sqrt(sq(m.vx) + sq(m.vy))
     if speed <= PUNCH_SPEED then return end
@@ -92,7 +89,8 @@ function weapon.setup()
     local vx, vy = punch_of(m.vx, m.vy, speed)
     local punched = false
     for _, w in ipairs(wa.worms.all{ near = { m.x, m.y, 18 } }) do
-      if w.id ~= firer.id and math.abs(math.floor(w.x) - x) <= 8 and math.abs(math.floor(w.y) - y) <= 15 then
+      local dx, dy = math.floor(w.x) - x, math.floor(w.y) - y
+      if w.id ~= firer.id and math.abs(dx) <= 7 and dy >= -8 and dy <= 11 then
         punch_worm(m, a, w, vx, vy)
         punched = true
       end
@@ -112,14 +110,18 @@ function weapon.setup()
     if m.phase ~= FLYING then return end
     local speed = math.sqrt(sq(ev.vx) + sq(ev.vy))
     if ev.other == "land" then
-      -- This frame already turned the missile to the way the land sent it off. It meets the land,
-      -- sticks and shows the angle it flew in at.
-      if speed > 0 then
-        m.angle = wa.math.atan(ev.vy, ev.vx)
+      -- This frame already moved and turned the missile the way the land sent it off. Whether it
+      -- sticks depends on where it met the land and the angle it flew in at, and it stays so.
+      local x, y, angle = m.x, m.y, m.angle
+      m.x, m.y = ev.x, ev.y
+      if speed > 0 then m.angle = wa.math.atan(ev.vy, ev.vx) end
+      if land_ahead(m) then
+        stick(m, a)
         pose(m, a)
+        return
       end
-      if land_ahead(m) then stick(m, a)
-      elseif speed <= BOUNCE_SPEED then loosen(m, a) end
+      m.x, m.y, m.angle = x, y, angle
+      if speed <= BOUNCE_SPEED then loosen(m, a) end
       return
     end
     local kind = ev.other.kind
@@ -140,16 +142,17 @@ function weapon.setup()
       punch_worm(m, a, ev.other, vx, vy)
       wa.sound.play(a, PUNCH_SOUND)
     else
-      -- Project X's sentry stayed in the way: it was punched again every frame the missile
-      -- caught up with it, and flew off hard. Players know it so.
-      local run = m.punched[ev.other.id]
-      run = (run and run.frame == ev.frame - 1) and { n = run.n + 1, frame = ev.frame } or { n = 1, frame = ev.frame }
-      m.punched[ev.other.id] = run
-      if run.n > WEDGED then loosen(m, a); return end -- wedged
-      turrets.projectile_hit(sentry, PUNCH_DAMAGE, vx, vy, a.id)
-      wa.sound.play(a, PUNCH_SOUND)
+      -- A sentry stays in the way and is punched again as the missile catches up with it, so it
+      -- flies off hard, as players know it.
+      local n = (m.punched[ev.other.id] or 0) + 1
+      m.punched[ev.other.id] = n
+      if n > WEDGED then loosen(m, a); return end -- wedged
+      if n <= SENTRY_PUNCHES then
+        turrets.projectile_hit(sentry, PUNCH_DAMAGE, vx, vy, a.id)
+        wa.sound.play(a, PUNCH_SOUND)
+      end
     end
-    m.through = { ev.vx, ev.vy } -- it flies on through
+    a:warp({ x = ev.x, y = ev.y, vx = ev.vx, vy = ev.vy }) -- it flies on through
   end
 
   local function hit(m, a, event)
@@ -163,10 +166,6 @@ function weapon.setup()
 
   local function frame(m, a)
     m.age = m.age + 1
-    if m.through then
-      a:warp({ x = a.x, y = a.y, vx = m.through[1], vy = m.through[2] })
-      m.through = nil
-    end
     if m.phase == STUCK then a:warp({ x = m.ax, y = m.ay, vx = 0, vy = 0 }) end
     if not m.sinking then m.x, m.y, m.vx, m.vy = a.x, a.y, a.vx, a.vy end
     if m.y >= wa.world.water() then
@@ -213,8 +212,8 @@ function weapon.setup()
     m.angle = wa.math.atan(m.vy, m.vx)
     local a = wa.actors.spawn({
       sprite = ART .. (pol < 0 and "magmissile.png" or "magmissile2.png"),
-      x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = worm, gravity = 1,
-      body = { hits = { land = true, worms = true, objects = true }, pushed_by = PUSHED_BY },
+      x = m.x, y = m.y, vx = m.vx, vy = m.vy, owner = worm,
+      body = { physics = "mine", pushed_by = PUSHED_BY },
       on = {
         frame = function(actor) frame(m, actor) end,
         hit = function(actor, event) hit(m, actor, event) end,

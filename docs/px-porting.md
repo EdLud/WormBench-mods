@@ -1044,25 +1044,28 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
   within 36 pixels. It reddens as the turn's worm nears.
 - **Magnetic Missile** (_Kilburn): a magnet fired like a bazooka, its field
   14 pixels behind its nose: range 120, three turns, 20 health, a 40 blast.
-  It sticks where it hits the land nose first (8 pixels ahead of it are
-  land; up to 11 as it points up, since its worm-shaped body reaches 9
-  pixels above its centre and 6 below), at the angle it flew in at: the contact arrives after WA's frame,
-  which has already turned the missile to the way the land sent it off, so
-  the contact turns it back to its speed going in. It bounces off the land
-  faster than 5, and comes loose on a melee hit or
+  WA moves it as a mine (`body.physics = "mine"`), as PX's `CMagnetMissile`
+  is a `CMine`: it bounces off what it hits with 60% of its speed. On a
+  plain body, which has no bounce, it slid straight down the wall it hit
+  (Orange's report, 2026-12-23).
+  It sticks where it hits the land nose first (land on the line 8 pixels
+  ahead of its centre), at the angle and place it hit: the contact arrives
+  after WA's frame, which has already bounced the missile, so the contact
+  puts it back. A shallower hit faster than 5 bounces off and flies on nose
+  first; a slower one tumbles. It comes loose on a melee hit or
   once the land behind it is gone. Faster than 0.5 it punches a worm or a
   sentry and flies on through: the push is 0.3 of its speed, and its
   upward part is 0.3 of (its downward speed minus its speed), so what it
   hits goes up over it, and the most when the missile flies level or up.
   A worm is punched once, as WA's hit took the worm out of PX's missile's
   way, and with half that push. WA's movement passes through a body the
-  missile starts inside, so a worm it's fired into point blank (the two
-  worm-shaped bodies within 8 columns and 15 rows) takes the punch as the
+  missile starts inside, so a worm it's fired into point blank (its
+  mine-shaped body touching the worm's) takes the punch as the
   missile leaves the launcher, and the missile flies on. A sentry was a mine to PX and stayed in
   the way, so PX punched it again on every frame the missile caught up
   with it, and it flew off hard.
-  Players play with that bug, so the port keeps it: here a sentry is
-  punched on each frame in a row the missile runs into it, and after 12
+  Players play with that bug, so the port keeps it, but a missile punches
+  a sentry twice at most (three threw it too hard). After 12 bumps
   the missile comes loose, so a sentry wedged in a corner can't hold it
   forever. Each punch does 5 damage, as PX's did, and switches a sentry
   off for the turn.

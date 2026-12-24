@@ -1919,7 +1919,7 @@ do
   M.solid, M.gravity = nil, nil
 end
 
-print("Magnetic Missile: lifts a worm once, flies on; punches a sentry each frame it catches it")
+print("Magnetic Missile: lifts a worm once, flies on; punches a sentry twice")
 do
   new_match()
   local field = wa.magnetism.field
@@ -1937,32 +1937,33 @@ do
     return a, function(ev) a.spec.on.contact(a, ev) end
   end
   local a, contact = fire()
-  contact({ other = enemy, vx = 10, vy = 0, frame = 5, first = true })
+  check("WA moves it as a mine, which bounces", a.spec.body.physics == "mine")
+  a.vx, a.vy = -6, 0 -- WA bounced it off the worm
+  contact({ other = enemy, x = 150, y = 100, vx = 10, vy = 0, frame = 5, first = true })
   check("a worm is pushed on and up by half PX's share of the speed, for 5 damage",
     enemy.knock and near(enemy.knock[1], 1.5) and near(enemy.knock[2], -1.5) and enemy.hp == 95,
     enemy.knock and (enemy.knock[1] .. "," .. enemy.knock[2]))
   check("the missile then flies through that worm", a.ignored_worms[enemy.id] == true)
-  a.vx, a.vy = 0, 0 -- WA stopped it on the worm
-  a.spec.on.frame(a)
-  check("with the speed it hit at", a.vx == 10 and a.vy == 0)
+  check("from where it hit, with the speed it hit at", a.x == 150 and a.y == 100 and a.vx == 10 and a.vy == 0)
   -- 2026-12-14 replay: a missile coming down on a worm standing on the ground punched it every
   -- frame, 185 damage, and never settled, so WA never ended the turn.
   enemy.knock, enemy.hp = nil, 100
-  for f = 6, 17 do contact({ other = enemy, vx = 5, vy = 7, frame = f, first = false }) end
+  for f = 6, 17 do contact({ other = enemy, x = 150, y = 100, vx = 5, vy = 7, frame = f, first = false }) end
   check("a worm still under it isn't punched again", enemy.knock == nil and enemy.hp == 100)
-  contact({ other = enemy, vx = 5, vy = 7, frame = 18, first = false })
   a.vx, a.vy = 0, 0
+  contact({ other = enemy, x = 150, y = 100, vx = 5, vy = 7, frame = 18, first = false })
   a.spec.on.frame(a)
   check("after 12 bumps it drops loose on the worm, not pushed on", a.vx == 0 and a.vy == 0 and enemy.hp == 100)
 
   M.solid = function(_, y) return y >= 110 end
   a, contact = fire()
-  a.x, a.y, a.vx, a.vy = 140, 105, 10, 0 -- WA stopped it on the floor and slid it along
+  a.x, a.y, a.vx, a.vy = 146, 104, 9.6, -3 -- WA bounced it off the floor and moved it on
   a.spec.on.frame(a)
-  contact({ other = "land", vx = 10, vy = 5, x = 139, y = 104, frame = 20, first = true })
+  contact({ other = "land", vx = 10, vy = 5, x = 139, y = 107, frame = 20, first = true })
   local landed = (math.deg(math.atan(5, 10)) + 90) % 360
   check("it sticks in the land at the angle it flew in at, not the way the land sent it off",
     near(a.angle, landed) and a.gravity == 0, tostring(a.angle))
+  check("and where it met the land", a.x == 139 and a.y == 107 and a.vx == 0 and a.vy == 0, a.x .. "," .. a.y)
   a.spec.on.frame(a)
   check("and keeps that angle", near(a.angle, landed), tostring(a.angle))
   -- 2026-12-10 16.50.13 replay: shot down while stuck, its own blast reached its hit as it
@@ -1980,19 +1981,37 @@ do
     a.dead and gravity_in_boom == 0, tostring(gravity_in_boom))
   M.solid = function(_, y) return y >= 110 end
 
-  -- A ceiling 10 pixels over the centre, where the worm-shaped body's top meets it.
+  -- Orange's report: a missile that didn't stick slid straight down the land. It takes WA's bounce.
+  local function glance(vx, vy)
+    local m, hit = fire()
+    m.x, m.y, m.vx, m.vy = 146, 106, vx * 0.96, -vy * 0.6
+    m.spec.on.frame(m)
+    hit({ other = "land", vx = vx, vy = vy, x = 139, y = 107, frame = 20, first = true })
+    return m
+  end
+  a = glance(10, 1.5)
+  check("a shallow hit on the floor bounces off", a.gravity ~= 0 and a.x == 146 and near(a.vx, 9.6) and near(a.vy, -0.9))
+  a.vx, a.vy = 9, 3
+  a.spec.on.frame(a)
+  check("and flies on nose first", near(a.angle, (math.deg(math.atan(3, 9)) + 90) % 360), tostring(a.angle))
+  a = glance(4, 0.6)
+  local turned = a.angle
+  a.spec.on.frame(a)
+  check("slower than 5 it tumbles", a.gravity ~= 0 and near(a.vx, 3.84) and not near(a.angle, turned))
+
+  -- A ceiling 3 pixels over the centre, where the mine-shaped body's top meets it.
   M.solid = function(_, y) return y < 90 end
   local function into_ceiling(vx, vy)
     local m, hit = fire()
-    m.x, m.y, m.vx, m.vy = 140, 100, 0, 0 -- WA stopped it on the ceiling
+    m.x, m.y, m.vx, m.vy = 140, 94, 0, 2 -- WA bounced it off the ceiling
     m.spec.on.frame(m)
-    hit({ other = "land", vx = vx, vy = vy, x = 140, y = 100, frame = 30, first = true })
+    hit({ other = "land", vx = vx, vy = vy, x = 140, y = 92, frame = 30, first = true })
     return m
   end
   check("it sticks in a ceiling it flies straight up into", into_ceiling(0, -6).gravity == 0)
   check("and in one it hits steeply, 60 degrees up", into_ceiling(6 * math.cos(math.rad(60)), -6 * math.sin(math.rad(60))).gravity == 0)
-  check("a glancing hit, 20 degrees up, glances off",
-    into_ceiling(6 * math.cos(math.rad(20)), -6 * math.sin(math.rad(20))).gravity ~= 0)
+  check("a glancing hit, 10 degrees up, glances off",
+    into_ceiling(6 * math.cos(math.rad(10)), -6 * math.sin(math.rad(10))).gravity ~= 0)
   M.solid = nil
 
   local owner = worm(17)
@@ -2001,26 +2020,29 @@ do
   local body, state = require("lib/shared").sentry_gun.place({ worm = owner })
   for _ = 1, 60 do body.on(body) end
   local planted = state.planted
-  state.health, state.max_health = 1000, 1000 -- outlasts the 12 punches
+  state.health, state.max_health = 1000, 1000 -- outlasts the punches
   a, contact = fire()
-  contact({ other = body, vx = 10, vy = 0, frame = 100, first = true })
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 100, first = true })
   check("a planted sentry takes the same punch, 5 damage and is switched off",
     planted and near(body.vx, 3) and near(body.vy, -3) and not state.planted and state.health == state.max_health - 5
       and state.disabled,
     body.vx .. "," .. body.vy)
-  contact({ other = body, vx = 10, vy = 0, frame = 101, first = false })
-  check("and again on every frame the missile is still against it", near(body.vx, 6) and near(body.vy, -6)
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 101, first = false })
+  check("and once more as the missile catches up with it", near(body.vx, 6) and near(body.vy, -6)
     and state.health == state.max_health - 10,
     body.vx .. "," .. body.vy)
-  for f = 102, 111 do contact({ other = body, vx = 10, vy = 0, frame = f, first = false }) end
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 102, first = false })
+  check("not a third time", near(body.vx, 6) and near(body.vy, -6) and state.health == state.max_health - 10
+    and a.vx == 10, body.vx .. "," .. body.vy)
+  for f = 103, 111 do contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = f, first = false }) end
   local vx = body.vx
-  contact({ other = body, vx = 10, vy = 0, frame = 112, first = false })
-  check("a sentry wedged against it for 12 frames lets the missile drop", body.vx == vx)
-  contact({ other = body, vx = 10, vy = 0, frame = 113, first = false })
-  check("loose, it punches no more", body.vx == vx and state.health == 1000 - 12 * 5)
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 112, first = false })
+  check("a sentry wedged against it for 12 frames lets the missile drop", body.vx == vx and a.gravity == 1)
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 113, first = false })
+  check("loose, it punches no more", body.vx == vx and state.health == 1000 - 2 * 5)
   a, contact = fire()
   state.health = 5
-  contact({ other = body, vx = 10, vy = 0, frame = 200, first = true })
+  contact({ other = body, x = 290, y = 100, vx = 10, vy = 0, frame = 200, first = true })
   check("a punch that takes its last health blows the sentry up",
     body.dead and require("lib/shared").sentry_gun.state[body.id] == nil)
   wa.magnetism.field = field
@@ -2037,11 +2059,11 @@ do
   require("weapons/magnetic_missile").setup()
   local shooter, inside, edge, clear = worm(16), worm(17), worm(32), worm(33)
   for _, w in ipairs(worms) do w.x, w.y = 5000, 5000 end
-  -- The missile starts at 110, 100: its worm-shaped body meets one within 8 columns and 15 rows.
+  -- The missile starts at 110, 100: its mine-shaped body meets a worm's within 7 columns, 8 rows up and 11 down.
   shooter.x, shooter.y = 100, 100
   inside.x, inside.y = 112.5, 109.3
-  edge.x, edge.y = 118.9, 85.2
-  clear.x, clear.y = 119, 100
+  edge.x, edge.y = 117.9, 92.2
+  clear.x, clear.y = 118, 100
   M.spawned = {}
   require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 12, vy = 0 })
   local a = M.spawned[#M.spawned]
