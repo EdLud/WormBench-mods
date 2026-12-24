@@ -721,6 +721,12 @@ and activity, including between turns. Missiles, worms, mines, crates, oil drums
 Electromagnets and flames don't; the last two weren't traversed by PX's
 active Portal Gun loop.
 
+Not in PX: as the worm whose turn it is comes within 50 pixels of a portal's
+opening, a line curving out of it to the other portal fades in, brightest at
+the opening
+(`lib/portal_line.lua`, for the Portal Gun's portals, a map's portals and a
+map's teleports that shine). It is hidden along with an invisible worm.
+
 `lib/portals.lua` owns pairs, placement, reentry suppression, swept crossings
 and clearance. It accepts configurable dimensions, placement offset, grace,
 velocity and clearance functions, and a transport callback. Its default

@@ -303,7 +303,9 @@ function weapon.setup()
         end
       end
     end
+    local draw_lines = wa.draw.ribbon and require("lib/portal_line").portals(network)
     wa.on.draw(function()
+      if draw_lines then draw_lines() end
       -- Drawing only, so any order: it decides which of two portals that
       -- overlap is on top, on this screen.
       for _, pair in pairs(network.pairs) do

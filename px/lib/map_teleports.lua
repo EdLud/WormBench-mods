@@ -11,7 +11,8 @@
 -- A teleport sends to the one its `link` names; one that names none sends back to the last teleport on the map
 -- that names it, and an exit-only one sends nowhere. A linked teleport shines on the land behind it, opposite
 -- the side it opens to (within 40 px of its middle), along that side of it: its colour fading out 20 px away
--- from the land, flickering.
+-- from the land, flickering. A line shows the worm whose turn it is where a teleport that shines sends it, as it comes
+-- near one (lib/portal_line.lua), from the middle of its shine.
 
 local crossing = require("lib/portals").crossing
 
@@ -36,7 +37,11 @@ local function teleport(o)
   local exit_x, exit_y = cx, cy
   if axis == "x" then exit_x = a.x1 + (a.w // 3) * (way > 0 and 2 or 1)
   else exit_y = a.y1 + (a.h // 3) * (way > 0 and 2 or 1) end
+  -- Where the line to another teleport ends: the middle of the edge toward the land, then the land itself once found.
+  local draw_x, draw_y = (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2
+  if axis == "x" then draw_x = way > 0 and a.x1 or a.x2 else draw_y = way > 0 and a.y1 or a.y2 end
   return {
+    draw_x = draw_x, draw_y = draw_y, nx = axis == "x" and way or 0, ny = axis == "y" and way or 0,
     index = o.index, named_as = o.name, name = o.name ~= "" and o.name or "a teleport", link = p.link or "",
     x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2, w = a.w, h = a.h, x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2,
     axis = axis, side = way, exit_x = exit_x, exit_y = exit_y,
@@ -75,6 +80,21 @@ local function link(list)
   for _, t in ipairs(list) do
     if not t.linked then wa.log("Map teleports: " .. t.name .. " sends nowhere and nothing sends to it") end
   end
+end
+
+-- The lines' links: a teleport that sends and shines, and the one it sends to; two that send to each other share one.
+-- `both` marks a link whose second end sends back along it.
+local function links(senders)
+  local out, shared = {}, {}
+  for _, t in ipairs(senders) do
+    if t.shine and not shared[t] then
+      local to = t.target
+      local both = to.target == t and to.shine ~= nil
+      if both then shared[to] = true end
+      out[#out + 1] = { t, to, both = both }
+    end
+  end
+  return out
 end
 
 -- At install: `objects` are wa.map.objects("px.teleport"). Returns the teleports, nil without any.
@@ -175,6 +195,17 @@ function M.install(objects)
     end)
   end
 
+  local lines = links(senders)
+  if #lines > 0 and wa.on.draw and wa.draw.ribbon then
+    local line = require("lib/portal_line")
+    wa.on.draw(line.new(function() return lines end, function(l, i, worm)
+      if i == 2 and not l.both then return false end
+      local out = came_out[worm.id]
+      if out and wa.world.frame() - out < GRACE then return false end
+      return held[worm.id] ~= l[i] or not inside(l[i], worm.x, worm.y)
+    end, function(l, i) return l[i].shine or l[1].shine end))
+  end
+
   if #shining > 0 and wa.on.draw then
     wa.assets.load({ sprites = { SHINE }, gpu_prefix = ART })
     local traced = false
@@ -188,9 +219,11 @@ function M.install(objects)
           -- The band, clockwise from its top left, 2 px into the land and SHINE_HEIGHT out from it.
           local x1, y1, x2, y2 = t.x1, t.y1, t.x2, t.y2
           if dx == 0 then
+            t.draw_y = hit.y
             local y = hit.y + 2 * dy
             y1, y2 = math.min(y, y - SHINE_HEIGHT * dy), math.max(y, y - SHINE_HEIGHT * dy)
           else
+            t.draw_x = hit.x
             local x = hit.x + 2 * dx
             x1, x2 = math.min(x, x - SHINE_HEIGHT * dx), math.max(x, x - SHINE_HEIGHT * dx)
           end

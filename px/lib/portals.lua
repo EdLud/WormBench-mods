@@ -99,6 +99,15 @@ end
 -- The groups with a pair, in order: wa.sorted(self.pairs), kept as pairs are placed.
 function Network:groups() return self.order end
 
+-- Whether a pair carries what goes in: both ends placed, not closed, not down from an EMP.
+function Network:open(pair)
+  return pair.active and not pair.emp and pair[1] ~= nil and pair[2] ~= nil
+end
+-- The portal `body` came out of, while it's still in it: that one won't send it until it leaves.
+function Network:held(body)
+  local last = self.last_exit[identity(body)]
+  return last and inside(last, body.x, body.y) and last or nil
+end
 function Network:active(group, on)
   local pair = self.pairs[group]
   if pair then pair.active = on ~= false end
@@ -143,7 +152,7 @@ function Network:move(body)
   local entry, exit, best
   for _, group in ipairs(self.order) do
     local pair = self.pairs[group]
-    if pair.active and not pair.emp and pair[1] and pair[2] then
+    if self:open(pair) then
       for colour = 1, 2 do
         local p = pair[colour]
         local t = crossing(p, x, y, vx, vy)

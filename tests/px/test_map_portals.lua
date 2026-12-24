@@ -49,7 +49,12 @@ local pairs_list = mp.pairs_of(map)
 check("two pairs: A and B, E and F (F names no one, E names it)", #pairs_list == 2
   and pairs_list[1][1].name == "A" and pairs_list[1][2].name == "B"
   and pairs_list[2][1].name == "E" and pairs_list[2][2].name == "F", #pairs_list)
-check("C and D are left out and logged", #logs == 2, table.concat(logs, " | "))
+check("C and D are left out and logged", #logs == 2 and logs[1]:find("C's partner A is in another pair", 1, true)
+  and logs[2]:find("D has no partner", 1, true), table.concat(logs, " | "))
+logs = {}
+local later = mp.pairs_of({ portal(1, "G", "", 100, 400, 270), portal(2, "H", "G", 900, 200, 90) })
+check("a portal named by a later one is in its pair, with nothing logged", #later == 1 and #logs == 0,
+  table.concat(logs, " | "))
 
 local net = mp.install(map, false)
 check("the art loads when the Portal Gun isn't placed", #loads == 1 and loads[1].gpu_prefix == "sprites/portal_gun/")
@@ -63,6 +68,27 @@ check("E opens right out of a wall", e.dir == 7, e.dir)
 check("the pairs are open", net.pairs[1].active and net.pairs[2].active)
 for _, f in ipairs(hooks.frame) do f() end
 check("the network ticks", net.age == 1, net.age)
+
+-- Their line to the other side, drawn as the Portal Gun's is (test_portals.lua has its rules).
+do
+  local ribbons, draws, frame = 0, {}, 0
+  wa.on.draw = function(f) draws[#draws + 1] = f end
+  wa.depth = { OBJECTS = 0xE0000, EFFECTS = 0xC0000 }
+  wa.world.frame = function() frame = frame + 1; return frame end
+  wa.draw = { fraction = function() return 0 end, ribbon = function() ribbons = ribbons + 1 end,
+    brush = function() return { box = function() end } end }
+  local worm = { id = 1, kind = "worm", turn = true, hp = 100, x = 500, y = 100 }
+  wa.worms = { all = function() return { worm } end }
+  hooks.turn_start = {}
+  mp.install(map, true)
+  for _, f in ipairs(hooks.turn_start) do f() end
+  for _ = 1, 5 do draws[1]() end
+  check("no line away from the portals", ribbons == 0, ribbons)
+  worm.x, worm.y = 100, 350
+  for _ = 1, 5 do draws[1]() end
+  check("a line to the other side near one", ribbons > 0)
+  wa.on.draw = nil
+end
 
 logs, loads = {}, {}
 check("no pairs, no network", mp.install({ portal(1, "A", "", 1, 1, 270) }, false) == nil and #loads == 0)

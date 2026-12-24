@@ -16,15 +16,20 @@ local function pairs_of(portals)
   end
   for _, o in ipairs(portals) do
     local other = by_name[o.params.link]
-    if used[o.index] then
-      -- already in a pair
-    elseif not other or other == o then
-      wa.log("Map portals: " .. (o.name ~= "" and o.name or "a portal") .. " has no partner on the map; left out")
-    elseif used[other.index] then
-      wa.log("Map portals: " .. o.name .. "'s partner " .. other.name .. " is in another pair already; left out")
-    else
+    if other and other ~= o and not used[o.index] and not used[other.index] then
       used[o.index], used[other.index] = true, true
       out[#out + 1] = { o, other }
+    end
+  end
+  -- Once every pair is made: a portal that names no partner can be named by a later one.
+  for _, o in ipairs(portals) do
+    if not used[o.index] then
+      local name, other = o.name ~= "" and o.name or "a portal", by_name[o.params.link]
+      if other and other ~= o then
+        wa.log("Map portals: " .. name .. "'s partner " .. other.name .. " is in another pair already; left out")
+      else
+        wa.log("Map portals: " .. name .. " has no partner on the map; left out")
+      end
     end
   end
   return out
@@ -96,7 +101,9 @@ function M.install(portals, gun)
       end
       brush:box(x, y, w, h, angle or 0, frame or 0, colour, visibility)
     end
+    local draw_lines = wa.draw.ribbon and require("lib/portal_line").portals(network)
     wa.on.draw(function()
+      if draw_lines then draw_lines() end
       for _, pair in pairs(network.pairs) do
         for colour = 1, 2 do
           local p = pair[colour]

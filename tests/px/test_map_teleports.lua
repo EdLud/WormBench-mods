@@ -279,5 +279,64 @@ check("no teleport sends missiles: only worms are watched", #move_kinds == 1 and
 reset()
 check("no teleports, nothing installed", mt.install({}) == nil and #hooks.body_move == 0)
 
+-- The line to where a teleport sends the turn's worm, near one.
+do
+  reset()
+  local ribbons = {}
+  wa.depth.OBJECTS = 0xE0000
+  wa.draw.fraction = function() return 0 end
+  wa.draw.ribbon = function(r)
+    local a, b = r.points[2], r.points[#r.points - 1]
+    ribbons[#ribbons + 1] = { x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y, c1 = a.color & 0xFFFFFF, c2 = b.color & 0xFFFFFF, alpha = a.color >> 24 }
+  end
+  local worm = body(40, 0, 500)
+  wa.worms = { all = function() return { worm } end }
+  mt.install({
+    teleport(1, "A", "B", 200, 500, 30, 20),                                -- A and B: each other's
+    teleport(2, "B", "A", 600, 500, 30, 20, { colour = 0xFF0000 }),
+    teleport(3, "One", "Out", 1000, 500, 30, 20),                           -- one way
+    teleport(4, "Out", "", 1400, 500, 30, 20, { exit_only = true }),
+    teleport(5, "Hidden", "A", 1800, 500, 30, 20, { shine = false }),       -- doesn't show itself
+  })
+  check("the line's glow loads", loads[2] and loads[2].sprites[1] == "sprites/map_sentry/glow.png")
+  -- What's drawn once the line has settled with the worm at x.
+  local function at(x, y)
+    worm.x, worm.y = x, y or 500
+    for _ = 1, 10 do
+      now, ribbons = now + 1, {}
+      for _, f in ipairs(hooks.draw) do f() end
+    end
+    return ribbons
+  end
+  check("no line over 50 px from the opening", #at(134) == 0)
+  local far, near = at(140)[1], at(180)[1]
+  check("within 50 px the line runs from A to B, brighter nearer", far and near and near.x1 == 200 and near.x2 == 600
+    and near.alpha > far.alpha)
+  check("each end has its teleport's colour", near and near.c1 == 0x40A0FF and near.c2 == 0xFF0000)
+  check("from B back to A it's the same one line", #at(620) == 2 and ribbons[1].x1 == 200 and ribbons[1].x2 == 600)
+  check("with no land found it runs from the bottom edge", ribbons[1].y1 == 510 and ribbons[1].y2 == 510, ribbons[1].y1)
+  check("a one-way teleport has it at the way in", #at(990) == 2 and ribbons[1].x2 == 1400)
+  check("and not at the way out", #at(1390) == 0)
+  check("a teleport that doesn't shine isn't given away", #at(1800) == 0)
+  at(0)
+  worm.x = 200
+  move(worm)
+  check("none for a second after a trip, nor while still in the exit", worm.x == 600 and #at(600, worm.y) == 0)
+  now = now + 50
+  check("still none in the exit after the second", #at(600, worm.y) == 0)
+  check("back once the worm is out of it", #at(620) == 2)
+  reset()
+  mt.install({
+    teleport(1, "A", "B", 200, 970, 200, 40), -- its bottom edge is 10 px above the floor
+    teleport(2, "B", "A", 600, 990, 30, 20),
+  })
+  for _, f in ipairs(hooks.frame) do f() end
+  worm.id = 41
+  check("over land it runs from the middle of the shine, on the land", #at(200, 970) == 2 and ribbons[1].x1 == 200
+    and ribbons[1].y1 == floor_y and ribbons[1].y2 == floor_y, ribbons[1] and ribbons[1].y1)
+  worm.turn = false
+  check("only for the worm whose turn it is", #at(200) == 0)
+end
+
 if failed > 0 then error(failed .. " map teleport checks failed") end
 print("map teleports: all checks passed")

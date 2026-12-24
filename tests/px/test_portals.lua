@@ -312,3 +312,41 @@ assert(planted and math.abs(planted.nx-1)<1e-6 and math.abs(planted.ny)<1e-6
 obstruction, next_hit = false, nil
 assert(Portals.direction(0.9695, 0.245)==7, "no gap between sides 7 and 8")
 print("Portal Gun: placement, controls, air aim, transport, visibility across turns and PX effects passed")
+-- The line to the other side: from 50 pixels off a portal's opening, brightest at it, for the turn's worm alone.
+do
+  local ribbons = {}
+  wa.assets = { load = function(spec) assert(spec.sprites[1]=="sprites/map_sentry/glow.png") end }
+  wa.draw.ribbon = function(r)
+    local a, b = r.points[2], r.points[#r.points-1]
+    for i = 2, #r.points do assert(r.points[i].u > r.points[i-1].u, "the engine draws nothing for a strip whose u doesn't change") end
+    assert(r.points[1].x == a.x + r.points[1].width / 2 and r.points[#r.points].x == b.x - b.width / 2, "a round tip into the land at each end")
+    ribbons[#ribbons+1] = { x1=a.x, y1=a.y, x2=b.x, y2=b.y, alpha=a.color>>24, visibility=r.visibility }
+  end
+  local lined = pair() -- openings 40 x 50 round (90,100) and (410,100)
+  local walker = body("worm",41,300,100,0,0); walker.turn = true
+  worms = {walker}
+  local draw = require("lib/portal_line").portals(lined)
+  -- The strength once it has settled there, 0 with no line.
+  local function alpha_at(x, y)
+    walker.x, walker.y = x, y
+    for _=1,10 do frame=frame+1; ribbons={}; draw() end
+    return ribbons[1] and ribbons[1].alpha or 0
+  end
+  assert(alpha_at(300,100)==0, "far from both: no line")
+  assert(alpha_at(339,100)==0 and alpha_at(341,100)>0, "starts 50 pixels from the opening")
+  local far, near, at = alpha_at(350,100), alpha_at(375,100), alpha_at(390,100)
+  assert(0<far and far<near and near<at, "brighter the closer")
+  assert(#ribbons==2 and ribbons[1].x1==100 and ribbons[1].x2==400 and ribbons[1].y1==100, "one line, portal to portal")
+  assert(ribbons[1].visibility==walker, "an invisible worm's line is hidden with it")
+  assert(alpha_at(160,100)<alpha_at(120,100), "from the other end too")
+  alpha_at(390,100); walker.x=300; frame=frame+1; ribbons={}; draw()
+  assert(ribbons[1] and ribbons[1].alpha<at, "fades out rather than cutting off")
+  alpha_at(390,100); lined:emp(true); assert(alpha_at(390,100)==0, "none under an EMP"); lined:emp(false)
+  lined:active(0,false); assert(alpha_at(390,100)==0, "none while closed"); lined:active(0,true)
+  walker.taken=true; assert(alpha_at(390,100)==0, "none for a worm in a vehicle"); walker.taken=nil
+  walker.x, walker.y, walker.vx = 90, 100, 8; assert(lined:move(walker))
+  assert(alpha_at(410,100)==0, "none from the portal it just came out of")
+  walker.x, walker.vx = 450, 0; lined:move(walker)
+  assert(alpha_at(431,100)>0, "back once it has left it")
+  walker.turn=false; assert(alpha_at(431,100)==0, "only the worm whose turn it is")
+end
