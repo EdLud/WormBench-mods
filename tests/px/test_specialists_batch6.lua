@@ -162,9 +162,9 @@ turn_worm=thrower
 function thrower:ammo(id,n)if n then log.ammo[#log.ammo+1]={id,n} end return self.endless and -1 or 0 end
 trampoline.definition.on_fire({worm=thrower})
 local t=log.spawned[#log.spawned]
-check(t.x==103 and t.y==94 and t.vx==2 and t.vy==-3 and t.spec.persist and t.spec.body.hits.land
+check(t.x==103 and t.y==94 and t.vx==1.2 and t.vy==-3 and t.spec.persist and t.spec.body.hits.land
   and t.spec.gravity==1,
-  "Trampoline: thrown from the worm's x+3, y-12, 2 across and 3 up; it lands")
+  "Trampoline: thrown from the worm's x+3, y-12, 1.2 across and 3 up; it lands")
 local function hit_by(o)t.spec.on.touched(t,{other=o})end
 local jumper={kind="worm",state="jumping",x=90,vx=0,vy=4}
 hit_by(jumper)
@@ -228,13 +228,19 @@ local function throw_in(fits)
   return log.spawned[#log.spawned]
 end
 local low=throw_in(function(_,y)return y<=91 end)
-check(low.x==103 and low.y==91 and low.vx==2 and low.vy==-3,"Trampoline: starting in the ground, it's lifted out and thrown on")
+check(low.x==103 and low.y==91 and low.vx==1.2 and low.vy==-3,"Trampoline: starting in the ground, it's lifted out and thrown on")
 local walled=throw_in(function(x)return x<=85 end)
-check(walled.x==83 and walled.y==94 and walled.vx==-2 and walled.vy==-3,"Trampoline: a wall in front: thrown backwards")
+check(walled.x==83 and walled.y==94 and walled.vx==-1.8 and walled.vy==-3,"Trampoline: a wall in front: thrown backwards")
 thrower.facing=-1
 walled=throw_in(function(x)return x>=115 end)
-check(walled.x==117 and walled.vx==2,"Trampoline: so it is facing left")
+check(walled.x==117 and walled.vx==1.8,"Trampoline: so it is facing left")
 thrower.facing=1
+for _,st in ipairs({"jumping","jump_falling"}) do
+  thrower.state=st
+  local far=throw_in(nil)
+  check(far.vx==2 and far.vy==-3,"Trampoline: "..st..": thrown 2 across, stronger than standing")
+end
+thrower.state=nil
 local refunds,told=#log.ammo,#log.messages
 local none=throw_in(function()return false end)
 check(not none.alive and log.ammo[refunds+1][1]=="px.trampoline" and log.ammo[refunds+1][2].set==1 and #log.messages==told+1 and log.sounds[#log.sounds]==120,

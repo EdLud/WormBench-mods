@@ -14,6 +14,10 @@ local TIRES_AFTER = 250 -- inactive_timer_limit: frames after a turn ends
 local LOOP_WINDOW = 125 -- loop_timer_limit
 local LOOP_JUMPS = 10 -- loop_jumps_limit: off past twice this
 local HALF = 6
+local OUT, UP = 1.2, 3 -- the throw's speed: it lands just clear of a standing worm
+local OUT_JUMP = 2 -- across from a jump, as PX's; more speed up would rise with the worm and throw it
+local JUMPING = { jumping = true, jump_falling = true }
+local OUT_BACK = 1.8 -- across when thrown backwards off a wall: slower, it stopped against the worm
 local LIFT = 16 -- the most a trampoline is lifted out of the land it starts in
 local BACK = 50 -- the most a thrown one starts behind its place, off a wall in front
 
@@ -115,14 +119,14 @@ end
 
 -- Moves a trampoline that starts in land to where it can move: up, or back off a wall in
 -- front, thrown backwards from there. Left in the land it hung on the worm.
-local function make_room(a, side)
+local function make_room(a, side, out)
   if a:fits(a.x, a.y) then return true end
   local x, y = a.x, a.y
   for back = 0, BACK, 10 do
     for up = 0, LIFT do
       if a:fits(x - back * side, y - up) then
         a:warp({ x = x - back * side, y = y - up })
-        a.vx, a.vy = (back > 0 and -2 or 2) * side, -3
+        a.vx, a.vy = (back > 0 and -OUT_BACK or out) * side, -UP
         return true
       end
     end
@@ -133,8 +137,9 @@ end
 local function place(fire)
   local worm = fire.worm
   local side = worm.facing > 0 and 1 or -1
-  local s = spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, 2 * side, -3, false)
-  if make_room(s.actor, side) then return end
+  local out = JUMPING[worm.state] and OUT_JUMP or OUT
+  local s = spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, out * side, -UP, false)
+  if make_room(s.actor, side, out) then return end
   s.alive = false
   s.actor:remove()
   local ammo = worm:ammo(ID)
