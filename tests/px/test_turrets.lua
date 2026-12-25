@@ -544,5 +544,21 @@ do
   check("a third, 10 frames later, has its own", setups(c) == 1, setups(c))
 end
 
+print("PyroMan's turrets: refused where there's no room")
+do
+  local t = planted("flame_turret")
+  local buried = M.worm(5, 1, 0, 500, 300)
+  buried.sounds, buried.stock = {}, 2
+  function buried:ammo(_, change)
+    if change then self.stock = change.set end
+    return self.stock
+  end
+  M.solid = function() return true end
+  local bodies = #M.actors
+  check("no turret in solid land", t.place({ worm = buried }) == nil and #M.actors == bodies)
+  check("the charge comes back", buried.stock == 3, buried.stock)
+  check("WA's can't-fire sound", #buried.sounds == 1 and buried.sounds[1] == 120, table.concat(buried.sounds, " "))
+end
+
 if failed > 0 then error(failed .. " FAILED") end
 print("PyroMan's turrets: placing, targets, lobbed aim, reloads, each weapon, damage and drawing: ALL PASS")

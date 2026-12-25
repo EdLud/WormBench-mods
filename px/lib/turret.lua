@@ -302,6 +302,7 @@ end
 -- Frames after a sentry plays a sound in which no sentry plays it again: sentries
 -- placed, woken or firing together sound like one, not all of them at once.
 local SOUND_GAP_FRAMES = 10
+local CANT_FIRE = 120 -- WA's sound for a weapon it refuses
 local played = {}
 
 -- Every sentry and turret sound goes through here (a file or WA's sound number).
@@ -871,6 +872,7 @@ function turret.new(cfg)
       local ammo = worm:ammo(t.weapon)
       if ammo >= 0 then worm:ammo(t.weapon, { set = ammo + 1 }) end
       wa.log("Sentry: no clear placement within " .. t.placement_reach .. "px; charge refunded")
+      play(worm, CANT_FIRE)
       return nil
     end
     -- dropped from a vehicle, it keeps some of the worm's speed
