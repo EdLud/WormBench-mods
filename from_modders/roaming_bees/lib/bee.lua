@@ -755,6 +755,13 @@ end
 
 local HAT = { blend = "alpha", depth = HAT_DEPTH, points = { {}, {}, {}, {} } }
 local hatHooked = false
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
 
 local HAT_STOP_DIFF = 4
 local HAT_REGROW_FRAMES = 130
@@ -828,6 +835,11 @@ local function drawHats()
       end
       HAT.sprite = M.HAT
       HAT.color = TEAM_COLOUR[s.colour] or 0xFFFFFFFF
+      if supports_tint() then
+        HAT.visibility, HAT.tint = a, true
+      else
+        HAT.visibility, HAT.tint = nil, nil
+      end
       wa.draw.quad(HAT)
     end
   end

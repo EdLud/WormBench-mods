@@ -55,28 +55,39 @@ function turret.any_near(watch, cx, cy, reach)
   return false
 end
 
+local rider_art = require("lib/rider_art")
+
 -- One sprite drawn many times a frame, for wa.on.draw: a brush and a list of boxes,
 -- filled by `put` and drawn at once by `flush`.
 local MAX_BOXES = 4096 -- brush:boxes' limit a call
 local Batch = {}
 Batch.__index = Batch
 
-function turret.batch(sprite, depth, blend)
-  return setmetatable({ sprite = sprite, depth = depth, blend = blend or "alpha", list = {}, count = 0 }, Batch)
+function turret.batch(sprite, depth, blend, tint)
+  return setmetatable({
+    sprite = sprite, depth = depth, blend = blend or "alpha", tint = tint == true,
+    list = {}, count = 0, vis = nil,
+  }, Batch)
 end
 
 function Batch:flush()
   if self.count == 0 then return end
   if not self.brush then
-    self.brush = wa.draw.brush{ sprite = self.sprite, depth = self.depth, blend = self.blend }
+    local spec = { sprite = self.sprite, depth = self.depth, blend = self.blend }
+    self.brush = self.tint and rider_art.tint_brush(spec) or wa.draw.brush(spec)
   end
-  self.brush:boxes(self.list, self.count)
+  self.brush:boxes(self.list, self.count, self.vis)
   self.count = 0
+  self.vis = nil
 end
 
 -- A `w` x `h` box centred on (`x`, `y`), turned `angle` radians clockwise.
-function Batch:put(x, y, w, h, angle, frame, color)
-  if self.count == MAX_BOXES then self:flush() end
+-- When `tint` is enabled and supported, changing `vis` flushes the batch so
+-- each entity inherits its own `.tint`.
+function Batch:put(x, y, w, h, angle, frame, color, vis)
+  local use_vis = (self.tint and rider_art.supports_tint()) and vis or nil
+  if self.count > 0 and (self.count == MAX_BOXES or use_vis ~= self.vis) then self:flush() end
+  self.vis = use_vis
   local i, list = self.count * 7, self.list
   list[i + 1], list[i + 2], list[i + 3], list[i + 4] = x, y, w, h
   list[i + 5], list[i + 6], list[i + 7] = angle, frame, color
@@ -700,27 +711,28 @@ function turret.new(cfg)
 
   -- Each sprite's boxes for the frame, drawn in the order the layers were made.
   local layers = {}
-  function t.layer(sprite, depth, blend)
-    local b = turret.batch(sprite, depth, blend)
+  function t.layer(sprite, depth, blend, tint)
+    local b = turret.batch(sprite, depth, blend, tint)
     layers[#layers + 1] = b
     return b
   end
   local WHITE = 0xFFFFFFFF
   local BASE, BARREL, GUN, FLARE, LIGHT, LABELS
   if not cfg.draw then
-    BASE = t.layer(t.art.base, wa.depth.BEHIND_TERRAIN)
-    if t.art.barrel then BARREL = t.layer(t.art.barrel, t.head_depth + 1) end
-    GUN = t.layer(t.art.gun, t.head_depth)
+    BASE = t.layer(t.art.base, wa.depth.BEHIND_TERRAIN, nil, true)
+    if t.art.barrel then BARREL = t.layer(t.art.barrel, t.head_depth + 1, nil, true) end
+    GUN = t.layer(t.art.gun, t.head_depth, nil, true)
     if t.art.flare then FLARE = t.layer(t.art.flare, t.head_depth, "add") end
-    LIGHT = t.layer(t.art.light, t.head_depth - 1)
+    LIGHT = t.layer(t.art.light, t.head_depth - 1, nil, true)
     LABELS = t.layer(health_label.SHEET, t.head_depth - 2)
   end
   local function draw_sentry(s)
-    BASE:put(s.x + 1, s.y - 9, 64, 64, 0, 0, WHITE)
+    local vis = s.body
+    BASE:put(s.x + 1, s.y - 9, 64, 64, 0, 0, WHITE, vis)
     local x, y, angle = s.x, s.y - t.muzzle_up, (90 - s.angle) % 360
     local r = math.rad(angle)
     local pose = (s.firing or s.recoil > 0) and (1 + ((s.anim // 3) % 2)) or 0
-    if BARREL then BARREL:put(x, y, 144, 144, r, pose, WHITE) end
+    if BARREL then BARREL:put(x, y, 144, 144, r, pose, WHITE, vis) end
     local tint = 0xFF000000 | turret.tint(t, s)
     if t.art.turns then
       -- pre-turned head (tools/bake_turret_rotations.py): the nearest angle's frame, drawn upright;
@@ -728,15 +740,15 @@ function turret.new(cfg)
       local turn = math.floor(angle * t.art.turns / 360 + 0.5) % t.art.turns
       local row = t.art.barrel and 0 or pose
       local size = t.art.gun_size or 144
-      GUN:put(x, y, size, size, 0, row * t.art.turns + turn, tint)
+      GUN:put(x, y, size, size, 0, row * t.art.turns + turn, tint, vis)
     else
-      GUN:put(x, y, 144, 144, r, t.art.barrel and (s.side < 0 and 1 or 0) or pose, tint)
+      GUN:put(x, y, 144, 144, r, t.art.barrel and (s.side < 0 and 1 or 0) or pose, tint, vis)
     end
     if FLARE then FLARE:put(x, y, 144, 144, r, pose == 1 and 1 or 0, WHITE) end
     local rgb, flash = status(s)
     if flash and (s.tick % 30) >= 15 then rgb = (rgb & 0xFEFEFE) >> 1 end
     local lx, ly = -7 * math.cos(r) + 3 * math.sin(r), -7 * math.sin(r) - 3 * math.cos(r)
-    LIGHT:put(x + lx, y + ly - 4, 5, 5, 0, 0, 0xFF000000 | rgb)
+    LIGHT:put(x + lx, y + ly - 4, 5, 5, 0, 0, 0xFF000000 | rgb, vis)
     health_label.add(LABELS, s.health, s.max_health, x, y - label_clearance + 20)
   end
   local draw = cfg.draw and function(s) cfg.draw(t, s) end or draw_sentry

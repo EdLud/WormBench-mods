@@ -12,6 +12,15 @@ function M.sized()
   return sized
 end
 
+local tint_ok
+-- Whether brushes and quads accept `tint = true` and actor/object `visibility`.
+function M.supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
 -- A brush whose draws glow as their worm's tint does, where the DLL has
 -- `glow` (after 1.0.0); a plain brush on 1.0.0.
 function M.brush(spec)
@@ -19,6 +28,18 @@ function M.brush(spec)
   local ok, brush = pcall(wa.draw.brush, spec)
   if ok then return brush end
   spec.glow = nil
+  return wa.draw.brush(spec)
+end
+
+-- A brush whose draws inherit full `.tint` (rgb/smooth_add/light/glow) from
+-- their `visibility` entity, where the DLL supports `tint`; plain otherwise.
+function M.tint_brush(spec)
+  if M.supports_tint() then
+    spec.tint = true
+    local ok, brush = pcall(wa.draw.brush, spec)
+    if ok then return brush end
+    spec.tint = nil
+  end
   return wa.draw.brush(spec)
 end
 

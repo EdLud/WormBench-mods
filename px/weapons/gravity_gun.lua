@@ -477,6 +477,7 @@ local function render_gun()
       points = { { p.x - half, p.y - half }, { p.x + half, p.y - half },
         { p.x + half, p.y + half }, { p.x - half, p.y + half } } })
   end
+  local tint_ok = require("lib/rider_art").supports_tint()
   for _, w in ipairs(wa.worms.all()) do
     local s = states[w.id]
     if s and s.ghost and s.ax then
@@ -484,8 +485,10 @@ local function render_gun()
       local c, sn = math.cos(ang) * 35, math.sin(ang) * 35
       local flip = w.facing < 0 and -1 or 1
       local function at(u, v) v = v * flip; return { w.x + u * c - v * sn, w.y + u * sn + v * c } end
-      wa.draw.quad({ sprite = ART .. "gravity_gun_aiming2_ghost.png", frame = 0, depth = wa.depth.WORMS - 1,
-        points = { at(-1, -1), at(1, -1), at(1, 1), at(-1, 1) } })
+      local q = { sprite = ART .. "gravity_gun_aiming2_ghost.png", frame = 0, depth = wa.depth.WORMS - 1,
+        points = { at(-1, -1), at(1, -1), at(1, 1), at(-1, 1) } }
+      if tint_ok then q.visibility, q.tint = w, true end
+      wa.draw.quad(q)
     end
   end
 end

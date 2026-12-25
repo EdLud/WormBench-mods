@@ -32,6 +32,33 @@ local function drawn()
   return sized
 end
 
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
+local function make_tint_brush(sheet, depth)
+  local spec = { sprite = sheet, depth = depth }
+  if supports_tint() then
+    spec.tint = true
+    local ok, b = pcall(wa.draw.brush, spec)
+    if ok then return b end
+    spec.tint = nil
+  end
+  return wa.draw.brush(spec)
+end
+
+local function find_missile(id)
+  if not (supports_tint() and wa.missiles and wa.missiles.all) then return nil end
+  for _, ms in ipairs(wa.missiles.all()) do
+    if ms.id == id then return ms end
+  end
+  return nil
+end
+
 local quad = {}
 
 function M.cyclical_frame(phase, anim_speed, num_frames)
@@ -75,7 +102,7 @@ function M.flight(ctx, opts)
   local follow = {}
   local spin_ang = {}
   local cycl_phase = {}
-  local brush = drawn() and wa.draw.brush{ sprite = opts.sheet, depth = z }
+  local brush = drawn() and make_tint_brush(opts.sheet, z)
 
   local function gone(id)
     return function(b)
@@ -168,7 +195,8 @@ function M.flight(ctx, opts)
     if not w then return end
     local t = wa.draw.fraction()
     local hw, hh = w * scale / 2, h * scale / 2
-    for _, f in pairs(follow) do
+    local want_vis = supports_tint()
+    for id, f in pairs(follow) do
       if f.rot then
         local x, y = f.x + (f.x - f.px) * t, f.y + (f.y - f.py) * t
         local l, c, sn = f.mirror and -hw or hw, math.cos(f.rot), math.sin(f.rot)
@@ -177,7 +205,8 @@ function M.flight(ctx, opts)
         quad[5], quad[6] = x + l * c - hh * sn, y + l * sn + hh * c
         quad[7], quad[8] = x - l * c - hh * sn, y - l * sn + hh * c
         quad[9], quad[10] = f.frame, 0xFFFFFFFF
-        brush:quads(quad, 1)
+        if want_vis and not f.missile then f.missile = find_missile(id) end
+        brush:quads(quad, 1, want_vis and f.missile or nil)
       end
     end
   end)

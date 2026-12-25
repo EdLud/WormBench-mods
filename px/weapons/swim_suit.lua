@@ -409,7 +409,7 @@ function weapon.setup()
   local shown_x, shown_y = {}, {}
   if wa.on.draw then
     -- Made once: a box drawn with it every frame makes no tables.
-    local RING = wa.draw.brush{ sprite = "sprites/swim_suit/ring.png", depth = SWIM_RING_DEPTH }
+    local RING = rider_art.brush{ sprite = "sprites/swim_suit/ring.png", depth = SWIM_RING_DEPTH }
     -- The swimmer in the worm's place, glowing as the worm does; its art
     -- faces left, as WA's worms do: mirrored while the worm faces right.
     local BODY = {

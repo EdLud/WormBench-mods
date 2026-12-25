@@ -332,15 +332,15 @@ if wa.on and wa.on.draw then
     if not BATCH then
       local turret = require("lib/turret")
       local depth = wa.depth.TERRAIN - 1
-      BATCH = { neutral = turret.batch(SHEET.neutral, depth) }
-      for i = 0, 5 do BATCH[i] = turret.batch(SHEET[i], depth) end
+      BATCH = { neutral = turret.batch(SHEET.neutral, depth, nil, true) }
+      for i = 0, 5 do BATCH[i] = turret.batch(SHEET[i], depth, nil, true) end
       BATCH.on_screen = turret.on_screen
     end
     local left, top, right, bottom = BATCH.on_screen(REACH)
     local now = wa.world.frame()
     local worms
     for _, f in ipairs(flags) do
-      local x, y, mirror = f.x, f.y, false
+      local x, y, mirror, carrier = f.x, f.y, false, nil
       local show = f.state ~= "gone"
       if f.state == "carried" then
         if not worms then
@@ -350,14 +350,14 @@ if wa.on and wa.on.draw then
         local w = worms[f.carrier]
         if w then
           local facing = w.facing or 1
-          x, y, mirror = w.x - 5 * facing, w.y - 4, facing == 1
+          x, y, mirror, carrier = w.x - 5 * facing, w.y - 4, facing == 1, w
         end
       end
       if show and (not left or (x >= left and x <= right and y >= top and y <= bottom)) then
         local sheet = BATCH[f.team == nil and "neutral" or f.team]
         local cx = mirror and (x + FOOT_X - W / 2) or (x - FOOT_X + W / 2)
         local frame = (now // ANIM + f.index * 7) % FRAMES
-        sheet:put(cx, y - FOOT_Y + H / 2, mirror and -W or W, H, 0, frame, 0xFFFFFFFF)
+        sheet:put(cx, y - FOOT_Y + H / 2, mirror and -W or W, H, 0, frame, 0xFFFFFFFF, carrier)
       end
     end
     BATCH.neutral:flush()

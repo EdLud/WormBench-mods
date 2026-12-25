@@ -240,6 +240,8 @@ function weapon.setup()
     if w > 0 then rect(x + 2, y + 2, w, BAR_H - 4, 0xFF000000 + PURPLE) end
   end)
 
+  local rider_art = require("lib/rider_art")
+  local tint_ok = rider_art.supports_tint()
   wa.on.draw(function()
     if not link or link.phase == "delay" then return end
     local host = worm_by_id(link.host)
@@ -249,8 +251,10 @@ function weapon.setup()
     local frame = math.min(frames - 1, math.max(0, math.floor(link.pos * frames)))
     local x, y, h = host.x, host.y, 30
     local l = link.facing > 0 and h or -h -- the art faces left: mirrored facing right
-    wa.draw.quad{ sprite = sheet, frame = frame, depth = wa.depth.WORMS,
+    local q = { sprite = sheet, frame = frame, depth = wa.depth.WORMS,
       points = { { x + l, y - h }, { x - l, y - h }, { x - l, y + h }, { x + l, y + h } } }
+    if tint_ok then q.visibility, q.tint = host, true end
+    wa.draw.quad(q)
   end)
 end
 

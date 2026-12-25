@@ -43,13 +43,16 @@ weapon.definition = {
 }
 
 function weapon.setup()
+  local tint_ok=require("lib/rider_art").supports_tint()
   wa.on.draw(function()
     for _,s in ipairs(platforms) do
       if s.alive and s.actor.id~=0 then
         local x,y=s.actor.x,s.actor.y
-        wa.draw.quad{sprite=ART..(s.health>20 and "platform_sprite.png" or "platform_broken.png"),
+        local q={sprite=ART..(s.health>20 and "platform_sprite.png" or "platform_broken.png"),
           frame=0,color=s.colour,depth=wa.depth.TERRAIN-1,
           points={{x-70,y-10},{x+70,y-10},{x+70,y+10},{x-70,y+10}}}
+        if tint_ok then q.visibility,q.tint=s.actor,true end
+        wa.draw.quad(q)
       end
     end
   end)

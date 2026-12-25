@@ -81,12 +81,14 @@ end
 
 local W, H = 48 * DRAW_SCALE / 2, 160 * DRAW_SCALE / 2
 
-local function quad(sheet, x, y, color, mirror)
+local function quad(sheet, x, y, color, mirror, vis)
   local l, r = x - W, x + W
   if mirror then l, r = r, l end
   local top, bottom = y + DRAW_DY - H, y + DRAW_DY + H
-  wa.draw.quad({ points = { { l, top }, { r, top }, { r, bottom }, { l, bottom } },
-    sprite = sheet, color = color, depth = wa.depth.OBJECTS })
+  local q = { points = { { l, top }, { r, top }, { r, bottom }, { l, bottom } },
+    sprite = sheet, color = color, depth = wa.depth.OBJECTS }
+  if vis then q.visibility, q.tint = vis, true end
+  wa.draw.quad(q)
 end
 
 local function argb(a, r, g, b)
@@ -96,6 +98,7 @@ end
 
 function weapon.setup()
   bombs = {}
+  local tint_ok = require("lib/rider_art").supports_tint()
   require("lib/turn_controls").register(ID, { fire = moor })
   wa.on.draw(function()
     local turn
@@ -108,8 +111,9 @@ function weapon.setup()
           local d = math.sqrt((a.x - turn.x) ^ 2 + (a.y - turn.y) ^ 2) - 14
           if d <= NEAR then red, blue = 50 + (NEAR - d) * 1.5, 125 - (NEAR - d) end
         end
-        quad(BOMB, a.x, a.y, argb(250, red, 50, blue), b.mirror)
-        quad(CHAIN, a.x, a.y, argb(250, 50, 50, 125), false)
+        local vis = tint_ok and a or nil
+        quad(BOMB, a.x, a.y, argb(250, red, 50, blue), b.mirror, vis)
+        quad(CHAIN, a.x, a.y, argb(250, 50, 50, 125), false, vis)
       end
     end
     -- Where the bomb will go, while the turn's swimmer holds it.

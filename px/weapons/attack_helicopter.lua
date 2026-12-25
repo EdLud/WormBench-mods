@@ -396,16 +396,18 @@ return {
     end
     local CASING = wa.sprites.key(ART .. "casing.png")
     local BULLET_SHEET = wa.sprites.key(BULLET)
-    local AIM = wa.draw.brush{ sprite = wa.sprites.key(ART .. "aim.png"), depth = wa.depth.OBJECTS + 1 }
-    local GUN = wa.draw.brush{ sprite = wa.sprites.key(ART .. "gun.png"), depth = wa.depth.OBJECTS }
+    local tint_ok = rider_art.supports_tint()
+    local AIM = rider_art.tint_brush{ sprite = wa.sprites.key(ART .. "aim.png"), depth = wa.depth.OBJECTS + 1 }
+    local GUN = rider_art.tint_brush{ sprite = wa.sprites.key(ART .. "gun.png"), depth = wa.depth.OBJECTS }
     wa.on.draw(function()
       -- The worm aiming from the body and its gun, at the body's drawn place.
       for _, h in pairs(helis) do
         local b = h.body
         if h.aim_angle and b.alive then
           local gx, by = b.x + (h.right and 5 or -5), b.y
-          rider_art.draw(AIM, nil, gx - 2, by + 6, 60, 60, h.worm_frame, h.aim_angle, h.aim_mirror)
-          rider_art.draw(GUN, nil, gx, by + 12, 90, 90, h.firing and 1 or 0, h.gun_angle, h.gun_mirror)
+          local vis = tint_ok and b or nil
+          rider_art.draw(AIM, vis, gx - 2, by + 6, 60, 60, h.worm_frame, h.aim_angle, h.aim_mirror)
+          rider_art.draw(GUN, vis, gx, by + 12, 90, 90, h.firing and 1 or 0, h.gun_angle, h.gun_mirror)
         end
       end
       local now, f = wa.world.frame(), wa.draw.fraction()

@@ -317,12 +317,28 @@ function electrical.setup()
           end
         end
       end
+      local tint_ok = require("lib/rider_art").supports_tint()
+      local tazed_quad = tint_ok and wa.draw.quad and {
+        points = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        blend = "alpha", depth = ELECTRIC_DEPTH, color = 0xFFFFFFFF, tint = true,
+      } or nil
       for key, hold in pairs(tazed) do
         local worm = find_target(key)
         if worm and seen(worm.x, worm.y) then
           local x, y = worm.x, worm.y
           local h = 30
-          square(hold.sheet, math.floor(wa.draw.random() * 4), "alpha", 0xFFFFFFFF, ELECTRIC_DEPTH, x, y, h, h)
+          local frame = math.floor(wa.draw.random() * 4)
+          if tazed_quad then
+            local p = tazed_quad.points
+            p[1][1], p[1][2] = x - h, y - h
+            p[2][1], p[2][2] = x + h, y - h
+            p[3][1], p[3][2] = x + h, y + h
+            p[4][1], p[4][2] = x - h, y + h
+            tazed_quad.sprite, tazed_quad.frame, tazed_quad.visibility = hold.sheet, frame, worm
+            wa.draw.quad(tazed_quad)
+          else
+            square(hold.sheet, frame, "alpha", 0xFFFFFFFF, ELECTRIC_DEPTH, x, y, h, h)
+          end
           glow(x, y, 128 * (0.4 + 0.3 * wa.draw.random()), colour(255, 80, 100, 255))
         end
       end

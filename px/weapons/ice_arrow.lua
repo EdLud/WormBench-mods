@@ -70,14 +70,17 @@ function weapon.setup()
   if wa.on.draw then
     local DEPTH = 0x50001 -- the depth WA draws arrows at (ArrowEntity::render)
     local ICE = 0xB4FFFFFF -- PX's 180 opacity
-    local brush = wa.draw.brush{ sprite = ARROW, depth = DEPTH }
+    local rider_art = require("lib/rider_art")
+    local tint_ok = rider_art.supports_tint()
+    local brush = rider_art.tint_brush{ sprite = ARROW, depth = DEPTH }
     wa.on.draw(function()
       local twice = wa.world.frame() % 10 == 0
       for _, a in ipairs(wa.arrows.all()) do
         if a.weapon == ID then
           if a.visible then a.visible = false end
-          brush:box(a.x, a.y, 60, 60, 0, a.frame, ICE)
-          if twice then brush:box(a.x, a.y, 60, 60, 0, a.frame, ICE) end
+          local vis = tint_ok and a or nil
+          brush:box(a.x, a.y, 60, 60, 0, a.frame, ICE, vis)
+          if twice then brush:box(a.x, a.y, 60, 60, 0, a.frame, ICE, vis) end
         end
       end
     end)

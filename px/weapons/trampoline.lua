@@ -193,8 +193,10 @@ function weapon.setup()
       else table.remove(trampolines, i) end
     end
   end)
-  local TRAMP = wa.draw.brush{ sprite = ART .. "tramp.png", depth = wa.depth.OBJECTS }
-  local JUMPED = wa.draw.brush{ sprite = ART .. "jumptramp.png", depth = wa.depth.OBJECTS }
+  local rider_art = require("lib/rider_art")
+  local tint_ok = rider_art.supports_tint()
+  local TRAMP = rider_art.tint_brush{ sprite = ART .. "tramp.png", depth = wa.depth.OBJECTS }
+  local JUMPED = rider_art.tint_brush{ sprite = ART .. "jumptramp.png", depth = wa.depth.OBJECTS }
   local health_label = require("lib/sentry_health")
   health_label.install()
   wa.on.draw(function()
@@ -203,7 +205,7 @@ function weapon.setup()
       local a = s.actor
       if s.alive and a.alive then
         local brush = now <= s.jumped and JUMPED or TRAMP
-        brush:box(a.x, a.y - HALF + 4, 70, 32)
+        brush:box(a.x, a.y - HALF + 4, 70, 32, 0, nil, nil, tint_ok and a or nil)
         if not s.unbreakable then
           health_label.draw(s.health, HEALTH, a.x, a.y - HALF, wa.depth.OBJECTS - 2)
         end

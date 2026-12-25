@@ -375,21 +375,23 @@ function M.install(opts)
   end)
 
   -- A square `size * scale` wide, at phase `p` of its `frames`.
-  local function quad(brush, size, frames, x, y, p, angle, scale, alpha, tint)
+  local function quad(brush, size, frames, x, y, p, angle, scale, alpha, tint, vis)
     local d = size * scale
-    brush:box(x, y, d, d, angle, math.floor((p % 1) * frames), (alpha << 24) | (tint or 0xFFFFFF))
+    brush:box(x, y, d, d, angle, math.floor((p % 1) * frames), (alpha << 24) | (tint or 0xFFFFFF), vis)
   end
 
   if wa.on.draw then
     -- Each kind's brushes, made once: the drums draw every frame and make
     -- no tables.
+    local rider_art = require("lib/rider_art")
+    local tint_ok = rider_art.supports_tint()
     local BODY_DEPTH = z(16)
     local LOOKS = {}
     for kind, k in pairs(KINDS) do
       local look = { body = {}, extras = {} }
-      for i = 1, 4 do look.body[i] = wa.draw.brush{ sprite = SHEETS .. kind .. i .. ".png", depth = BODY_DEPTH } end
+      for i = 1, 4 do look.body[i] = rider_art.tint_brush{ sprite = SHEETS .. kind .. i .. ".png", depth = BODY_DEPTH } end
       for i, e in ipairs(k.extras) do
-        look.extras[i] = wa.draw.brush{ sprite = e.sheet or (SHEETS .. kind .. "_" .. e[1] .. ".png"), depth = z(e[4]) }
+        look.extras[i] = rider_art.tint_brush{ sprite = e.sheet or (SHEETS .. kind .. "_" .. e[1] .. ".png"), depth = z(e[4]) }
       end
       LOOKS[kind] = look
     end
@@ -422,13 +424,13 @@ function M.install(opts)
               ey = ey + math.sin(a * 3) * e.orbit[2]
             end
             quad(look.extras[i], size[1], size[2], ex, ey,
-              e[7](a, sparks), e[8] and e[8](a) or 0, e[5], e[6], e.tint)
+              e[7](a, sparks), e[8] and e[8](a) or 0, e[5], e[6], e.tint, tint_ok and drum or nil)
           end
           local dent = 0
           if drum.max_damage and drum.max_damage > 0 then
             dent = math.min(3, (drum.damage * 4) // drum.max_damage)
           end
-          quad(look.body[dent + 1], 90, 20, x, y, a, 0, k.scale, 255)
+          quad(look.body[dent + 1], 90, 20, x, y, a, 0, k.scale, 255, nil, tint_ok and drum or nil)
         end
       end
       for _, p in ipairs(particles) do

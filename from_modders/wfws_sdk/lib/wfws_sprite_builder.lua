@@ -1102,7 +1102,14 @@ local HOLD_OPAQUE = 0xFFFFFFFF
 
 local function hold_make_brush(sheet, blend)
   if not sheet then return nil end
-  return wa.draw.brush{ sprite = sheet, blend = blend or "alpha", depth = HOLD_DEPTH }
+  local spec = { sprite = sheet, blend = blend or "alpha", depth = HOLD_DEPTH }
+  if spec.blend ~= "add" then
+    spec.tint = true
+    local ok, brush = pcall(wa.draw.brush, spec)
+    if ok then return brush end
+    spec.tint = nil
+  end
+  return wa.draw.brush(spec)
 end
 
 -- `hold_quad` colours the box from an alpha, because `brush:box` takes

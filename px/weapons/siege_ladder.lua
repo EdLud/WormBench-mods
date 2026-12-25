@@ -357,29 +357,37 @@ function weapon.setup()
   -- the land and the sea (occluded_by); a climbing worm's hands over the ladder, mirrored
   -- facing right, hidden where the worm is. A DLL without occluded_by (it has no
   -- wa.hud.reserve either) draws the ladder behind the terrain, and so the worms.
+  local rider_art = require("lib/rider_art")
+  local tint_ok = rider_art.supports_tint()
   local over = wa.hud and wa.hud.reserve and { "terrain", "water" }
-  local ladder_brush = wa.draw.brush{ sprite = RUNG_ART, depth = over and wa.depth.FRONT - 1 or wa.depth.TERRAIN,
+  local ladder_brush = rider_art.tint_brush{ sprite = RUNG_ART, depth = over and wa.depth.FRONT - 1 or wa.depth.TERRAIN,
     occluded_by = over or nil }
-  local hands_brush = wa.draw.brush{ sprite = HANDS, depth = over and wa.depth.FRONT - 2 or wa.depth.WORMS - 1,
+  local hands_brush = rider_art.brush{ sprite = HANDS, depth = over and wa.depth.FRONT - 2 or wa.depth.WORMS - 1,
     occluded_by = over or nil }
   local quad, rungs = {}, {}
   local MOST_BOXES = 4096 -- brush:boxes' most in one call
   wa.on.draw(function()
-    -- Every ladder's rungs in one list, from the foot up, seven numbers a box.
+    -- Every ladder's rungs: batched when tint inheritance is unavailable,
+    -- else flushed per ladder so each inherits its actor's `.tint`.
     local n = 0
     for _, l in ipairs(ladders) do
       local a = l.actor
       if a.alive then
         local colour = TINT[l.alliance] or 0xFFFFFFFF
+        if tint_ok then n = 0 end
         for i = 0, l.rungs - 1 do
           if n == MOST_BOXES then
-            ladder_brush:boxes(rungs, n)
+            ladder_brush:boxes(rungs, n, tint_ok and a or nil)
             n = 0
           end
           local at = n * 7
           rungs[at + 1], rungs[at + 2], rungs[at + 3], rungs[at + 4] = a.x, a.y + SINK - RUNG * (i + 0.5), W, RUNG
           rungs[at + 5], rungs[at + 6], rungs[at + 7] = 0, i % RUNG_FRAMES, colour
           n = n + 1
+        end
+        if tint_ok and n > 0 then
+          ladder_brush:boxes(rungs, n, a)
+          n = 0
         end
       end
     end

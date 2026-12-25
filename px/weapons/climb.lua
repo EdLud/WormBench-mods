@@ -187,9 +187,10 @@ function weapon.setup()
 
   -- The climbing worm: Project X's masked body and its two claws on the wall,
   -- mirrored facing right, hidden where the worm is.
-  local body = wa.draw.brush{ sprite = MASK, depth = wa.depth.WORMS }
-  local near_claw = wa.draw.brush{ sprite = CLAW, depth = wa.depth.WORMS - 2 }
-  local far_claw = wa.draw.brush{ sprite = CLAW, depth = wa.depth.WORMS - 1 }
+  local rider_art = require("lib/rider_art")
+  local body = rider_art.brush{ sprite = MASK, depth = wa.depth.WORMS }
+  local near_claw = rider_art.brush{ sprite = CLAW, depth = wa.depth.WORMS - 2 }
+  local far_claw = rider_art.brush{ sprite = CLAW, depth = wa.depth.WORMS - 1 }
   local quad = {}
   local function draw(brush, worm, x, y, w, h, frame)
     local l, t = w / 2 * worm.facing, h / 2 -- the art faces left: its left edge on the facing side

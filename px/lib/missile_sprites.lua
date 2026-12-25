@@ -154,18 +154,27 @@ if DRAWN then
 
   -- Each missile's art at its sheet's size, moved on between frames as an
   -- actor would be.
+  local tint_ok = rider_art.supports_tint()
   local brushes = {}
+  local function find_missile(id)
+    if not (tint_ok and wa.missiles and wa.missiles.all) then return nil end
+    for _, ms in ipairs(wa.missiles.all()) do
+      if ms.id == id then return ms end
+    end
+    return nil
+  end
   wa.on.draw(function()
     local t = wa.draw.fraction()
-    for _, f in pairs(flying) do
+    for id, f in pairs(flying) do
       local brush = brushes[f.sheet]
       if not brush then
-        brush = wa.draw.brush{ sprite = f.sheet, depth = HOLD_DEPTH }
+        brush = rider_art.tint_brush{ sprite = f.sheet, depth = HOLD_DEPTH }
         brushes[f.sheet] = brush
       end
       local w, h = brush.width, brush.height
       if w and f.angle then
-        rider_art.draw(brush, nil, f.x + (f.x - f.px) * t, f.y + (f.y - f.py) * t,
+        if tint_ok and not f.missile then f.missile = find_missile(id) end
+        rider_art.draw(brush, tint_ok and f.missile or nil, f.x + (f.x - f.px) * t, f.y + (f.y - f.py) * t,
           w * f.scale, h * f.scale, f.frame, f.angle, f.mirror, f.color)
       end
     end

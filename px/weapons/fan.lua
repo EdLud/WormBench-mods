@@ -496,11 +496,12 @@ function weapon.setup()
 
   if wa.on.draw and wa.draw.quad then
     health_label.install()
+    local tint_ok = require("lib/rider_art").supports_tint()
     local D = wa.depth.OBJECTS
     local QUAD = { points = { {0, 0}, {0, 0}, {0, 0}, {0, 0} } }
     -- A `w` x `h` frame centred on (x, y), its x axis turned to `angle`
     -- radians and mirrored when `flip` is -1.
-    local function put(sheet, index, x, y, w, h, angle, flip, color, depth, blend)
+    local function put(sheet, index, x, y, w, h, angle, flip, color, depth, blend, vis)
       local c, s = wa.math.cos(angle), wa.math.sin(angle)
       local ux, uy = c * w / 2 * flip, s * w / 2 * flip
       local vx, vy = -s * h / 2, c * h / 2
@@ -511,6 +512,11 @@ function weapon.setup()
       p[4][1], p[4][2] = x - ux + vx, y - uy + vy
       QUAD.sprite, QUAD.frame, QUAD.color = sheet, index, color
       QUAD.depth, QUAD.blend = depth, blend or "alpha"
+      if tint_ok and vis then
+        QUAD.visibility, QUAD.tint = vis, true
+      else
+        QUAD.visibility, QUAD.tint = nil, nil
+      end
       wa.draw.quad(QUAD)
     end
 
@@ -528,14 +534,14 @@ function weapon.setup()
       local ay = anchor_y(f)
       local flip = (not f.vertical and f.side < 0) and -1 or 1
       local body = f.sinking and 0xFF5A5AF0 or nil
-      put(ART .. (f.vertical and "body_vertical.png" or "body.png"), 0, art_x(f), ay - 1, SIZE, SIZE, 0, flip, body, D + 3)
+      put(ART .. (f.vertical and "body_vertical.png" or "body.png"), 0, art_x(f), ay - 1, SIZE, SIZE, 0, flip, body, D + 3, nil, f.a)
       local bx, by = blade_at(f)
       local angle = f.vertical and -HALF_PI or 0
       local blade = f.grate and SIZE or SIZE * 1.25
       if f.speed > 0 then
-        put(ART .. "blade.png", math.floor(f.cycle * 4) % 4, bx, by, blade, blade, angle, flip, tint(f), D + 2)
+        put(ART .. "blade.png", math.floor(f.cycle * 4) % 4, bx, by, blade, blade, angle, flip, tint(f), D + 2, nil, f.a)
       else
-        put(ART .. "blade_idle.png", 0, bx, by, blade, blade, angle, flip, tint(f), D + 2)
+        put(ART .. "blade_idle.png", 0, bx, by, blade, blade, angle, flip, tint(f), D + 2, nil, f.a)
       end
       local scale = 32 * SCALE * f.arrow_scale
       local reach = f.arrow_distance
@@ -549,7 +555,7 @@ function weapon.setup()
           put(ART .. "arrow.png", 0, bx + f.side * dist, by, scale, scale, 0, flip, color, D + 1, "add")
         end
       end
-      if f.grate then put(ART .. "grate.png", 0, bx, by, SIZE, SIZE, angle, flip, body, D) end
+      if f.grate then put(ART .. "grate.png", 0, bx, by, SIZE, SIZE, angle, flip, body, D, nil, f.a) end
       if not f.sinking then health_label.draw(f.health, HEALTH, art_x(f), ay - 17, D - 2) end
     end
 

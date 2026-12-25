@@ -213,17 +213,23 @@ end
 
 if wa.on.draw and wa.draw.quad then
   local draw_warned = false
+  local tint_ok = wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
   local QUAD = {
     points = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
     blend = "alpha", depth = DEPTH,
   }
-  local function square(sprite, frame, blend, color, x, y, half)
+  local function square(sprite, frame, blend, color, x, y, half, vis)
     local p = QUAD.points
     p[1][1], p[1][2] = x - half, y - half
     p[2][1], p[2][2] = x + half, y - half
     p[3][1], p[3][2] = x + half, y + half
     p[4][1], p[4][2] = x - half, y + half
     QUAD.sprite, QUAD.frame, QUAD.blend, QUAD.color = sprite, frame, blend, color
+    if tint_ok and vis then
+      QUAD.visibility, QUAD.tint = vis, true
+    else
+      QUAD.visibility, QUAD.tint = nil, nil
+    end
     local ok, err = pcall(wa.draw.quad, QUAD)
     if not ok and not draw_warned then
       draw_warned = true
@@ -242,7 +248,7 @@ if wa.on.draw and wa.draw.quad then
         local x, y = worm.x, worm.y
         if x and y then
           square(t.sheet, math.floor(t.phase * 4) % 4,
-            "alpha", 0xFFFFFFFF, x, y, 30)
+            "alpha", 0xFFFFFFFF, x, y, 30, worm)
           if t.glow then
             local size = 128 * (0.4 + 0.3 * rnd())
             square(t.glow, 0, "add", colour(255, 80, 100, 255),

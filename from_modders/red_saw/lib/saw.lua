@@ -344,20 +344,46 @@ local function spawn_controller(s)
   return a
 end
 
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
 -- The sheet's boxes by depth, a brush each, drawn as one list a frame (7 numbers a box).
 local layers, layer_list = {}, {}
 local function layer(depth)
   local l = layers[depth]
   if not l then
-    l = { brush = wa.draw.brush{ sprite = SHEET, blend = "alpha", depth = depth }, list = {}, n = 0 }
+    local spec = { sprite = SHEET, blend = "alpha", depth = depth }
+    local brush
+    if supports_tint() then
+      spec.tint = true
+      local ok, b = pcall(wa.draw.brush, spec)
+      if ok then brush = b else spec.tint = nil end
+    end
+    l = { brush = brush or wa.draw.brush(spec), list = {}, n = 0, vis = nil }
     layers[depth] = l
     layer_list[#layer_list + 1] = l
   end
   return l
 end
 
+local function flush_layer(l)
+  if l.n > 0 then
+    l.brush:boxes(l.list, l.n, l.vis)
+    l.n = 0
+    l.vis = nil
+  end
+end
+
 local function draw_layer(s, frame, depth, colour, angle)
   local l = layer(depth)
+  local vis = supports_tint() and s.controller or nil
+  if l.n > 0 and vis ~= l.vis then flush_layer(l) end
+  l.vis = vis
   local list, k, size = l.list, l.n * 7, 220 * s.size
   list[k + 1], list[k + 2], list[k + 3], list[k + 4] = s.x, s.y, size, size
   list[k + 5], list[k + 6], list[k + 7] = angle, frame, colour
@@ -392,8 +418,7 @@ local function draw()
     end
   end
   for _, l in ipairs(layer_list) do
-    if l.n > 0 then l.brush:boxes(l.list, l.n) end
-    l.n = 0
+    flush_layer(l)
   end
 end
 

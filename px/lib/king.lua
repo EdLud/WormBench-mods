@@ -288,8 +288,8 @@ end
 local D = wa.depth and wa.depth.OBJECTS or 0
 local GLOW_BATCH = turret.batch(GLOW, D + 1, "add")
 local BATCH = {}
-for i = 0, 5 do BATCH[i] = turret.batch(SHEET[i], D) end
-local CRACK_BATCH = turret.batch(CRACKS, D - 1)
+for i = 0, 5 do BATCH[i] = turret.batch(SHEET[i], D, nil, true) end
+local CRACK_BATCH = turret.batch(CRACKS, D - 1, nil, true)
 local LABELS = turret.batch(health_label.SHEET, D - 2)
 local REACH = 100
 
@@ -316,10 +316,10 @@ if wa.on and wa.on.draw then
         local cy = y - art.feet_y + art.h / 2
         local w = art.w * -f -- the art faces left
         GLOW_BATCH:put(cx, cy, w * (art.w + 16) / art.w, art.h + 16, 0, 0, glow)
-        BATCH[king.alliance]:put(cx, cy, w, art.h, 0, sheet_frame, 0xFFFFFFFF)
+        BATCH[king.alliance]:put(cx, cy, w, art.h, 0, sheet_frame, 0xFFFFFFFF, king.body)
         local stage = M.stage(king)
         if stage > 0 then
-          CRACK_BATCH:put(cx, cy, w, art.h, 0, (stage - 1) * art.frames + sheet_frame, 0xFFFFFFFF)
+          CRACK_BATCH:put(cx, cy, w, art.h, 0, (stage - 1) * art.frames + sheet_frame, 0xFFFFFFFF, king.body)
         end
         health_label.add(LABELS, king.health, king.max, x, y - art.feet_y + art.top - 2)
       end

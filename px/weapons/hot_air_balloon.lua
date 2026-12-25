@@ -96,7 +96,7 @@ function weapon.setup()
     -- The balloon in the team's colour over the worm, the basket round it,
     -- both a little ahead. The basket's art faces left, as WA's worms do:
     -- mirrored while the worm faces right.
-    local BALLOON = wa.draw.brush{ sprite = "sprites/balloon/balloon.png", depth = BALLOON_DEPTH }
+    local BALLOON = rider_art.brush{ sprite = "sprites/balloon/balloon.png", depth = BALLOON_DEPTH }
     local BASKET = rider_art.brush{ sprite = "sprites/balloon/basket.png", depth = BASKET_DEPTH }
     wa.on.draw(function()
       for _, worm in ipairs(wa.worms.all()) do

@@ -14,6 +14,14 @@ local hooked = false
 
 local QUAD = { depth = DEPTH, points = { {}, {}, {}, {} } }
 
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
 local FLASH_FRAMES = 2 -- game frames a firing sheet shows after a shot
 local shot_at = {} -- worm id -> frame of its last shot
 local drawn_at = {} -- worm id -> frame its firing art was last drawn on
@@ -39,7 +47,7 @@ local function corner(t, cx, cy, cos, sin, lx, ly)
   t.y = cy + lx * sin + ly * cos
 end
 
-local function quad(sheet, cx, cy, angle, half, facing, frame)
+local function quad(sheet, cx, cy, angle, half, facing, frame, vis)
   local cos, sin = wa.math.cos(angle), wa.math.sin(angle)
   local pts = QUAD.points
   if facing < 0 then
@@ -55,6 +63,11 @@ local function quad(sheet, cx, cy, angle, half, facing, frame)
   end
   QUAD.sprite = sheet
   QUAD.frame = frame or 0
+  if supports_tint() and vis then
+    QUAD.visibility, QUAD.tint = vis, true
+  else
+    QUAD.visibility, QUAD.tint = nil, nil
+  end
   wa.draw.quad(QUAD)
 end
 
@@ -77,7 +90,7 @@ local function enqueue(art, w, sheet)
   local cx = w.x + facing * wa.math.sin(rot_w) * art.weap_radius
   local cy = w.y - wa.math.cos(rot_w) * art.weap_radius
   local angle = (pi - pi * aim - pi * (1.0 - art.weap_rotation)) * facing
-  quad(sheet or art.sheet, cx, cy, angle, art.size * 0.5, facing, gun_frame(art))
+  quad(sheet or art.sheet, cx, cy, angle, art.size * 0.5, facing, gun_frame(art), w)
 
   -- The hand goes on after the gun so it covers the grip.
   if art.hand and art.draw_hand ~= false then
