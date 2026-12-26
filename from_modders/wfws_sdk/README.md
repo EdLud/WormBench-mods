@@ -493,7 +493,7 @@ a hold needs no second library and the art follows the aim geometry exactly.
 
 ### The Space swing (`swing`)
 
-`swing = { ticks, finish, keys = { { t, angle, dx, dy, scale, frame, alpha, fade, ease }, ... } }`
+`swing = { ticks, keys = { { t, angle, dx, dy, scale, frame, alpha, fade, ease }, ... } }`
 plays a keyframed clip on the held art when the turn player presses Space. It is
 data, not Lua: `M.clip_pose` is a pure function of the ticks since the press, so
 the simulation decides *when* and the draw decides *how it looks*, from the same
@@ -509,13 +509,12 @@ arithmetic the editor's preview runs.
   and its player's keyboard is the only input, so the sampler asks for that worm
   (`worm.turn`) and keeps one swing per weapon, not a map per worm. There is no
   second swing to reconcile with, and code that pretends otherwise hides bugs.
-- **The swing takes the worm** (`worm:take{ turn = "freeze" }`). The clip is a
-  custom animation, so nothing the engine does may end it: the stock worm states
-  aren't the clock. A taken worm stays where it is, WA's fire is eaten, and the
-  turn timer stops for the clip, so a swing of any length plays in full and a
-  worm can't walk away mid-cut. The aim and facing at the press are latched for
-  the whole clip (a swing is one committed motion). When it ends the worm is
-  given back with `worm:release(0, 0)`; `finish = "end_turn"` then ends the turn.
+- **The swing leaves the worm to WA.** The clip runs on its own clock
+  (`wa.world.frame() - start`), and nothing takes or releases the worm, because
+  `worm:release` puts it in WA's falling state and can end the turn. The aim and
+  facing at the press are latched for the whole clip (a swing is one committed
+  motion). It stops early only if the worm dies or loses the turn, and it doesn't
+  start while the worm is in the air, hurt, frozen or dying.
 - **The art is drawn while the swing runs, not while the worm aims.** The draw
   pass keeps rendering the clip's quads for every tick even if WA has moved the
   worm out of its aim pose (which is what stopped a firing animation after a
@@ -524,9 +523,8 @@ arithmetic the editor's preview runs.
 - **A worm handle isn't comparable.** `wa.worms.all()` builds a new
   `WormHandle` userdata on every call and the engine defines no `__eq`, so
   `st.worm == w` is false in the next frame even for the same worm. The swing
-  keeps the handle for the calls it has to make (`take`, `release`, the strike)
-  and compares `worm.id` (team * 16 + index, stable across peers). Comparing
-  handles is why a swing once ran, hit and released with no art at all: the draw
+  keeps the handle for the strike and compares `worm.id` (team * 16 + index,
+  stable across peers). Comparing handles is why a swing once ran, hit and released with no art at all: the draw
   pass thought no swing was in progress.
 - **Every channel is relative to the engine's aim pose.** `angle` is degrees
   added to the drawn angle *before* the side mirror (so the art cuts the same
@@ -542,12 +540,6 @@ arithmetic the editor's preview runs.
   `inout_quad`, `in_cubic`, `out_cubic`, `inout_cubic`, `out_back`,
   `out_elastic` and `hold`. A frame is an index, not a number to blend, so it
   steps at the end of the segment that names it.
-- **`finish = "end_turn"`** hands the turn back (`wa.world.set_turn_clock(0)`)
-  when the clip runs out. A weapon whose claim eats WA's fire
-  (`eat_fire = true`, which the editor writes whenever the swing is on) never
-  leaves a projectile, so without it the worm would sit in its aim pose for ever.
-  Leave it out (`finish = "none"`) when a hit box or a custom `on_fire` ends the
-  shot itself.
 
 ### The ghost trail (`swing.echo`)
 
@@ -685,10 +677,10 @@ Unified lockstep firing engine (API 5) replacing `px.fire_seq`, adding a native 
 - **Native gun mode (`firing.launch`, `firing.actor`)**: Pairs an outer `"stock.minigun"` / gun claim (`gun.bullets`, `gun.shot_interval_ms`, `gun.burst_size`, integer `gun.spread_deg`, zeroed `gun.damage = 0` and `gun.explosion = { push_pct = 0 }`) with a separate `projectile = { copy_from = "stock.<missile>" }` record. WA handles firing cadence and interruption while `on_fire` launches real missiles or actors along WA's prepared `ev.vx`/`ev.vy`.
 - **Timed sequencer (`firing.sequence`)**: Deterministic 50 Hz ticker holding `worm.shots_fired`/`shots_to_fire` across `first_delay_ms`, uniform `interval_ms` or per-shot `intervals_ms`, optional `live_aim`, `aim_clamp`, `cancel_weapon` / `NOT_FIRING` interruption, `firing.cancel`, `fire_fn(shot_ev, i)` (composable with `firing.beam`), and `max_ticks` timeout protection.
 - **Fuses, homing & power**: `firing.install_fuse(default_ms)` + `firing.fuse(record_ms, worm)` samples synchronised `wa.world.keys().digit` (`1..5` -> `1000..5000` ms) whenever `record_ms == 0`. `scale_by_power = true` multiplies speed directly by `ev.power` (`0.0 .. 1.0`, matching WA `WORM_FIRE_POWER`). `firing.homing.lock` provides PX-compatible `pre` near-snap (`< 50 px`) and `post` every-other-frame steering, and `firing.chain` / `anim*` tracks `buffer -> fire -> after` hold windows.
-- **Beam discharge (`firing.beam(ev, spec)`)**: Lockstep hitscan and progressive beam engine built purely on API 5 primitives (`wa.land.trace`, `wa.world.trace`, `wa.world.electrical_nearby`, `wa.land.cut`, `wa.draw.ribbon`, `wa.draw.trail`) with zero `wf.sdk` effects or `px.electric` dependency inside the library (`1.2.1` updated the orb fallback glow path to `wf-lib/px/sprites/px_effects/glow.png`):
+- **Beam discharge (`firing.beam(ev, spec)`)**: Lockstep hitscan and progressive beam engine built purely on API 5 primitives (`wa.land.trace`, `wa.world.trace`, `wa.world.collides`, `wa.land.cut`, `wa.draw.ribbon`, `wa.draw.trail`) with zero `wf.sdk` effects or `px.electric` dependency inside the library (`1.2.1` updated the orb fallback glow path to `wf-lib/px/sprites/px_effects/glow.png`):
   - **Phases**: Optional pre-fire charge `buffer` frames (tracks live aim and plays optional `charge_sound`), `reach = "instant" | "progressive"` (`grow` + `grow_ease`), `hold`, and `fade` (`dissipate = "fade" | "retract" | "dissolve" | "none"`).
-  - **Hurt shapes & throttling**: `hits = "corridor"` (parallel band of half-width `width`), `"cone"` (expanding cone starting at `width0` opening at `cone_deg`), `"first"` (swept circle stopping at nearest wall or body), or `"none"` (visual only). Progressive beams gate damage strictly to the advancing `head`. `hit_cooldown = 0` latches once per beam per body; `hit_cooldown > 0` throttles repeated ticks to every N frames during `grow`/`hold`.
-  - **Damage & burn split**: `interact = "hit"` calls API 5 `worm:hit{ amount, vx, vy, kind }`, `mine:arm(400)`, and `obj:hit(amount, vx, vy, kind)`. `interact = "burn"` calls `worm:hit{ amount, react = false }` on worms only (refuses `kind` and nonzero `push`). Optional `on_hit(body, amount, dx, dy, beam)` lets weapon files attach `px.electric` taze holds or `wf.sdk` effects (`wf-lib/effects/px_effects`) sparks without adding library dependencies.
+  - **Hurt shapes & throttling**: `hits = "corridor"` (parallel band of half-width `width`), `"cone"` (expanding cone starting at `width0` opening at `cone_deg`), `"first"` (swept circle stopping at nearest wall or body), or `"none"` (visual only). Progressive beams gate damage strictly to the advancing `head`; a beam cut off at the muzzle (`len = 0`, including muzzle-over-terrain and point-blank body overlap) still hits bodies at the origin and applies its terrain `cut`/impact. `hit_cooldown = 0` latches once per beam per body; `hit_cooldown > 0` throttles repeated ticks to every N frames during `grow`/`hold`. `hit_limit = N` caps each body at N total hits from that beam instance (default `0` = no extra cap; with `hit_cooldown = 0` and `hit_limit > 1` it lands one hit per active tick up to N); once the cap is reached the body joins the beam's hit-ignore list and is skipped in candidate collection and hit checks for the rest of the beam.
+  - **Damage & burn split**: `interact = "hit"` calls API 5 `worm:hit{ amount, vx, vy, kind }`, `mine:arm(400)` when `trigger_mines = true`, and `obj:hit(amount, vx, vy, kind)`. Mines are ignored by default (`trigger_mines` defaults to `false`, so beams pass through them); explicit `taze_mines = true` + `on_taze_mine` still replaces detonation. `interact = "burn"` calls `worm:hit{ amount, react = false }` on worms only (refuses `kind` and nonzero `push`). Optional `on_hit(body, amount, dx, dy, beam)` lets weapon files attach `px.electric` taze holds or `wf.sdk` effects (`wf-lib/effects/px_effects`) sparks without adding library dependencies.
   - **Rendering**: one painter, the additive ribbon (core + glow passes scaling RGB for fades, forks, the softened ends, the tip flare, the eight impact rays, `straight`/`arc`/`jagged`, flicker). `look = "trail"` is accepted and drawn as a ribbon as well: `wa.draw.trail` is a *projectile* trail whose width ramps with a point's age and whose tail sheds points, so a ray fed into it looks like a round dragging a smear and can't grow or retract, which isn't the look the card previews. The painter is the editor's `BeamPreview` maths, so the two agree frame for frame: the glow pass runs at 0.55 alpha under the full-strength core, there is no third white filament pass, the tip flare is `max(8, tipW * 0.9)` of the radial orb, and the tip throws the same eight back-scattered ticks the preview draws. The ribbon is drawn at **3x `points`** (`points` is the bolt's kink count) and the end taper never goes below **45% of the band's width**, because WormBench samples point-wise: a quad under one pixel wide is a dotted line of bright pixels at the muzzle and the tip, which reads in game as a lumpy start on a straight beam.
   - **Softened ends**: `end_sprite` (the editor ships `beam_end.png`, the glow sheet with one faded side) is the band's *own* first and last piece: the glow body is shifted inward by `cap_len` at each end and the two pieces read the sheet with the fade outward and the bright side facing the body, so nothing is drawn outside the beam. Appending the sheet outside the band hung over the worm at the muzzle and smeared past the impact. The core fades and narrows into the same span, and the ribbon is drawn at three times its `points` so an end fade has geometry to resolve (16 points on a long beam are ~29 px apart, which left a one-quad notch at the muzzle).
   - **Jagged is a shape with corners, not noise and not a wave**: `path = "jagged"` bends along one table of kinks (`JAG_N` entries, seeded once at spawn through `beam_hash01`, one smoothing pass, ends pinned to 0) read by linear interpolation at the point's place on the whole bolt, so the corners stay put for the beam's life and a growing bolt reveals more of the same shape. Two seeded sines were smooth by construction (a sine has no corner), which is why a bolt bent that way stops reading as an electric arc. Forks carry their own seven-point table seeded from their phase and reach `(1 - t) * head * 0.3`, so a close-range shot has short side bolts. Re-rolling per point per frame turns a bolt into a sawtooth that shimmers. A cap drawn *over* the band can't work: additive blending can't subtract, so it steps up at both of its own edges. The core converges into the ends over the same span the endpoint sheet covers, since the pieces hide the band's edge but not a bright filament ending square. `hit_branches = true` adds a branch to each struck body, which the preview doesn't show and which therefore defaults off. Strict spec validation rejects unknown keys and unsupported combinations.

@@ -64,12 +64,15 @@ end
 local function depth_value(v)
   local d = wa.depth or {}
   if type(v) == "string" then
-    if v == "BEHIND" then return d.BEHIND or 0x0 end
-    if v == "FRONT" then return d.FRONT or 0x20000 end
-    return d.EFFECTS or 0x10000
+    if v == "BEHIND" then return d.BEHIND or d.OBJECTS or 0xE0000 end
+    if v == "OBJECTS" then return d.OBJECTS or 0xE0000 end
+    if v == "WORMS" then return d.WORMS or 0xD0000 end
+    if v == "BEHIND_TERRAIN" then return d.BEHIND_TERRAIN or 0x190000 end
+    if v == "FRONT" then return d.FRONT or 0x10000 end
+    return d.EFFECTS or 0xC0000
   end
   if type(v) == "number" then return v end
-  return d.EFFECTS or 0x10000
+  return d.EFFECTS or 0xC0000
 end
 
 -- Six sector hue wheel. No HSV table, no table allocation.
@@ -415,7 +418,8 @@ local function spawn(pool, id, x, y, vx, vy, drawn_deg, facing)
   if speed2 > 0.000001 then
     base_ang = wa.math.atan(-vy, -vx)
   else
-    base_ang = heading + math.pi
+    -- drawn_deg = 0 points UP (0, -1); opposite/tail is DOWN (0, +1) = +pi/2 in cos/sin.
+    base_ang = heading + math.pi * 0.5
   end
   local spread = math.rad(pool.spread)
   local ang = base_ang + (r - 0.5) * spread
@@ -456,7 +460,6 @@ function M.create(spec)
     fps = clamp(num(spec.fps, 15), 1, 60),
     power = clamp(num(spec.power, 25), 0, 100),
     speed = clamp(num(spec.speed, 120), 0, 500),
-    bubbles = clamp(num(spec.bubbles, 0), 0, 16),
     life = math.floor(clamp(num(spec.life, 24), 2, 180) + 0.5),
     life_jitter = clamp(num(spec.life_jitter, 0.2), 0, 0.8),
     scale_start = clamp(num(spec.scale_start, 1), 0.1, 6),
@@ -479,7 +482,7 @@ function M.create(spec)
     r1 = color_byte(spec.r_end or spec.r),
     g1 = color_byte(spec.g_end or spec.g),
     b1 = color_byte(spec.b_end or spec.b),
-    has_end = spec.r_end ~= nil,
+    has_end = spec.r_end ~= nil or spec.g_end ~= nil or spec.b_end ~= nil,
     rainbow = spec.rainbow == true,
     blend = spec.blend == "add" and "add" or "alpha",
     depth = depth_value(spec.depth),
