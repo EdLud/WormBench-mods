@@ -1,0 +1,70 @@
+id = "water.zones"
+name = "Water Zones"
+version = "0.1.0"
+author = "WormBench"
+api_version = 5
+format_version = 2
+dependencies = ["wf.sdk"]
+
+[sprites."sprites/water_wave.png"]
+frames = 16
+fps = 24
+play = "loop"
+
+[[components]]
+id = "water.zones"
+type = "feature"
+name = "Water Zones"
+description = "Simulated pools of water that flow downward and level out when terrain breaks, drown worms, sink objects, and tint submerged entities."
+entry = "water_zones.lua"
+
+[[components.options]]
+key = "auto_fill"
+type = "choice"
+choices = ["off", "low", "medium", "high"]
+default = "off"
+label = "Auto-fill basins"
+description = "Automatically fill natural basins above the sea at match start without submerging worms."
+
+[[components.options]]
+key = "drain_speed"
+type = "choice"
+choices = ["normal", "fast"]
+default = "normal"
+label = "Flow speed"
+description = "Controls how many active water cells and relaxation sweeps run per simulation frame."
+
+[[components.map_objects]]
+id = "water.zone"
+label = "Water zone"
+category = "Zones"
+icon = "sprites/map/water_zone.png"
+description = "A body of water that drowns worms, sinks objects, and drains through craters when dynamic."
+params = [
+  { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make." },
+  { key = "size", type = "area", label = "Size", default = [240, 120], min = 16, max = 20000, when = { shape = "rectangle" } },
+  { key = "radius", type = "radius", label = "Radius", default = 90, min = 12, max = 2000, when = { shape = "circle" } },
+  { key = "outline", type = "path", label = "Outline", when = { shape = "outline" }, description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "dynamic", type = "bool", label = "Flows when land breaks", default = true, description = "When on, blowing a hole underneath drains the water downward into lower pools and the sea." },
+]
+
+[components.map_objects.preview]
+layers = [{ fill = 0x901C52B8, behind = true }]
+
+[[components]]
+id = "water.hose"
+type = "weapon"
+name = "Water Hose"
+description = "Sprays a pressurized stream of water droplets that fill craters and merge into pools."
+entry = "weapons/water_hose.lua"
+icon = "sprites/ico_water_hose.png"
+default_position = { row = "F3", column = 8 }
+
+[[components]]
+id = "water.balloon"
+type = "weapon"
+name = "Water Balloon"
+description = "Throws a balloon that bursts into a splash of simulated water, pouring into pits and merging with ponds."
+entry = "weapons/water_balloon.lua"
+icon = "sprites/ico_water_balloon.png"
+default_position = { row = "F2", column = 8 }

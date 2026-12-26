@@ -1,0 +1,160 @@
+-- Shared singleton bootstrap for Water Zones.
+-- Because WormBench shares one require cache per bundle, water.zones,
+-- water.hose, and water.balloon all share one fluid_grid instance even if
+-- only a weapon is placed on a profile without the add-on enabled.
+
+local fluid_grid = require("lib/fluid_grid")
+local basin_finder = require("lib/basin_finder")
+local water_physics = require("lib/water_physics")
+local fluid_projectiles = require("lib/fluid_projectiles")
+local water_render = require("lib/water_render")
+local shapes = require("wf-lib/map_shapes")
+
+local M = {}
+
+local state = nil
+
+function M.ensure_installed(opts)
+  opts = opts or {}
+  if state then
+    if opts.zones then
+      for i = 1, #opts.zones do
+        state.pending_zones[#state.pending_zones + 1] = opts.zones[i]
+      end
+    end
+    if opts.auto_fill and opts.auto_fill ~= "off" then
+      state.auto_fill = opts.auto_fill
+    end
+    if opts.drain_speed then
+      state.drain_speed = opts.drain_speed
+      if state.grid then
+        state.grid.max_active_cells = (opts.drain_speed == "fast") and 2000 or 1200
+        state.grid.relax_sweeps = (opts.drain_speed == "fast") and 3 or 2
+      end
+    end
+    return state
+  end
+
+  water_render.load_art()
+
+  state = {
+    grid = nil,
+    physics = nil,
+    projectiles = nil,
+    renderer = nil,
+    initialized = false,
+    pending_zones = opts.zones or {},
+    auto_fill = opts.auto_fill or "off",
+    drain_speed = opts.drain_speed or "normal",
+    _last_sea_splash = -10,
+  }
+
+  local function init_world()
+    if state.initialized then return end
+    local sz = wa.world.size()
+    if not sz or not sz.w or sz.w <= 0 or not sz.h or sz.h <= 0 then return end
+    state.initialized = true
+
+    local sea_y = wa.world.water() or sz.h
+    local grid = fluid_grid.new(sz.w, sz.h, sea_y, { drain_speed = state.drain_speed })
+    local physics = water_physics.new(grid)
+    local projectiles = fluid_projectiles.new(grid, physics)
+    local renderer = water_render.new(grid, physics, projectiles)
+
+    state.grid = grid
+    state.physics = physics
+    state.projectiles = projectiles
+    state.renderer = renderer
+
+    -- Publish lightweight cross-bundle query hook (e.g. for px.swim_suit).
+    wa._wf_water = {
+      sample = function(x, y)
+        if not state or not state.grid then return false end
+        return state.grid:sample(x, y)
+      end,
+      worm_enter_depth = 13,
+      min_pool_depth = 22,
+    }
+
+    local need_full_scan = (#state.pending_zones > 0) or (state.auto_fill ~= "off")
+    if need_full_scan then
+      grid:scan_all_solid()
+    end
+
+    -- Rasterize map-placed water.zone objects.
+    for i = 1, #state.pending_zones do
+      local o = state.pending_zones[i]
+      local s = shapes.of(o, "rectangle")
+      local dynamic = (o.params.dynamic ~= false)
+      grid:fill_shape(shapes, s, dynamic)
+    end
+    state.pending_zones = {}
+
+    -- Worm-safe automatic basin filling (runs after worms are placed).
+    if state.auto_fill ~= "off" then
+      local worms = wa.worms.all()
+      local filled_basins, filled_cells = basin_finder.auto_fill(grid, worms, state.auto_fill, wa.random)
+      wa.log(string.format("water_zones: auto_fill=%s filled %d basin(s) (%d cells)", state.auto_fill, filled_basins, filled_cells))
+    end
+
+    grid:rebuild_geometry()
+  end
+
+  state.init_world = init_world
+
+  wa.on.turn_start(function()
+    if not state.initialized then
+      init_world()
+    end
+  end)
+
+  wa.on.turn_end(function()
+    if state.physics then
+      state.physics:on_turn_end()
+    end
+  end)
+
+  wa.on.land_change(function(ev)
+    if not state.grid then return end
+    state.grid:on_land_change(ev.x0, ev.y0, ev.x1, ev.y1)
+  end)
+
+  wa.on.body_move(function(body)
+    if not state.physics then return end
+    state.physics:on_body_move(body)
+  end, { kinds = { "worm", "mine", "crate", "oil", "grave", "missile", "arrow" } })
+
+  wa.on.frame(function()
+    if not state.initialized then return end
+    local frame = wa.world.frame()
+    local sea_y = wa.world.water()
+    state.projectiles:step_frame()
+    state.grid:step(frame, sea_y, function(x, y)
+      if frame - state._last_sea_splash >= 6 then
+        state._last_sea_splash = frame
+        state.physics:push_splash(x, y, 3, 0.55)
+      end
+    end)
+    state.physics:step_frame()
+  end)
+
+  if wa.on.draw then
+    wa.on.draw(function()
+      if not state.renderer then return end
+      state.renderer:draw()
+    end)
+  end
+
+  return state
+end
+
+function M.spawn_glob(opts)
+  if not state then return false end
+  if not state.initialized and state.init_world then
+    state.init_world()
+  end
+  if not state.projectiles then return false end
+  return state.projectiles:spawn(opts)
+end
+
+return M

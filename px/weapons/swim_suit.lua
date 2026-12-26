@@ -64,6 +64,35 @@ function weapon.setup()
   local DIVE_FRAMES = 2000 -- the longest fall traced
   local FALLING = { jumping = true, jump_falling = true, falling = true }
 
+  -- Checks WA's bottom sea first, then any Water Zones provider (wa._wf_water).
+  local function water_at(x, y)
+    local sea = wa.world.water()
+    if y >= sea then
+      return true, sea, true, y - sea, nil
+    end
+    local ext = wa._wf_water
+    if ext and ext.sample then
+      local wet, surf_y, depth, bot_y = ext.sample(x, y)
+      if wet then
+        return true, surf_y, false, depth or 0, bot_y
+      end
+    end
+    return false, sea, false, 0, nil
+  end
+
+  local function enters_water(x, y)
+    local wet, surf_y, is_sea, depth, bot_y = water_at(x, y)
+    if not wet then return false end
+    if is_sea then return true, surf_y, true end
+    local ext = wa._wf_water
+    local min_d = (ext and ext.worm_enter_depth) or 13
+    local min_pool = (ext and ext.min_pool_depth) or 22
+    if depth >= min_d and (not bot_y or (bot_y - surf_y) >= min_pool) then
+      return true, surf_y, false
+    end
+    return false
+  end
+
   local swim_speed = 2 -- fastswim: Fast Walk switches 2 and 6
   local swim_in_game = false -- SwimInGame: someone has worn the suit
   local turn_over = false -- between WA's turn end and the next turn's start
@@ -174,7 +203,7 @@ function weapon.setup()
     local fx, fy = math.floor(x), math.floor(y)
     for _, o in ipairs(exit_offsets) do
       local nx, ny = fx + o.dx, fy + o.dy
-      if ny < water and worm:fits(nx, ny, "terrain") and not wa.land.trace(x, y, nx, ny) then
+      if not water_at(nx, ny) and worm:fits(nx, ny, "terrain") and not wa.land.trace(x, y, nx, ny) then
         return nx, ny
       end
     end
@@ -206,7 +235,7 @@ function weapon.setup()
       local blocked
       vx, vy, x, y, blocked = dive_step(worm, x, y, vx, vy)
       if blocked then return false end
-      if y >= water then return true end
+      if y >= water or enters_water(x, y) then return true end
     end
     return false
   end
@@ -225,7 +254,7 @@ function weapon.setup()
       s.dived = false
     end
     if s.plopready and not s.dive and not s.dived and worm.turn and FALLING[worm.state]
-      and worm.y < water
+      and not water_at(worm.x, worm.y)
       and worm.vy + 2 * wa.world.gravity() * (worm.gravity or 1) >= DIVE_SPEED then
       s.dived = true
       if dives_into_water(worm, worm.x, worm.y, worm.vx, worm.vy, water) then
@@ -245,19 +274,19 @@ function weapon.setup()
           worm:release(d.vx, d.vy)
           return
         end
-        if d.y >= water then break end
+        if d.y >= water or enters_water(d.x, d.y) then break end
       end
       worm:carry(d.x, d.y)
-      if d.y < water then
+      if not (d.y >= water or enters_water(d.x, d.y)) then
         return
       end
       s.dive, dive_into = nil, d
     end
-    if worm.y >= water and s.plopready and KNOCKED[worm.state] then
+    if s.plopready and KNOCKED[worm.state] and enters_water(worm.x, worm.y) then
       suit_off(worm, s, false)
       return
     end
-    if dive_into or worm.y >= water and s.plopready and worm.state ~= "teleporting" then
+    if dive_into or (s.plopready and worm.state ~= "teleporting" and enters_water(worm.x, worm.y)) then
       local d = dive_into or worm
       wa.sound.play(worm, SWIM_SPLASH)
       s.plopready, s.plopped = false, true
@@ -341,6 +370,8 @@ function weapon.setup()
         end
         s.keys = { up = up, down = down, left = left, right = right }
         local px, py = s.px, s.py
+        local prev_x, prev_y = s.x, s.y
+        local was_in_sea = (s.y >= water)
         local stuck = swim_blocked(s.x, s.y)
         local nx = s.x + vx + px
         if not stuck and swim_blocked(nx, s.y) then vx, px = 0, 0 else s.x = nx end
@@ -351,11 +382,16 @@ function weapon.setup()
         if math.abs(s.px) < SWIM_STILL then s.px = 0 end
         if math.abs(s.py) < SWIM_STILL then s.py = 0 end
         local ox, oy
-        if s.y < water then
+        if not water_at(s.x, s.y) then
           ox, oy = exit_spot(worm, s.x, s.y, water)
           if not ox then
-            -- Land over the worm here: it stays at the surface.
-            s.y, s.vy, s.py = water, 0, 0
+            if was_in_sea then
+              -- Land over the worm here: it stays at the surface.
+              s.y, s.vy, s.py = water, 0, 0
+            else
+              -- Land over the worm in a Water Zone: stay inside the pool.
+              s.x, s.y, s.vx, s.vy, s.px, s.py = prev_x, prev_y, 0, 0, 0, 0
+            end
           end
         end
         if ox then
@@ -390,7 +426,7 @@ function weapon.setup()
         end
       end
     end
-    if not current_worm() and worm.y < water then
+    if not current_worm() and not water_at(worm.x, worm.y) then
       suit_off(worm, s, false)
       return
     end
@@ -502,7 +538,7 @@ function weapon.setup()
         local s = swimmer_of(worm)
         if not s.suit then
           suit_on(worm, s)
-        elseif worm.y < wa.world.water() then
+        elseif not water_at(worm.x, worm.y) then
           suit_off(worm, s, false)
         end
         worm:ammo("px.swim_suit", -1)
