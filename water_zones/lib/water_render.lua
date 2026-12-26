@@ -68,12 +68,14 @@ function M.new(grid, physics, projectiles)
     _body_list = {},
     _wf_list = {},
     _splash_list = {},
+    _bar_list = {},
     _bubble_lists = { {}, {}, {}, {} },
     _last_frame = -1,
     -- Lazily created brushes on first draw call.
     _fill_back = nil,
     _fill_wf = nil,
     _glob_front = nil,
+    _bar_brush = nil,
     _wdrown_l = nil,
     _wdrown_r = nil,
     _wfdrown_l = nil,
@@ -86,6 +88,7 @@ function M.new(grid, physics, projectiles)
     r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN })
     r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN })
     r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = { "terrain" } })
+    r._bar_brush = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.FRONT + 2 })
     -- Stock WA worm sprites face left (-1) unmirrored; mirror UVs horizontally for right (+1).
     -- Drawn in Band::Worms with terrain occlusion so fx_worms tints them underwater and the
     -- pond floor cleanly swallows them as they sink.
@@ -420,6 +423,47 @@ function M.new(grid, physics, projectiles)
     end
     if scnt > 0 then
       r._glob_front:boxes(sl, scnt)
+    end
+
+    -- 8. Breath meters for submerged worms that haven't drowned yet.
+    local breath = physics.breath
+    if breath and next(breath) ~= nil and wa.worms and wa.worms.all then
+      local bl = r._bar_list
+      local bcnt = 0
+      local max_b = physics.MAX_BREATH or 300
+      local worms = wa.worms.all()
+      for i = 1, #worms do
+        local w = worms[i]
+        local b = w and breath[w.id]
+        if b and w.visible ~= false and bcnt + 3 <= 256 then
+          local wx, wy = w.x, w.y - 17
+          if wx >= view_l and wx <= view_r and wy >= view_t and wy <= view_b then
+            local bf = math.max(0, math.min(1, b / max_b))
+            local fw = math.max(1, 22 * bf)
+            local fill_col
+            if bf > 0.5 then
+              fill_col = 0xFF40D8FF
+            elseif bf > 0.25 then
+              fill_col = 0xFFFFC830
+            else
+              fill_col = (math.floor(now * 0.25) % 2 == 0) and 0xFFFF3838 or 0xFFFF8888
+            end
+            -- Outer dark border (24x6)
+            local o = bcnt * 7
+            bl[o + 1] = wx; bl[o + 2] = wy; bl[o + 3] = 24; bl[o + 4] = 6; bl[o + 5] = 0; bl[o + 6] = 0; bl[o + 7] = 0xD8081020
+            -- Inner dark track (22x4)
+            o = o + 7
+            bl[o + 1] = wx; bl[o + 2] = wy; bl[o + 3] = 22; bl[o + 4] = 4; bl[o + 5] = 0; bl[o + 6] = 0; bl[o + 7] = 0xD814243A
+            -- Remaining breath fill
+            o = o + 7
+            bl[o + 1] = wx - 11 + fw * 0.5; bl[o + 2] = wy; bl[o + 3] = fw; bl[o + 4] = 4; bl[o + 5] = 0; bl[o + 6] = 0; bl[o + 7] = fill_col
+            bcnt = bcnt + 3
+          end
+        end
+      end
+      if bcnt > 0 then
+        r._bar_brush:boxes(bl, bcnt)
+      end
     end
   end
 

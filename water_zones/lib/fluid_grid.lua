@@ -15,6 +15,7 @@ local SEA_SHALLOW_LVL = 8     -- 4 px: thin layer on WA sea absorbs after cooldo
 local SEA_WIDE_RUN = 28       -- 224 px wide: wide shallow sea stretch absorbs
 local SEA_DRAIN_DELAY = 25    -- 0.5 s cooldown before shallow/edge sea drain
 local SEA_DRAIN_INTERVAL = 4  -- 1 unit every 4 frames after cooldown
+local MOVING_WATER_THRESH = 2 -- |fx| + |fy| threshold for moving water
 
 M.CELL = CELL
 M.MAX_LVL = MAX_LVL
@@ -31,17 +32,23 @@ function M.new(w, h, sea_y, opts)
   local level = {}
   local solid = {}
   local static_cell = {}
+  local flow_vx = {}
+  local flow_vy = {}
   for i = 1, total do
     level[i] = 0
     solid[i] = -1
     static_cell[i] = 0
+    flow_vx[i] = 0
+    flow_vy[i] = 0
   end
 
   local row_active = {}
   local row_dirty = {}
+  local row_had_flow = {}
   for cy = 0, rows - 1 do
     row_active[cy] = false
     row_dirty[cy] = false
+    row_had_flow[cy] = false
   end
   local sea_cd = {}
   for cx = 0, cols - 1 do
@@ -65,8 +72,12 @@ function M.new(w, h, sea_y, opts)
     level = level,
     solid = solid,
     static_cell = static_cell,
+    flow_vx = flow_vx,
+    flow_vy = flow_vy,
     row_active = row_active,
     row_dirty = row_dirty,
+    row_had_flow = row_had_flow,
+    has_flow = false,
     sea_cd = sea_cd,
     active_min_y = rows,
     active_max_y = -1,
@@ -692,6 +703,20 @@ function M.new(w, h, sea_y, opts)
     end
     local max_y = g.active_max_y
     local min_y = g.active_min_y
+    if g.has_flow then
+      g.has_flow = false
+      for cy = 0, rows - 1 do
+        if row_had_flow[cy] then
+          row_had_flow[cy] = false
+          local base = cy * cols
+          for cx = 0, cols - 1 do
+            local i = base + cx + 1
+            flow_vx[i] = 0
+            flow_vy[i] = 0
+          end
+        end
+      end
+    end
     if min_y > max_y then
       if g.has_dirty then g:rebuild_geometry() end
       return 0
@@ -744,6 +769,11 @@ function M.new(w, h, sea_y, opts)
                   level[i] = lv - amt
                   level[bi] = blv + amt
                   lv = lv - amt
+                  flow_vy[i] = flow_vy[i] + amt
+                  flow_vy[bi] = flow_vy[bi] + amt
+                  row_had_flow[cy] = true
+                  row_had_flow[cy + 1] = true
+                  g.has_flow = true
                   row_changed = true
                   mark_dirty(cy)
                   mark_dirty(cy + 1)
@@ -865,6 +895,11 @@ function M.new(w, h, sea_y, opts)
                         if f > 0 then
                           row_buf[k] = a - f
                           row_buf[k + 1] = b + f
+                          local fi = base + rx0 + k
+                          flow_vx[fi] = flow_vx[fi] + f
+                          flow_vx[fi + 1] = flow_vx[fi + 1] + f
+                          row_had_flow[cy] = true
+                          g.has_flow = true
                           run_moved = true
                         end
                       elseif f < 0 then
@@ -876,6 +911,11 @@ function M.new(w, h, sea_y, opts)
                         if m > 0 then
                           row_buf[k] = a + m
                           row_buf[k + 1] = b - m
+                          local fi = base + rx0 + k
+                          flow_vx[fi] = flow_vx[fi] - m
+                          flow_vx[fi + 1] = flow_vx[fi + 1] - m
+                          row_had_flow[cy] = true
+                          g.has_flow = true
                           run_moved = true
                         end
                       end
@@ -923,6 +963,11 @@ function M.new(w, h, sea_y, opts)
                             if mv > room then mv = room end
                             row_buf[k] = v - mv
                             row_buf[k - 1] = dst + mv
+                            local fi = base + rx0 + k
+                            flow_vx[fi] = flow_vx[fi] - mv
+                            flow_vx[fi - 1] = flow_vx[fi - 1] - mv
+                            row_had_flow[cy] = true
+                            g.has_flow = true
                             run_moved = true
                           end
                         end
@@ -942,6 +987,11 @@ function M.new(w, h, sea_y, opts)
                             if mv > room then mv = room end
                             row_buf[k] = v - mv
                             row_buf[k + 1] = dst + mv
+                            local fi = base + rx0 + k
+                            flow_vx[fi] = flow_vx[fi] + mv
+                            flow_vx[fi + 1] = flow_vx[fi + 1] + mv
+                            row_had_flow[cy] = true
+                            g.has_flow = true
                             run_moved = true
                           end
                         end
@@ -1083,7 +1133,7 @@ function M.new(w, h, sea_y, opts)
   end
 
   -- O(1) water query at world pixel (x, y) for drowning, skimming & projectile hits.
-  -- Returns: is_wet, surface_y, depth_below_surface, bottom_y
+  -- Returns: is_wet, surface_y, depth_below_surface, bottom_y, fx, fy, is_moving
   function g:sample(x, y)
     if x < 0 or x >= w or y < 0 or y >= g.sea_y then
       return false
@@ -1134,7 +1184,13 @@ function M.new(w, h, sea_y, opts)
       steps = steps + 1
     end
 
-    return true, surf_y, y - surf_y, bot_y
+    local fx = flow_vx[i] or 0
+    local fy = flow_vy[i] or 0
+    local is_falling = (cy + 1 < rows) and ((cy + 1) * CELL < g.sea_y)
+      and (solid[i + cols] == 0) and (level[i + cols] < MAX_LVL)
+    local is_moving = is_falling or ((math.abs(fx) + math.abs(fy)) >= MOVING_WATER_THRESH)
+
+    return true, surf_y, y - surf_y, bot_y, fx, fy, is_moving
   end
 
   -- Exact sum of integer fluid units across the whole grid (for invariant tests).

@@ -14,18 +14,76 @@ local SINK_ACC = 19660 / 65536  -- WA exact ~0.3 px/frame (terminal 1.5 px/frame
 local WORM_DROWN_DEPTH = 13     -- px below grid surface before worms drown
 local MIN_WORM_POOL_DEPTH = 22  -- px minimum column depth so shallow puddles never drown worms
 local MIN_DROWN_DEPTH = 10      -- px below surface before resting objects despawn
+local TALL_WATER_HEIGHT = 48    -- px minimum pool height for instant drown (open calm water)
+local SINK_CLEARANCE = 24       -- px minimum open water below worm for instant drown
+local INSTA_DROWN_DEPTH = 16    -- px minimum depth below surface for instant drown
+local MAX_BREATH = 300          -- integer breath scale (LCM of 2s and 3s drain at 50 fps)
+local BREATH_DRAIN_NORMAL = 3   -- 100 frames = 2.0 s
+local BREATH_DRAIN_ROPE = 2     -- 150 frames = 3.0 s
+local BREATH_RECOVER = 6        -- 50 frames = 1.0 s full recovery
+local OBJ_FLOW_X = 0.14
+local OBJ_FLOW_Y = 0.12
+local OBJ_SURGE_THRESH = 3
+local WORM_FLOW_X = 0.16
+local WORM_FLOW_Y = 0.14
+local WORM_GROUND_SURGE = 4
 local FLOOR_SINK_FRAMES = 15    -- brief bubbling before a flooded resting object despawns
 local MAX_SINK_AGE = 55
 local MAX_SINK_DIST = 96
 
 local IN_DEATH = { dying = true, drowning = true, dead = true }
+local GROUNDED = {
+  standing = true, walking = true, ready = true, charging = true,
+  prefiring = true, firing = true, fired = true, getting_up = true,
+  jump_prepare = true, drilling = true, torching = true,
+}
+local NO_WARP_STATES = {
+  roping = true, bungee = true, teleporting = true,
+  drilling = true, torching = true, kamikaze = true,
+}
+local AIR_PUSH_STATES = {
+  jumping = true, jump_falling = true, falling = true, tumbling = true,
+  hit = true, blasted = true, parachuting = true, after_rope = true, skimming = true,
+}
+
+local function clamp(v, lo, hi)
+  if v < lo then return lo end
+  if v > hi then return hi end
+  return v
+end
+
+local function fits_surface(body, x, surf_y)
+  if body.fits then
+    return body:fits(x, surf_y - 1, "terrain")
+  end
+  return not wa.land.solid(x, surf_y - 2)
+end
+
+local function should_instadrown(worm, surf_y, depth, bot_y, is_moving)
+  local st = worm.state
+  if st == "bungee" then return false end
+  if st == "jetpacking" then return true end
+  if st == "roping" then return false end
+  if is_moving then return false end
+  if GROUNDED[st] then return false end
+  if (bot_y - surf_y) < TALL_WATER_HEIGHT or (bot_y - worm.y) < SINK_CLEARANCE or depth < INSTA_DROWN_DEPTH then
+    return false
+  end
+  if wa.land and wa.land.trace and wa.land.trace(worm.x, worm.y, worm.x, worm.y + SINK_CLEARANCE) then
+    return false
+  end
+  return true
+end
 
 function M.new(grid)
   local p = {
     grid = grid,
+    MAX_BREATH = MAX_BREATH,
     submerged = {},      -- object.id -> { orig_g, orig_w, frames, entered_on_floor }
     stepped_frame = {},  -- object.id -> last sim frame processed (avoids double-stepping)
     drowned_ids = {},    -- worm.id -> true (cleared if worm disappears/revives cleanly)
+    breath = {},         -- worm.id -> remaining breath in [1..MAX_BREATH]
+    worm_was_wet = {},   -- worm.id -> true while inside water (allows multi-hop skipping)
     drowning = {},       -- active wdrown sink actor records
     cues = {},           -- cosmetic cues drained by water_render
     _keep_skim_ctrl = nil,
@@ -146,6 +204,8 @@ function M.new(grid)
 
     p.drowned_ids[worm.id] = true
     p.submerged[worm.id] = nil
+    p.breath[worm.id] = nil
+    p.worm_was_wet[worm.id] = nil
 
     local x, y = worm.x, worm.y
     local vx, vy = worm.vx or 0, worm.vy or 0
@@ -193,7 +253,7 @@ function M.new(grid)
     p.stepped_frame[id] = frame
 
     local x, y = body.x, body.y
-    local wet, surf_y, _, bot_y = grid:sample(x, y)
+    local wet, surf_y, _, bot_y, fx, fy, is_moving = grid:sample(x, y)
     local st = p.submerged[id]
     if not wet then
       if st then
@@ -208,9 +268,9 @@ function M.new(grid)
     local vx = body.vx or 0
     local vy = body.vy or 0
 
-    -- Skimming on first entry (1:1 WA physics math).
-    if not st and math.abs(vx) > 6.0 and math.abs(vy) < 8.0 and math.abs(vx) > 1.5 * math.abs(vy) then
-      if not wa.land.solid(x, surf_y - 2) then
+    -- WA-faithful skimming on first entry (objects/missiles use horizontal multiplier 1.0: |vx| > 3 * |vy|).
+    if not st and vy > 0 and math.abs(vx) > 6.0 and math.abs(vy) < 8.0 and math.abs(vx) > 3.0 * math.abs(vy) then
+      if fits_surface(body, x, surf_y) then
         body:warp({ x = x, y = surf_y - 1, vx = vx * 0.8, vy = -math.abs(vy) })
         wa.sound.play(body, SOUND_SPLISH)
         p:push_splash(x, surf_y, 7, 0.9)
@@ -258,8 +318,19 @@ function M.new(grid)
       return
     end
 
-    -- Apply WA underwater drag and sinking speed.
-    body:warp({ x = x, y = y, vx = vx * DRAG, vy = vy * DRAG + SINK_ACC })
+    -- Apply WA underwater drag, sinking speed, and moving-water flow push.
+    local fvx, fvy = fx or 0, fy or 0
+    local nvx = clamp(vx * DRAG + fvx * OBJ_FLOW_X, -8, 8)
+    local nvy = clamp(vy * DRAG + SINK_ACC + math.max(0, fvy) * OBJ_FLOW_Y, -8, 8)
+    if st.entered_on_floor and is_moving and (math.abs(fvx) + math.abs(fvy)) >= OBJ_SURGE_THRESH then
+      if (kind == "mine" or kind == "missile") and body.impulse then
+        body:impulse(fvx * OBJ_FLOW_X, -0.4 + math.max(0, fvy) * OBJ_FLOW_Y * 0.5)
+      else
+        body:warp({ x = x, y = y, vx = nvx, vy = math.min(nvy, -0.5) })
+      end
+    else
+      body:warp({ x = x, y = y, vx = nvx, vy = nvy })
+    end
   end
 
   function p:on_body_move(body)
@@ -275,25 +346,42 @@ function M.new(grid)
       if mask and (mask & WATER_MASK) == 0 then return end
 
       local x, y = body.x, body.y
-      local wet, surf_y, depth, bot_y = grid:sample(x, y)
-      if not wet then return end
+      local wet, surf_y, depth, bot_y, fx, fy, is_moving = grid:sample(x, y)
+      if not wet then
+        p.worm_was_wet[id] = nil
+        return
+      end
 
       local vx = body.vx or 0
       local vy = body.vy or 0
-      if depth >= 2 and depth < WORM_DROWN_DEPTH + 4
-        and math.abs(vx) > 6.0 and math.abs(vy) < 8.0 and math.abs(vx) > 1.5 * math.abs(vy) then
-        if not wa.land.solid(x, surf_y - 2) then
-          body:warp({ x = x, y = surf_y + 2, vx = vx * 0.8, vy = -math.abs(vy) })
+      -- WA-faithful worm bounce/skimming on first water entry (multiplier 2.0: 2*|vx| > 3*|vy|).
+      if not p.worm_was_wet[id] and not body.taken and body.state ~= "roping" and body.state ~= "bungee"
+        and vy > 0 and math.abs(vx) > 6.0 and math.abs(vy) < 8.0 and math.abs(vx) > 1.5 * math.abs(vy) then
+        if fits_surface(body, x, surf_y) then
+          body:warp({ x = x, y = surf_y - 1, vx = vx * 0.8, vy = -math.abs(vy) })
           wa.sound.play(body, SOUND_SPLISH)
           p:push_splash(x, surf_y, 7, 0.9)
-          if not keep_skim_control() then
+          if not keep_skim_control() and body.state ~= "frozen" then
             body:set_state("tumbling")
           end
           return
         end
       end
 
-      if depth >= WORM_DROWN_DEPTH and (bot_y - surf_y) >= MIN_WORM_POOL_DEPTH then
+      p.worm_was_wet[id] = true
+
+      -- Push worms while water is actively moving (never fight held/rope/bungee tools).
+      local fvx, fvy = fx or 0, fy or 0
+      if is_moving and not body.taken and not NO_WARP_STATES[body.state] and (fvx ~= 0 or fvy ~= 0) then
+        if AIR_PUSH_STATES[body.state] then
+          body:warp({ x = x, y = y, vx = clamp(vx + fvx * WORM_FLOW_X, -9, 9), vy = clamp(vy + fvy * WORM_FLOW_Y, -9, 9) })
+        elseif GROUNDED[body.state] and (math.abs(fvx) >= WORM_GROUND_SURGE or fvy >= WORM_GROUND_SURGE + 2) then
+          body:warp({ x = x, y = y, vx = clamp(vx + fvx * WORM_FLOW_X * 1.4, -7, 7), vy = math.min(vy, -1.2) })
+        end
+      end
+
+      if depth >= WORM_DROWN_DEPTH and (bot_y - surf_y) >= MIN_WORM_POOL_DEPTH
+        and should_instadrown(body, surf_y, depth, bot_y, is_moving) then
         drown_worm(body, surf_y, bot_y)
       end
       return
@@ -305,7 +393,8 @@ function M.new(grid)
   function p:step_frame()
     local frame = wa.world.frame() or 0
 
-    -- 1. Scan all living worms so resting/walking/teleported worms also drown.
+    -- 1. Scan all living worms for breath meter, bungee immunity, rope 3s meter,
+    --    jetpack drown, and tall-calm-water instant drown.
     local worms = wa.worms.all()
     local seen_worms = {}
     for i = 1, #worms do
@@ -316,10 +405,51 @@ function M.new(grid)
         if not IN_DEATH[w.state] and not p.drowned_ids[id] then
           local mask = w.collision_mask
           if not mask or (mask & WATER_MASK) ~= 0 then
-            local wet, surf_y, depth, bot_y = grid:sample(w.x, w.y)
-            if wet and depth >= WORM_DROWN_DEPTH and (bot_y - surf_y) >= MIN_WORM_POOL_DEPTH then
-              drown_worm(w, surf_y, bot_y)
+            local wet, surf_y, depth, bot_y, _, _, is_moving = grid:sample(w.x, w.y)
+            if not wet then
+              p.worm_was_wet[id] = nil
             end
+            local submerged = wet and depth >= WORM_DROWN_DEPTH and (bot_y - surf_y) >= MIN_WORM_POOL_DEPTH
+            if w.state == "bungee" then
+              if submerged and (frame + id) % 10 == 0 then
+                p:push_bubble(w.x, w.y - 6, surf_y)
+              end
+              if p.breath[id] then
+                local b = p.breath[id] + BREATH_RECOVER
+                if b >= MAX_BREATH then
+                  p.breath[id] = nil
+                else
+                  p.breath[id] = b
+                end
+              end
+            elseif submerged then
+              if should_instadrown(w, surf_y, depth, bot_y, is_moving) then
+                drown_worm(w, surf_y, bot_y)
+              else
+                local drain = (w.state == "roping") and BREATH_DRAIN_ROPE or BREATH_DRAIN_NORMAL
+                local b = (p.breath[id] or MAX_BREATH) - drain
+                if b <= 0 then
+                  p.breath[id] = nil
+                  drown_worm(w, surf_y, bot_y)
+                else
+                  p.breath[id] = b
+                  local iv = (b < 105) and 4 or 8
+                  if (frame + id) % iv == 0 then
+                    p:push_bubble(w.x, w.y - 6, surf_y)
+                  end
+                end
+              end
+            elseif p.breath[id] then
+              local b = p.breath[id] + BREATH_RECOVER
+              if b >= MAX_BREATH then
+                p.breath[id] = nil
+              else
+                p.breath[id] = b
+              end
+            end
+          else
+            p.breath[id] = nil
+            p.worm_was_wet[id] = nil
           end
         end
       end
@@ -327,6 +457,16 @@ function M.new(grid)
     for id in pairs(p.drowned_ids) do
       if not seen_worms[id] then
         p.drowned_ids[id] = nil
+      end
+    end
+    for id in pairs(p.breath) do
+      if not seen_worms[id] then
+        p.breath[id] = nil
+      end
+    end
+    for id in pairs(p.worm_was_wet) do
+      if not seen_worms[id] then
+        p.worm_was_wet[id] = nil
       end
     end
 
