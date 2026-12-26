@@ -281,6 +281,12 @@ play = "loop"
 fps = 15
 play = "loop"
 
+[sprites."sprites/tetris_builder/i.png"]
+frames = 1
+
+[sprites."sprites/tetris_builder/worm_box.png"]
+frames = 1
+
 [sprites."sprites/spot_hider/pulse.png"]
 frames = 10
 fps = 15
@@ -2488,6 +2494,16 @@ description = "A slingshot: the stone hurts by how fast it hits, then stays wher
 entry = "components/weapon.lua"
 icon = "sprites/stone/icon.png"
 default_position = { row = "F4", column = 10 }
+
+[[components]]
+id = "px.tetris_builder"
+type = "weapon"
+name = "Tetris Builder"
+authors = ["0rang3"]
+description = "Build the map from Tetris pieces: 1 to 0 choose one, a click places it. Four pieces per use."
+entry = "components/weapon.lua"
+icon = "sprites/tetris_builder/icon.png"
+default_position = { row = "F7", column = 8 }
 
 [[components]]
 id = "px.3_girder_pack"

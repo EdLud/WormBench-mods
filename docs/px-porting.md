@@ -1351,6 +1351,32 @@ utility there (0x51B120), and only just off the rope is Space the rope's
 (`lib/tool_fire`). Not ported: the take-out (`pkit`, `akit`), as Climb's, and
 Forbidden Fruit.
 
+## Tetris Builder
+
+`px.tetris_builder` is PX's Tetris Builder (`utility_map_builder_tetris`, by
+0rang3) from the 28.09.2026 build. PX has it as two weapons, four and five
+pieces a use; the port is one with four, and a profile's Shots changes it.
+
+- **The use.** PX's record is a click weapon (type 3) with four shots that
+  ends the turn. WA counts the clicks itself: it shows "N shots remaining",
+  keeps the cursor and the weapon until the last one (0x5584E9 clears the
+  cursor only when shots used and shots are equal), and ends the use as the
+  worm leaves the firing state (0x50F35A). `click_finish = false` leaves that
+  to WA; the engine's own finish would end the use at the first click.
+- **The turn clock** is set to 10 seconds at every piece, as PX does.
+- **Keys** 1 to 0 choose a piece (`wa.keys`, after 1.0.0; the 1.0.0 DLL places
+  only the I). The choice lasts for the turn. PX's messages call the piece on
+  7 "S" and the one on 0 "Z"; the shapes are the other way round, and the
+  port's hint names them by shape.
+- **The cursor.** PX moves WA's cursor back so the piece stays on the map. The
+  port moves the piece instead, both the one shown and the one placed.
+- **Rope, bungee, parachute and jet pack** are refused with WA's can't-fire
+  sound (`mid_air = false`); PX shows a message.
+- **Room** (`lib/make_room.lua`, shared with the Shield Gun): a covered worm
+  keeps the air its box had, and a covered mine, crate or oil drum gets PX's
+  four holes. PX cuts the four holes round worms too, which also digs the
+  ground they stand on. Sentries and other scripted actors get no room.
+
 ## Weap/Util Crate and Die
 
 `px.weap_util_crate` is PX's Weap/Util Crate (`utility_all_crates`, the
