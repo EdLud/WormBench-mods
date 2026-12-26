@@ -1,0 +1,15 @@
+id = "eule.stuffs"
+name = "stuffs"
+version = "0.2.0"
+author = "eule"
+api_version = 5
+format_version = 2
+
+[[components]]
+id = "eule.wasd_shooter"
+type = "weapon"
+name = "WASD Shooter"
+description = "Space starts and stops flying: W, A, S and D nudge the worm around, and holding the mouse button fires bazooka shells at the crosshair."
+entry = "weapons/wasd_shooter.lua"
+icon = "sprites/wasd_shooter/icon.png"
+default_position = { row = "F1", column = 7 }
