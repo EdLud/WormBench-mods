@@ -16,6 +16,7 @@ local SEA_SHALLOW_LVL = 8     -- 4 px: thin layer on WA sea absorbs after cooldo
 local SEA_WIDE_RUN = 28       -- 224 px wide: wide shallow sea stretch absorbs
 local SEA_DRAIN_DELAY = 25    -- 0.5 s cooldown before shallow/edge sea drain
 local SEA_DRAIN_INTERVAL = 4  -- 1 unit every 4 frames after cooldown
+local SEA_RISE_INTERVAL = 2   -- frames from one rise of the sea to the next
 local MOVING_WATER_THRESH = 2 -- |fx| + |fy| threshold for moving water
 
 M.CELL = CELL
@@ -80,6 +81,13 @@ function M.new(w, h, sea_y, opts)
     row_had_flow = row_had_flow,
     has_flow = false,
     sea_cd = sea_cd,
+    -- Units drained into the sea and not yet raised, and the units in 1 px of
+    -- water across the whole map.
+    sea_volume_acc = 0,
+    sea_rise_threshold = opts.sea_rise_threshold or math.max(1, cols * MAX_LVL // CELL),
+    sea_rise_interval = opts.sea_rise_interval or SEA_RISE_INTERVAL,
+    sea_rise_max_per_step = opts.sea_rise_max_per_step or 1,
+    sea_rise_cooldown = 0,
     active_min_y = rows,
     active_max_y = -1,
     has_dirty = false,
@@ -1180,12 +1188,59 @@ function M.new(w, h, sea_y, opts)
     end
   end
 
+  -- The sea rose from `from_y` to `to_y`: the land it covers is washed away,
+  -- and pools it covers are part of it.
+  local function sea_rose(from_y, to_y)
+    local cy0 = math.max(0, math.floor((to_y - 1) / CELL))
+    local cy1 = math.min(rows - 1, math.floor((from_y - 1) / CELL))
+    for cy = cy0, cy1 do
+      local base = cy * cols
+      local submerged = cy * CELL >= to_y
+      local opened, wet = false, false
+      for i = base + 1, base + cols do
+        if solid[i] == 1 and (submerged or sample_cell(i - base - 1, cy) == 0) then
+          solid[i] = 0
+          opened = true
+        end
+        if level[i] > 0 then
+          wet = true
+          if submerged then level[i] = 0 end
+        end
+        if submerged then static_cell[i] = 0 end
+      end
+      if opened then
+        wake_row(cy - 1)
+        mark_dirty(cy - 1)
+      end
+      if opened or wet then
+        wake_row(cy)
+        mark_dirty(cy)
+      end
+    end
+  end
+
+  -- Pixels to raise the sea by this frame, for the water drained into it.
+  function g:consume_sea_rise()
+    if g.sea_rise_cooldown > 0 then
+      g.sea_rise_cooldown = g.sea_rise_cooldown - 1
+      return 0
+    end
+    local px = math.min(g.sea_volume_acc // g.sea_rise_threshold, g.sea_rise_max_per_step)
+    if px > 0 then
+      g.sea_volume_acc = g.sea_volume_acc - px * g.sea_rise_threshold
+      g.sea_rise_cooldown = g.sea_rise_interval - 1
+    end
+    return px
+  end
+
   -- One deterministic simulation step:
   --   1) Gravity columns bottom-to-top
   --   2) Symmetric horizontal span relaxation with flat-pool snap & sleep
   function g:step(frame, sea_y, on_sea_drain)
     if sea_y and sea_y > 0 then
+      local from_y = g.sea_y
       g.sea_y = sea_y
+      if sea_y < from_y then sea_rose(from_y, sea_y) end
     end
     local max_y = g.active_max_y
     local min_y = g.active_min_y
@@ -1584,6 +1639,7 @@ function M.new(w, h, sea_y, opts)
                           sea_cd[k] = cd
                           if cd >= SEA_DRAIN_DELAY and (cd - SEA_DRAIN_DELAY) % SEA_DRAIN_INTERVAL == 0 then
                             level[i] = v - 1
+                            g.sea_volume_acc = g.sea_volume_acc + 1
                             row_changed = true
                             mark_dirty(cy)
                             if not splashed and on_sea_drain then
@@ -1609,6 +1665,7 @@ function M.new(w, h, sea_y, opts)
                               local drop = stacked_above and 2 or 1
                               if drop > v then drop = v end
                               level[i] = v - drop
+                              g.sea_volume_acc = g.sea_volume_acc + drop
                               row_changed = true
                               mark_dirty(cy)
                               if cy > 0 then wake_row(cy - 1) end

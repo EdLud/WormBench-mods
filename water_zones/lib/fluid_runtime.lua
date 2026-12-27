@@ -120,7 +120,8 @@ function M.ensure_installed(opts)
   end)
 
   wa.on.land_change(function(ev)
-    if not state.grid then return end
+    -- The grid follows the sea itself, Sudden Death's rise included.
+    if not state.grid or ev.kind == "water" then return end
     state.grid:on_land_change(ev.x0, ev.y0, ev.x1, ev.y1)
   end)
 
@@ -141,6 +142,10 @@ function M.ensure_installed(opts)
       end
     end)
     state.physics:step_frame()
+    local rise = state.grid:consume_sea_rise()
+    if rise > 0 then
+      wa.world.raise_water(rise)
+    end
   end)
 
   if wa.on.draw then
