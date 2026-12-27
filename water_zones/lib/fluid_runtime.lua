@@ -71,7 +71,12 @@ function M.ensure_installed(opts)
     state.renderer = renderer
 
     -- Publish lightweight cross-bundle query hook (e.g. for px.swim_suit).
+    -- `muffle(x, y, power)` is for explosions WA doesn't make
+    -- (wa.world.blast): what to scale one by, or nil in the dry.
     wa._wf_water = {
+      muffle = function(x, y, power)
+        return state.physics:muffle(x, y, power)
+      end,
       sample = function(x, y)
         if not state or not state.grid then return false end
         return state.grid:sample(x, y)
@@ -123,6 +128,15 @@ function M.ensure_installed(opts)
     -- The grid follows the sea itself, Sudden Death's rise included.
     if not state.grid or ev.kind == "water" then return end
     state.grid:on_land_change(ev.x0, ev.y0, ev.x1, ev.y1)
+  end)
+
+  wa.on.explosion(function(ev)
+    if not state.physics or ev.damage <= 0 then return end
+    local left = state.physics:muffle(ev.x, ev.y, ev.damage)
+    if left then
+      -- Never 0, which would cancel it.
+      ev.damage = math.max(1, math.floor(ev.damage * left))
+    end
   end)
 
   wa.on.body_move(function(body)

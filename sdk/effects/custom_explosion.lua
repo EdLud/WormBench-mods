@@ -21,6 +21,13 @@ local EFFECT_KEYS = { "radius", "r", "g", "b", "noise", "duration", "fade",
   "smoke", "depth", "preset", "owner", "seed", "random", "rainbow",
   "style", "shape", "points", "spin", "glow", "ring" }
 
+-- In a Water Zones pool: how much of the explosion is left, 0 to 1. The
+-- explosions WA makes go through wa.on.explosion; wa.world.blast doesn't.
+local function muffled(o, damage)
+  local pools = wa._wf_water
+  return pools and pools.muffle and pools.muffle(o.x, o.y, damage) or 1
+end
+
 local function numbers(o)
   local damage = math.floor(o.damage or o.power or 0)
   local push = o.push or o.push_pct or 0
@@ -34,11 +41,12 @@ end
 -- cloud has to reach what it draws. Those are two different radii: `radius`
 -- is the blast's (PX derives it from damage when the caller omits it) and the
 -- burst's own `radius` is the cloud's. Cover the larger of the two.
-local function poison_area(o, radius, effect_radius)
+local function poison_area(o, radius, effect_radius, left)
   if o.effect == false then return radius end
   local burst = effect_radius
   if type(o.effect) == "table" then
-    burst = tonumber(o.effect.radius) or burst
+    local own = tonumber(o.effect.radius)
+    burst = own and own * left or burst
   end
   return burst > radius and burst or radius
 end
@@ -61,6 +69,12 @@ function M.explode(o)
   local x, y = o.x, o.y
   if not x or not y then return 0 end
   local damage, push, radius, hole, effect_radius = numbers(o)
+  local left = muffled(o, damage)
+  if left < 1 then
+    damage = damage > 0 and math.max(1, math.floor(damage * left)) or damage
+    radius, hole = radius * left, math.floor(hole * left)
+    effect_radius = effect_radius * left
+  end
   local fx = o.fx or require("wf-lib/effects/px_effects")
   local hits = 0
 
@@ -111,7 +125,7 @@ function M.explode(o)
   local poison = math.floor(tonumber(o.poison) or 0)
   if poison > 0 then
     poison = math.max(1, math.min(1000, poison))
-    local dose_radius = poison_area(o, radius, effect_radius)
+    local dose_radius = poison_area(o, radius, effect_radius, left)
     local r2 = dose_radius * dose_radius
     for _, w in ipairs(wa.worms.all()) do
       if w.hp > 0 and not dead(w) then
@@ -135,7 +149,7 @@ function M.explode(o)
       if src[k] ~= nil then spec[k] = src[k] end
     end
     spec.x, spec.y = x, y
-    spec.radius = spec.radius or effect_radius
+    spec.radius = spec.radius and spec.radius * left or effect_radius
     spec.owner = spec.owner or o.owner
     fx.burst(spec)
   end

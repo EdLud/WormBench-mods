@@ -106,6 +106,15 @@ function weapon.setup()
     heli_drop_art(h, worm)
   end
 
+  -- WA's sea, or a Water Zones pool deep enough to drown in.
+  local function in_water(x, y)
+    if y >= wa.world.water() then return true end
+    local pools = wa._wf_water
+    if not pools then return false end
+    local wet, surface, depth, bottom = pools.sample(x, y)
+    return wet and depth >= pools.worm_enter_depth and bottom - surface >= pools.min_pool_depth
+  end
+
   local function push(v, dir)
     local s = -dir * v
     if s > -1 then s = s - 0.2 end
@@ -248,7 +257,7 @@ function weapon.setup()
           end
         end
         h.ticks = h.ticks + 1
-        if i == 1 and worm.y >= wa.world.water() then
+        if i == 1 and in_water(worm.x, worm.y) then
           heli_crash(worm, h, vx, vy)
           return
         end

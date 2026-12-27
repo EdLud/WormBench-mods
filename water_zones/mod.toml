@@ -15,7 +15,7 @@ play = "loop"
 id = "water.zones"
 type = "feature"
 name = "Water Zones"
-description = "Simulated pools of water that flow downward and level out when terrain breaks, drown worms, sink objects, and tint submerged entities."
+description = "Simulated pools of water that flow downward and level out when terrain breaks, drown worms, sink objects, and tint submerged entities. Worms walk, jump and rope more slowly in them, jet packs lose their thrust, and explosions are weaker the deeper they go off."
 entry = "water_zones.lua"
 
 [[components.options]]

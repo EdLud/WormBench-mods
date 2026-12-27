@@ -399,6 +399,28 @@ for _, case in ipairs({ { 0, 10 }, { 50, 17 }, { 100, 24 } }) do
     blast and blast.id)
 end
 
+print("helicopter in a Water Zones pool: it crashes there as in the sea")
+do
+  local w = new_match()
+  -- A pool from y = 300: its middle deep enough to drown in, its edge a puddle.
+  wa._wf_water = { worm_enter_depth = 13, min_pool_depth = 22, sample = function(x, y)
+    if y < 300 then return false end
+    return true, 300, y - 300, x < 500 and 400 or 316
+  end }
+  take_off(w)
+  local before = #booms
+  w.x, w.y = 600, 314
+  frame(w)
+  check("over a puddle it flies on", #booms == before)
+  w.x, w.y = 100, 305
+  frame(w)
+  check("so it does with its skids in", #booms == before)
+  w.x, w.y = 100, 320
+  frame(w)
+  check("deep in, it crashes", #booms == before + 1)
+  wa._wf_water = nil
+end
+
 print("helicopter dash: no arrow, the way the heli moves or faces; leftover speed fades")
 do
   local w = new_match()
