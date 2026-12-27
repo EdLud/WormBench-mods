@@ -85,8 +85,8 @@ function weapon.setup()
     if not wet then return false end
     if is_sea then return true, surf_y, true end
     local ext = wa._wf_water
-    local min_d = (ext and ext.worm_enter_depth) or 13
-    local min_pool = (ext and ext.min_pool_depth) or 22
+    local min_d = (ext and ext.worm_swim_depth) or 2
+    local min_pool = (ext and ext.min_swim_pool) or 16
     if depth >= min_d and (not bot_y or (bot_y - surf_y) >= min_pool) then
       return true, surf_y, false
     end
@@ -291,7 +291,11 @@ function weapon.setup()
       wa.sound.play(worm, SWIM_SPLASH)
       s.plopready, s.plopped = false, true
       s.x, s.y = d.x, d.y
-      s.vx, s.vy = math.min(d.vx, cap), math.min(d.vy, cap)
+      s.vx, s.vy = math.max(-cap, math.min(d.vx, cap)), math.max(-cap, math.min(d.vy, cap))
+      if swim_blocked(s.x, s.y) and wa.land.solid(s.x, s.y + SWIM_HALF_H)
+        and not swim_blocked(s.x, s.y - 2) and water_at(s.x, s.y - 2) then
+        s.y = s.y - 2
+      end
       s.px, s.py, s.knocked = 0, 0, false
       if worm.state == "roping" or worm.state == "bungee" then
         worm:release(s.vx, s.vy)
@@ -371,26 +375,45 @@ function weapon.setup()
         s.keys = { up = up, down = down, left = left, right = right }
         local px, py = s.px, s.py
         local prev_x, prev_y = s.x, s.y
-        local was_in_sea = (s.y >= water)
+        local prev_wet, prev_surf, was_in_sea = water_at(prev_x, prev_y)
         local stuck = swim_blocked(s.x, s.y)
-        local nx = s.x + vx + px
-        if not stuck and swim_blocked(nx, s.y) then vx, px = 0, 0 else s.x = nx end
-        local ny = s.y + vy + py
-        if not stuck and swim_blocked(s.x, ny) then vy, py = 0, 0 else s.y = ny end
+        local dx = vx + px
+        local nx = s.x + dx
+        local bx = (not stuck and swim_blocked(nx, s.y))
+          or (stuck and (wa.land.solid(nx, s.y)
+            or (dx > 0 and wa.land.solid(nx + SWIM_HALF_W, s.y))
+            or (dx < 0 and wa.land.solid(nx - SWIM_HALF_W, s.y))))
+        if bx then vx, px = 0, 0 else s.x = nx end
+        local dy = vy + py
+        local ny = s.y + dy
+        local by = (not stuck and swim_blocked(s.x, ny))
+          or (stuck and (wa.land.solid(s.x, ny)
+            or (dy > 0 and wa.land.solid(s.x, ny + SWIM_HALF_H))
+            or (dy < 0 and wa.land.solid(s.x, ny - SWIM_HALF_H))))
+        if by then vy, py = 0, 0 else s.y = ny end
         s.vx, s.vy = vx, vy
         s.px, s.py = px / SWIM_DRAG, py / SWIM_DRAG
         if math.abs(s.px) < SWIM_STILL then s.px = 0 end
         if math.abs(s.py) < SWIM_STILL then s.py = 0 end
         local ox, oy
         if not water_at(s.x, s.y) then
-          ox, oy = exit_spot(worm, s.x, s.y, water)
-          if not ox then
-            if was_in_sea then
-              -- Land over the worm here: it stays at the surface.
-              s.y, s.vy, s.py = water, 0, 0
-            else
-              -- Land over the worm in a Water Zone: stay inside the pool.
-              s.x, s.y, s.vx, s.vy, s.px, s.py = prev_x, prev_y, 0, 0, 0, 0
+          local near_wall = swim_blocked(s.x, s.y)
+            or wa.land.solid(s.x, s.y + 8)
+            or wa.land.solid(s.x - 8, s.y)
+            or wa.land.solid(s.x + 8, s.y)
+          if not was_in_sea and prev_wet and prev_surf and s.y >= prev_surf and near_wall then
+            if not water_at(s.x, prev_y) then s.x, s.vx, s.px = prev_x, 0, 0 end
+            if not water_at(s.x, s.y) then s.y, s.vy, s.py = prev_y, 0, 0 end
+          else
+            ox, oy = exit_spot(worm, s.x, s.y, water)
+            if not ox then
+              if was_in_sea then
+                -- Land over the worm here: it stays at the surface.
+                s.y, s.vy, s.py = water, 0, 0
+              else
+                -- Land over the worm in a Water Zone: stay inside the pool.
+                s.x, s.y, s.vx, s.vy, s.px, s.py = prev_x, prev_y, 0, 0, 0, 0
+              end
             end
           end
         end
@@ -426,7 +449,7 @@ function weapon.setup()
         end
       end
     end
-    if not current_worm() and not water_at(worm.x, worm.y) then
+    if not current_worm() and (not s.plopped or not water_at(worm.x, worm.y)) then
       suit_off(worm, s, false)
       return
     end

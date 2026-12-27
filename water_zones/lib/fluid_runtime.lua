@@ -84,6 +84,8 @@ function M.ensure_installed(opts)
       theme = theme,
       worm_enter_depth = 13,
       min_pool_depth = 22,
+      worm_swim_depth = 2,
+      min_swim_pool = 16,
     }
 
     local need_full_scan = (#state.pending_zones > 0) or (state.auto_fill ~= "off")

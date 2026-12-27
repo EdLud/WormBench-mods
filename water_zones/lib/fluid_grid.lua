@@ -1782,23 +1782,64 @@ function M.new(w, h, sea_y, opts)
     if cx < 0 or cx >= cols or cy < 0 or cy >= rows then
       return false
     end
+    local scx, scy = cx, cy
     local i = cy * cols + cx + 1
     local lv = level[i]
+    local floor_border = false
     if lv < MIN_DRAW_LVL then
-      return false
+      -- Open air pixels inside a coarse 8x8 solid border cell are painted with
+      -- BODY_PAD = 4 px in water_render.lua; treat them as wet when adjacent to
+      -- a wet neighbor so swimmers touching sloped floors/walls stay submerged.
+      if solid[i] ~= 1 or g.land_solid(x, y) then
+        return false
+      end
+      local matched = false
+      if cy > 0 and (y - cy * CELL) < 4 then
+        local ai = (cy - 1) * cols + cx + 1
+        if level[ai] >= MIN_DRAW_LVL then
+          scx, scy, i, lv = cx, cy - 1, ai, level[ai]
+          floor_border = true
+          matched = true
+        end
+      end
+      if not matched and cx > 0 and (x - cx * CELL) < 4 then
+        local li = cy * cols + cx
+        local llv = level[li]
+        if llv >= MIN_DRAW_LVL then
+          local lsurf = cy * CELL + CELL - (llv * CELL / MAX_LVL)
+          if y >= lsurf then
+            scx, scy, i, lv = cx - 1, cy, li, llv
+            matched = true
+          end
+        end
+      end
+      if not matched and cx + 1 < cols and ((cx + 1) * CELL - x) <= 4 then
+        local ri = cy * cols + cx + 2
+        local rlv = level[ri]
+        if rlv >= MIN_DRAW_LVL then
+          local rsurf = cy * CELL + CELL - (rlv * CELL / MAX_LVL)
+          if y >= rsurf then
+            scx, scy, i, lv = cx + 1, cy, ri, rlv
+            matched = true
+          end
+        end
+      end
+      if not matched then
+        return false
+      end
     end
-    local cell_top = cy * CELL
+    local cell_top = scy * CELL
     local cell_surf = cell_top + CELL - (lv * CELL / MAX_LVL)
-    if y < cell_surf then
+    if not floor_border and y < cell_surf then
       return false
     end
 
     -- Walk upward a few cells to find the top surface of this water column.
     local surf_y = cell_surf
-    local uy = cy - 1
+    local uy = scy - 1
     local steps = 0
     while uy >= 0 and steps < 24 do
-      local ui = uy * cols + cx + 1
+      local ui = uy * cols + scx + 1
       local ulv = level[ui]
       if ulv < MIN_DRAW_LVL then break end
       surf_y = uy * CELL + CELL - (ulv * CELL / MAX_LVL)
@@ -1808,24 +1849,29 @@ function M.new(w, h, sea_y, opts)
     end
 
     -- Walk downward to find the floor of this water column.
-    local bot_y = math.min(g.sea_y, (cy + 1) * CELL)
-    local dy = cy + 1
-    steps = 0
-    while dy < rows and steps < 24 do
-      local di = dy * cols + cx + 1
-      if solid[di] == 1 then
-        bot_y = dy * CELL
-        break
+    local bot_y
+    if floor_border then
+      bot_y = math.min(g.sea_y, math.max(math.floor(y) + 1, cy * CELL + 4))
+    else
+      bot_y = math.min(g.sea_y, (scy + 1) * CELL)
+      local dy = scy + 1
+      steps = 0
+      while dy < rows and steps < 24 do
+        local di = dy * cols + scx + 1
+        if solid[di] == 1 then
+          bot_y = dy * CELL
+          break
+        end
+        if level[di] < MIN_DRAW_LVL then break end
+        bot_y = math.min(g.sea_y, (dy + 1) * CELL)
+        dy = dy + 1
+        steps = steps + 1
       end
-      if level[di] < MIN_DRAW_LVL then break end
-      bot_y = math.min(g.sea_y, (dy + 1) * CELL)
-      dy = dy + 1
-      steps = steps + 1
     end
 
     local fx = flow_vx[i] or 0
     local fy = flow_vy[i] or 0
-    local is_falling = (cy + 1 < rows) and ((cy + 1) * CELL < g.sea_y)
+    local is_falling = (scy + 1 < rows) and ((scy + 1) * CELL < g.sea_y)
       and (solid[i + cols] == 0) and (level[i + cols] < MAX_LVL)
     local is_moving = is_falling or ((math.abs(fx) + math.abs(fy)) >= MOVING_WATER_THRESH)
 
