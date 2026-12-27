@@ -20,6 +20,9 @@ local JUMPING = { jumping = true, jump_falling = true }
 local OUT_BACK = 1.8 -- across when thrown backwards off a wall: slower, it stopped against the worm
 local LIFT = 16 -- the most a trampoline is lifted out of the land it starts in
 local BACK = 50 -- the most a thrown one starts behind its place, off a wall in front
+-- The most it starts ahead of its place, off land behind the worm: its back edge is then
+-- still at the worm, so no wall in front fits between them.
+local AHEAD = 30
 
 local STAYS = { standing = true, walking = true, ready = true, charging = true,
   prefiring = true, firing = true, fired = true, punching = true, drilling = true,
@@ -118,8 +121,10 @@ local function spawn(owner, x, y, vx, vy, unbreakable)
 end
 
 -- Moves a trampoline that starts in land to where it can move: up, or back off a wall in
--- front, thrown backwards from there. Left in the land it hung on the worm.
-local function make_room(a, side, out)
+-- front, thrown backwards from there, or forward off land behind the worm (in a replay,
+-- 2026-12-26, a worm jumping beside a beam was refused with room in front of it). Left in
+-- the land it hung on the worm.
+local function make_room(a, worm, side, out)
   if a:fits(a.x, a.y) then return true end
   local x, y = a.x, a.y
   for back = 0, BACK, 10 do
@@ -127,6 +132,17 @@ local function make_room(a, side, out)
       if a:fits(x - back * side, y - up) then
         a:warp({ x = x - back * side, y = y - up })
         a.vx, a.vy = (back > 0 and -OUT_BACK or out) * side, -UP
+        return true
+      end
+    end
+  end
+  for ahead = 5, AHEAD, 5 do
+    for up = 0, LIFT do
+      local nx, ny = x + ahead * side, y - up
+      -- Nor over a low wall, or through a thin roof: nothing between it and the worm.
+      if a:fits(nx, ny) and not wa.land.trace(worm.x, worm.y, nx, ny) then
+        a:warp({ x = nx, y = ny })
+        a.vx, a.vy = out * side, -UP
         return true
       end
     end
@@ -139,7 +155,7 @@ local function place(fire)
   local side = worm.facing > 0 and 1 or -1
   local out = JUMPING[worm.state] and OUT_JUMP or OUT
   local s = spawn(worm, worm.x + 3 * side, worm.y - 12 + HALF, out * side, -UP, false)
-  if make_room(s.actor, side, out) then return end
+  if make_room(s.actor, worm, side, out) then return end
   s.alive = false
   s.actor:remove()
   local ammo = worm:ammo(ID)
