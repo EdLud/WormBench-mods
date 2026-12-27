@@ -25,6 +25,13 @@ local HELP = {
   "Space: stop flying",
 }
 
+-- The icon over the worm that holds it, as WA shows a held utility's (0x50FB50), drawn on the HUD at 1x.
+local CELL, ICON = 28, 24 -- the box and the middle of the icon in it, in screen pixels
+local ICON_SIDE, ICON_UP = 6, 14 -- from the worm's middle to the box's near edge, in map pixels
+local ICON_GROW = 10 -- frames until it has its full size
+local ICON_BLINK = 25 -- frames between its two border colours
+local BLACK, GREY, WHITE = 0xFF000000, 0xFF9C9D9C, 0xFFFCFEFC -- WA's colours.img
+
 local CROSSHAIRS = { "crshairr", "crshairb", "crshairg", "crshairy", "crshairp", "crshairc" }
 local CAN_START = {
   standing = true, walking = true, ready = true, jump_prepare = true, jumping = true,
@@ -175,6 +182,55 @@ return {
       shoot(worm, f)
       wa.camera.look(f.x, f.y, { priority = 0, owner = worm }) -- the cursor's own priority: both stay in view
     end, { msgs = { wa.msg.FRAME_FINISH } })
+
+    -- Drawing only, from here to `finish`.
+    local shown -- { id, since, frame, side, x, y }: the worm the icon is over
+    local icon
+    wa.on.draw(function()
+      local holder
+      for _, worm in ipairs(wa.worms.all()) do
+        if selected(worm) and worm.state == "ready" and not flight and worm.visible ~= false then holder = worm end
+      end
+      if not holder then shown = nil return end
+      local now = wa.world.frame()
+      if not shown or shown.id ~= holder.id or now < shown.frame then
+        shown = { id = holder.id, since = now, frame = now, side = holder.facing }
+      end
+      -- It slides over to the side the worm faces, a tenth of the way a frame.
+      for _ = 1, math.min(now - shown.frame, 100) do
+        local d = holder.facing - shown.side
+        local by = math.min(math.abs(d), math.max(math.abs(d) * 0.1, 0.01))
+        shown.side = shown.side + (d < 0 and -by or by)
+      end
+      shown.frame, shown.x, shown.y = now, holder.x, holder.y
+    end)
+
+    wa.on.hud(function()
+      if not shown then return end
+      if not icon then
+        local ok, v = pcall(wa.weapons.visual, ctx.id)
+        icon = ok and v or nil
+      end
+      local view = wa.world.view()
+      local size = math.min((shown.frame - shown.since) / ICON_GROW, 1)
+      local cell = math.floor(CELL * size)
+      if not icon or view.w <= 0 or cell < 6 then return end
+      local zoom = view.zoom > 0 and view.zoom or 1
+      local mid_x = (shown.x - view.cx) * zoom + view.w / 2 + shown.side * size * (ICON_SIDE * zoom + CELL / 2)
+      local mid_y = (shown.y - view.cy) * zoom + view.h / 2 - ICON_UP * zoom - CELL / 2 * size
+      local x, y = math.floor(mid_x - cell / 2), math.floor(mid_y - cell / 2)
+      local border = shown.frame // ICON_BLINK % 2 == 1 and GREY or WHITE
+      -- WA's box: the corner pixels left out.
+      wa.hud.rect{ x = x + 1, y = y, w = cell - 2, h = cell, color = border }
+      wa.hud.rect{ x = x, y = y + 1, w = cell, h = cell - 2, color = border }
+      wa.hud.rect{ x = x + 1, y = y + 1, w = cell - 2, h = cell - 2, color = BLACK }
+      local w = math.min(icon.width, ICON, cell - 4)
+      local h = math.min(icon.height, ICON, cell - 4)
+      wa.hud.sprite{
+        sprite = icon.sprite, frame = icon.frame, x = x + (cell - w) // 2, y = y + (cell - h) // 2,
+        part = { x = (icon.width - w) // 2, y = (icon.height - h) // 2, w = w, h = h },
+      }
+    end)
 
     local function finish()
       over = true
