@@ -18,9 +18,6 @@ of war, +N Seconds and the Cursor) and `mods/sdk/`.
   that fires three smaller rockets in a fan (`defaults` and the profile's
   settings, `ctx`, `on_fire`, `wa.weapons.launch`). The Moon Grenade has its
   own `panel_icon`, and `profiles/Scatter Bazooka.toml` places both.
-- `pooz` (`example.pooz`) — selecting the weapon possesses the worm as a
-  humanoid runner (run/sprint, coyote time at edges, double jump). A/D, W to
-  jump, Shift. Switch weapon to drop out.
 - `turret` (`example.turret`) — Space plants a persistent Lua turret, placed
   as WA places a mine. Line of sight is `wa.land.trace`; rounds are
   `worm:hit` and a shove, not explosions.
