@@ -1034,8 +1034,11 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
   worm. PX also muted the "incoming" speech while it was selected; that
   isn't done.
 - **Random Trap Crate**: a weapon crate somewhere on the map carrying an
-  invisible mine (damage 40, trigger 42 pixels, no fuse). Not as PX: WA's
-  mine blast (PX 70), no wider trigger while roping, its tick heard.
+  invisible mine (damage 40, trigger 42 pixels, 50 for a roping worm, no
+  fuse). In PX no worm can pick a trapped crate up. Here one can, so the
+  script checks for worms every frame (WA's mine only every 10th) and sets
+  off mine and crate two steps before the worm gets there. Not as PX: WA's
+  mine blast (PX 70), its tick heard.
 - **Underwater Bomb** (rafa``2): fired only by a worm 40 pixels or more
   below the water line (the Swim Suit's swimmer, through
   `instant_use = "manual"`), else the shot comes back and the worm holds
