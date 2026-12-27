@@ -290,6 +290,7 @@ function M.start(x, y, owner)
   local v = { x = x, y = y, age = 0, owner = owner }
   v.actor = wa.actors.spawn{
     sprite = false, owner = owner or "none", x = x, y = y, persist = true,
+    holds_turn = true, -- the next turn waits for the burst
     on = { frame = function()
       if v.actor then tick(v) end
     end },

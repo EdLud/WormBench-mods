@@ -106,6 +106,7 @@ do
   M.mines[1] = mine
   local v = vortex.start(500, 300, owner)
   check("a hole, the owner's", v and #M.actors == 1 and M.actors[1].spec.owner == owner)
+  check("the next turn waits for the burst", M.actors[1].spec.holds_turn == true)
   check("the void sound plays at once, at the hole", M.sounds[1] and M.sounds[1][2] == "sounds/oil_drums/black_hole.wav"
     and M.sounds[1][1].x == 500 and M.sounds[1][1].y == 300 and M.sounds[1][3] == 10)
   check("an attract field of half the grenade's reach", M.fields[1] and M.fields[1].range == 175

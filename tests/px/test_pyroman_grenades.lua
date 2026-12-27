@@ -116,7 +116,8 @@ hook(shooter, FINISH)
 assert(#launched == 1 and sounds[#sounds] == 44)
 local d = launched[1]
 assert(d.vx == 12 and d.vy == -3, "three times its last speed over a pixel a frame")
-assert(d.missile.action == "dig" and d.missile.explode_on_space and d.missile.fuse == 5000)
+assert(d.missile.explode_on_space and d.missile.fuse == 5000)
+assert(d.missile.action == nil and d.missile.dig == nil, "WA's dig action would ignore the steering")
 assert(d.missile.explosion.power == 50 and not d.missile.ends_on_contact.land)
 local id = next_id
 local m = { id = id, weapon = "px.homing_digger", phase = "pre", x = 30, y = 40, vx = 12, vy = -3 }

@@ -47,10 +47,10 @@ weapon.record = {
   },
 }
 
--- What the digger changes in the rocket's record: it goes through land, Space
--- sets it off, and it blasts 50 after five seconds.
+-- What the digger changes in the rocket's record: land doesn't set it off,
+-- Space does, and it blasts 50 after five seconds. It flies as the rocket does,
+-- through the tunnel `drill` cuts: WA's dig action would hold it to a straight line.
 local DIGGER = {
-  action = "dig",
   countdown = 0,
   fuse = 5000,
   explode_on_space = true,
@@ -65,7 +65,6 @@ local DIGGER = {
     worms_normal = true,
     worms_roping = true,
   },
-  dig = { sound = 0, dive_sprite = 50, sprite_1 = 50, sprite_2 = 50, sprite_3 = 50 },
 }
 
 -- PX's digger, in pixels/frame: it homes at 13, slows to 3.5 in land, where it
