@@ -8,12 +8,12 @@ local M = {}
 
 local NORMAL = {
   name = "normal",
-  body = 0xBC1842AA,
-  waterfall = 0xB82864D0,
-  wave_back = 0xD82A64DC,
-  wave_front = 0xF04498FF,
+  body = 0xCC5865D4,
+  waterfall = 0xC46C7AE8,
+  wave_back = 0xCC5D6BE0,
+  wave_front = 0xCC5D6BE0,
   bubble = 0xF0D8F0FF,
-  fx_tint = 0x2864CC,
+  fx_tint = 0x363E82,
   fx_strength = 0.55,
   glob = 0xD85AB8FF,
   balloon = 0xF0449CFF,

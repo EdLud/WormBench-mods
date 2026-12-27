@@ -11,7 +11,7 @@ local SOLID_THRESHOLD = 6 -- out of 16 samples in a 4x4 subgrid (37.5%)
 local SURFACE_MERGE_DELTA = 2 -- px tolerance when merging adjacent wave spans
 local MIN_WAVE_SPAN_W = 24    -- 3 cells minimum width before drawing a wave top
 local MIN_WAVE_DEPTH = 10     -- px minimum column depth before drawing a wave top
-local WAVE_BODY_INSET = 6     -- match water_render.lua: keep opaque body below wave troughs
+local WAVE_BODY_INSET = 16    -- match water_render.lua TILE_H: zero-overlap butt-joint under wave
 local SEA_SHALLOW_LVL = 8     -- 4 px: thin layer on WA sea absorbs after cooldown
 local SEA_WIDE_RUN = 28       -- 224 px wide: wide shallow sea stretch absorbs
 local SEA_DRAIN_DELAY = 25    -- 0.5 s cooldown before shallow/edge sea drain
@@ -677,7 +677,9 @@ function M.new(w, h, sea_y, opts)
     end
 
     -- Pass B: Group into cross-row horizontally connected chains, emit surface_spans
-    --         with pixel-clamped pad_l_px / pad_r_px, and record per-cell wave-ceiling insets.
+    --         with per-scanline wall-clipped strips (1px settled, 2px moving) and
+    --         record per-cell wave-ceiling insets.
+    local wave_step = (not g:is_active()) and 1 or 2
     local function finish_span_group(cells, s_idx, e_idx, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
       local first = cells[s_idx]
       local last = cells[e_idx]
@@ -685,23 +687,65 @@ function M.new(w, h, sea_y, opts)
       local sp_x2 = math.min(w, (last.cx + 1) * CELL)
       local pad_l_px = 0
       local pad_r_px = 0
-      local py1 = sp_y + 4
-      if py1 >= 0 and py1 < sea_y and py1 < h then
-        if sp_pad_l then
-          for d = 1, CELL do
-            local px = sp_x1 - d
-            if px < 0 or land_fn(px, py1) then break end
-            pad_l_px = d
+
+      -- Per-scanline wall-clipping across the wave height so thin sloped walls never leak.
+      local bot_limit = math.min(sea_y, h, (sp_max_bot or sea_y) + (sp_pad_b and 4 or 0))
+      local wave_h = math.min(WAVE_BODY_INSET, math.max(0, bot_limit - sp_y))
+      local limit_l = sp_pad_l and math.max(0, sp_x1 - CELL) or sp_x1
+      local limit_r = sp_pad_r and math.min(w, sp_x2 + CELL) or sp_x2
+      local prev_lx = math.min(sp_x2 - 1, sp_x1 + CELL)
+      local prev_rx = math.max(sp_x1, sp_x2 - CELL)
+      local strips = {}
+      local inner_x1 = limit_l
+      local inner_x2 = limit_r
+      local last_st = nil
+      local contiguous = true
+      for dy = 0, wave_h - 1, wave_step do
+        local py = sp_y + dy
+        local dy1 = math.min(wave_h, dy + wave_step)
+        if py >= 0 and py < h and py < sea_y then
+          local seed_l = math.min(sp_x2 - 1, prev_lx + 4)
+          while seed_l < sp_x2 and land_fn(seed_l, py) do
+            seed_l = seed_l + 1
           end
-        end
-        if sp_pad_r then
-          for d = 1, CELL do
-            local px = sp_x2 + d - 1
-            if px >= w or land_fn(px, py1) then break end
-            pad_r_px = d
+          local seed_r = math.max(sp_x1, prev_rx - 4)
+          while seed_r >= sp_x1 and land_fn(seed_r, py) do
+            seed_r = seed_r - 1
+          end
+          if seed_l < sp_x2 and seed_r >= sp_x1 then
+            local lx = seed_l
+            while lx > limit_l and not land_fn(lx - 1, py) do
+              lx = lx - 1
+            end
+            local rx = seed_r + 1
+            while rx < limit_r and not land_fn(rx, py) do
+              rx = rx + 1
+            end
+            prev_lx = lx
+            prev_rx = rx
+            if rx > lx then
+              if lx > inner_x1 then inner_x1 = lx end
+              if rx < inner_x2 then inner_x2 = rx end
+              if last_st and last_st.x1 == lx and last_st.x2 == rx and last_st.dy1 == dy then
+                last_st.dy1 = dy1
+              else
+                if last_st and last_st.dy1 ~= dy then contiguous = false end
+                last_st = { dy0 = dy, dy1 = dy1, x1 = lx, x2 = rx }
+                strips[#strips + 1] = last_st
+              end
+            else
+              if last_st then contiguous = false end
+            end
+          else
+            if last_st then contiguous = false end
           end
         end
       end
+      if #strips > 0 then
+        pad_l_px = math.max(0, sp_x1 - strips[1].x1)
+        pad_r_px = math.max(0, strips[1].x2 - sp_x2)
+      end
+
       surface_spans[#surface_spans + 1] = {
         x1 = sp_x1,
         x2 = sp_x2,
@@ -713,6 +757,10 @@ function M.new(w, h, sea_y, opts)
         pad_b = sp_pad_b,
         max_depth = sp_max_depth,
         max_bot_y = sp_max_bot,
+        strips = strips,
+        inner_x1 = inner_x1,
+        inner_x2 = inner_x2,
+        strips_contiguous = contiguous,
       }
       local body_ins = sp_y + WAVE_BODY_INSET
       local fx_ins = sp_y + 4
@@ -723,15 +771,16 @@ function M.new(w, h, sea_y, opts)
         if not prev_b or body_ins > prev_b then inset_y[ci] = body_ins end
         local prev_f = fx_y[ci]
         if not prev_f or fx_ins > prev_f then fx_y[ci] = fx_ins end
-        -- Also inset the cell directly below so its top never pokes behind wave troughs.
-        if e.cy + 1 < rows and (e.cy + 1) * CELL < sea_y then
-          local bi = (e.cy + 1) * cols + e.cx + 1
-          if solid[bi] == 0 and level[bi] >= MIN_DRAW_LVL then
-            local pbb = inset_y[bi]
-            if not pbb or body_ins > pbb then inset_y[bi] = body_ins end
-            local pbf = fx_y[bi]
-            if not pbf or fx_ins > pbf then fx_y[bi] = fx_ins end
-          end
+        -- Propagate inset down up to 2 rows (16 px) so body_rects never overlap the wave.
+        for dcy = 1, 2 do
+          local ncy = e.cy + dcy
+          if ncy >= rows or ncy * CELL >= sea_y then break end
+          local bi = ncy * cols + e.cx + 1
+          if solid[bi] ~= 0 or level[bi] < MIN_DRAW_LVL then break end
+          local pbb = inset_y[bi]
+          if not pbb or body_ins > pbb then inset_y[bi] = body_ins end
+          local pbf = fx_y[bi]
+          if not pbf or fx_ins > pbf then fx_y[bi] = fx_ins end
         end
       end
     end

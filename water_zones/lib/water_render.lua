@@ -23,7 +23,7 @@ local TILE_H = math.floor(21 * SCALE + 0.5)   -- 16 px
 local WAVE_SPEED = 0x7AE / 65536              -- cycles per sim frame
 local WAVE_FRAMES = 16
 local BODY_PAD = 4                            -- fallback pad for spans without pad_l_px/pad_r_px
-local WAVE_BODY_INSET = 6                     -- inset body fill under wave crests so troughs stay clean
+local WAVE_BODY_INSET = 16                    -- match TILE_H: zero-overlap butt-joint under wave
 
 -- Exact wdrown animation constants (from next-respaw-zone respawn_points.lua).
 local WDROWN_FRAMES = 10
@@ -175,30 +175,16 @@ function M.new(grid, physics, projectiles, theme)
     end
   end
 
-  local function draw_wave_row(span, y_offset, phase_offset, phase, color, view_l, view_r, view_t, view_b, sea_y, depth, occluded, cam_cx, parallax_factor)
-    local y_top = span.y + y_offset
-    local bot_limit = math.min(sea_y, (span.max_bot_y or sea_y) + (span.pad_b and BODY_PAD or 0))
-    local y_bot = math.min(bot_limit, y_top + TILE_H)
-    if y_bot <= y_top or y_bot < view_t or y_top > view_b then return end
+  local function draw_wave_band(bx1, bx2, by0, by1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+    local sx1 = (bx1 < view_l) and view_l or bx1
+    local sx2 = (bx2 > view_r) and view_r or bx2
+    if sx2 <= sx1 or by1 <= by0 or by1 < view_t or by0 > view_b then return end
 
-    local pad_l = (span.pad_l_px ~= nil) and span.pad_l_px or (span.pad_l and BODY_PAD or 0)
-    local pad_r = (span.pad_r_px ~= nil) and span.pad_r_px or (span.pad_r and BODY_PAD or 0)
-    local sx1 = math.max(view_l, span.x1 - pad_l)
-    local sx2 = math.min(view_r, span.x2 + pad_r)
-    if sx2 <= sx1 then return end
+    local v0 = clamp01((by0 - y_top) / TILE_H)
+    local v1 = clamp01((by1 - y_top) / TILE_H)
+    if v1 <= v0 + 1e-4 then return end
 
-    local row_phase = (phase + phase_offset) % 1.0
-    if row_phase < 0 then row_phase = row_phase + 1.0 end
-    local frame_idx = math.floor(row_phase * WAVE_FRAMES) % WAVE_FRAMES
-
-    local shift = ((row_phase * TILE_W) + (cam_cx * parallax_factor)) % TILE_W
-    if shift < 0 then shift = shift + TILE_W end
-
-    local v_bot = clamp01((y_bot - y_top) / TILE_H)
-    if v_bot <= 1e-4 then return end
-
-    local start_x = math.floor((sx1 + shift) / TILE_W) * TILE_W - shift
-    local x = start_x
+    local x = math.floor((sx1 + shift) / TILE_W) * TILE_W - shift
     while x < sx2 do
       local tx1 = x
       local tx2 = x + TILE_W
@@ -210,12 +196,12 @@ function M.new(grid, physics, projectiles, theme)
         if u1 > u0 + 1e-4 then
           wa.draw.quad({
             points = {
-              { cx1, y_top },
-              { cx2, y_top },
-              { cx2, y_bot },
-              { cx1, y_bot },
+              { cx1, by0 },
+              { cx2, by0 },
+              { cx2, by1 },
+              { cx1, by1 },
             },
-            uv = { u0, 0, u1, v_bot },
+            uv = { u0, v0, u1, v1 },
             sprite = WAVE_SPR,
             frame = frame_idx,
             color = color,
@@ -227,6 +213,65 @@ function M.new(grid, physics, projectiles, theme)
       end
       x = x + TILE_W
     end
+  end
+
+  local function draw_wave_row(span, y_offset, phase_offset, phase, color, view_l, view_r, view_t, view_b, sea_y, depth, occluded, cam_cx, parallax_factor)
+    local y_top = span.y + y_offset
+    local bot_limit = math.min(sea_y, (span.max_bot_y or sea_y) + (span.pad_b and BODY_PAD or 0))
+    local y_bot = math.min(bot_limit, y_top + TILE_H)
+    if y_bot <= y_top or y_bot < view_t or y_top > view_b then return end
+
+    local row_phase = (phase + phase_offset) % 1.0
+    if row_phase < 0 then row_phase = row_phase + 1.0 end
+    local frame_idx = math.floor(row_phase * WAVE_FRAMES) % WAVE_FRAMES
+
+    local shift = ((row_phase * TILE_W) + (cam_cx * parallax_factor)) % TILE_W
+    if shift < 0 then shift = shift + TILE_W end
+
+    local strips = span.strips
+    if strips and #strips > 0 then
+      if #strips == 1 then
+        local st = strips[1]
+        local sy0 = math.max(y_top, span.y + st.dy0)
+        local sy1 = math.min(y_bot, span.y + st.dy1)
+        draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+        return
+      end
+      local ix1 = span.inner_x1
+      local ix2 = span.inner_x2
+      if span.strips_contiguous and ix1 and ix2 and ix2 > ix1 then
+        local mid_y0 = math.max(y_top, span.y + strips[1].dy0)
+        local mid_y1 = math.min(y_bot, span.y + strips[#strips].dy1)
+        draw_wave_band(ix1, ix2, mid_y0, mid_y1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+        for i = 1, #strips do
+          local st = strips[i]
+          local sy0 = math.max(y_top, span.y + st.dy0)
+          local sy1 = math.min(y_bot, span.y + st.dy1)
+          if sy1 > sy0 then
+            if st.x1 < ix1 then
+              draw_wave_band(st.x1, ix1, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+            end
+            if st.x2 > ix2 then
+              draw_wave_band(ix2, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+            end
+          end
+        end
+      else
+        for i = 1, #strips do
+          local st = strips[i]
+          local sy0 = math.max(y_top, span.y + st.dy0)
+          local sy1 = math.min(y_bot, span.y + st.dy1)
+          if sy1 > sy0 then
+            draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+          end
+        end
+      end
+      return
+    end
+
+    local pad_l = (span.pad_l_px ~= nil) and span.pad_l_px or (span.pad_l and BODY_PAD or 0)
+    local pad_r = (span.pad_r_px ~= nil) and span.pad_r_px or (span.pad_r and BODY_PAD or 0)
+    draw_wave_band(span.x1 - pad_l, span.x2 + pad_r, y_top, y_bot, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
   end
 
   function r:draw()
