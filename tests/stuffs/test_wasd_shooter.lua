@@ -22,25 +22,27 @@ local function setup()
       keys = function() return M.keys end, frame = function() return M.frame end,
       pointer = function() return M.pointer end, size = function() return { w = 1000, h = 600 } end,
       sky = function() return -500 end, water = function() return 560 end, gravity = function() return 0.24 end,
+      view = function() return { cx = 500, cy = 300, w = 800, h = 600, zoom = M.zoom or 1 } end,
     },
     camera = { look = function(_, _, o) M.looks = M.looks + 1; assert(o.priority == 0 and o.owner == M.worm) end },
     cursor = { spawn = function(s)
       M.cursors, M.sprite = M.cursors + 1, s.sprite
       return { remove = function() M.cursors = M.cursors - 1 end }
     end },
-    hud = { window = function(s)
+    hud = { rect = function(r) M.rects[#M.rects + 1] = r end, sprite = function(i) M.icon = i end, window = function(s)
       M.help, M.windows = s, (M.windows or 0) + 1
       return { close = function() M.windows = M.windows - 1 end }
     end },
     sound = { play = function(_, id) M.sounds[#M.sounds + 1] = id end },
-    weapons = { replace = function(s) M.claim = s end, launch = function(s)
+    weapons = { visual = function(id) assert(id == ID); return { sprite = "icon.png", frame = 0, width = 32, height = 32 } end,
+      replace = function(s) M.claim = s end, launch = function(s)
       if M.pool_full then error("pool full") end
       M.shots[#M.shots + 1] = s
       return #M.shots
     end },
     worms = { all = function() return { M.worm } end },
     on = { worm_message = add("message"), turn_start = add("turn_start"), turn_retreat = add("retreat"),
-      turn_end = add("turn_end") },
+      turn_end = add("turn_end"), draw = add("draw"), hud = add("hud") },
   }
   local w = { id = 1, x = 300, y = 391, vx = 0, vy = 0, hp = 100, alliance = 1, turn = true, weapon = ID,
     facing = 1, state = "ready", taken = false, gravity = 1 }
@@ -141,6 +143,44 @@ step(1, { space = true })
 check("no flight in the retreat", not M.worm.taken and M.cursors == 0)
 setup(); M.worm.state = "roping"; fly()
 check("no flight from the rope", not M.worm.taken)
+
+-- The icon over the worm holding it: its middle, or nil.
+local function icon(frames)
+  M.frame = M.frame + (frames or 0)
+  M.rects, M.icon = {}, nil
+  M.draw(); M.hud()
+  local r = M.rects[2]
+  if r then return r.x + r.w / 2, r.y + r.h / 2, r.w, r.color end
+  assert(not M.icon)
+end
+setup()
+check("the icon grows from nothing", icon() == nil)
+local _, _, half = icon(5)
+check("half its size after 5 frames", half == 14 and M.icon.part.w == 10, half)
+local ix, iy, full, border = icon(5)
+check("then WA's place and size", ix == 220 and iy == 363 and full == 28, tostring(ix) .. "," .. tostring(iy))
+check("the middle of the icon in it", M.icon.part.x == 4 and M.icon.part.w == 24 and M.icon.x == ix - 12 and M.icon.y == iy - 12)
+local _, _, _, later = icon(25)
+check("its border blinks", border ~= later)
+M.worm.facing = -1
+local turning = icon(1)
+check("it slides as the worm turns", turning < 220 and turning > 180, turning)
+check("to the other side", icon(100) == 180)
+M.zoom = 2
+local zx, zy = icon()
+check("zoomed in, it stays clear of the worm", zx == -26 and zy == 440, tostring(zx) .. "," .. tostring(zy))
+M.zoom, M.worm.state = 1, "walking"
+check("none while it walks", icon() == nil)
+M.worm.state = "ready"; icon()
+check("back once it stands", icon(10) ~= nil)
+fly()
+check("none in flight", icon(10) == nil)
+step(1, { space = true }); icon()
+check("back after the flight", icon(10) ~= nil)
+M.worm.weapon = "stock.bazooka"
+check("none for another weapon", icon() == nil)
+M.worm.weapon = ID; M.retreat({})
+check("none in the retreat", icon(10) == nil)
 
 setup(); fly(); M.worm = { id = 2, turn = false, hp = 100 }; M.turn_end({})
 check("a worm gone mid-flight leaves nothing behind", M.cursors == 0 and M.windows == 0)
