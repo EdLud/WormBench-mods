@@ -253,7 +253,7 @@ function M.new(grid)
     p.stepped_frame[id] = frame
 
     local x, y = body.x, body.y
-    local wet, surf_y, _, bot_y, fx, fy, is_moving = grid:sample(x, y)
+    local wet, surf_y, depth, bot_y, fx, fy, is_moving = grid:sample(x, y)
     local st = p.submerged[id]
     if not wet then
       if st then
@@ -276,6 +276,17 @@ function M.new(grid)
         p:push_splash(x, surf_y, 7, 0.9)
         return
       end
+    end
+
+    -- Same 70% submerge tolerance as worms so shallow puddles/skimming edges don't sink or despawn objects.
+    local submerged = (depth >= WORM_DROWN_DEPTH) and ((bot_y - surf_y) >= MIN_WORM_POOL_DEPTH)
+    if not submerged then
+      if st then
+        if st.orig_g ~= nil then body.gravity = st.orig_g end
+        if st.orig_w ~= nil then body.wind = st.orig_w end
+        p.submerged[id] = nil
+      end
+      return
     end
 
     if not st then
@@ -303,9 +314,8 @@ function M.new(grid)
     -- Sink all the way down and despawn ONLY near the bottom of the pond.
     local near_bottom = (y >= bot_y - 6) or wa.land.solid(x, y + 6)
     if st.entered_on_floor then
-      -- Resting object flooded by auto_fill/hose/balloon: ignore shallow splashes
-      -- and let it bubble briefly before vanishing.
-      if (bot_y - surf_y) >= MIN_DROWN_DEPTH and st.frames >= FLOOR_SINK_FRAMES then
+      -- Resting object flooded by auto_fill/hose/balloon: let it bubble briefly before vanishing.
+      if st.frames >= FLOOR_SINK_FRAMES then
         p.submerged[id] = nil
         p.stepped_frame[id] = nil
         despawn_object(body, kind, x)

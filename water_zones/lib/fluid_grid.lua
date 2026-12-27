@@ -11,6 +11,7 @@ local SOLID_THRESHOLD = 6 -- out of 16 samples in a 4x4 subgrid (37.5%)
 local SURFACE_MERGE_DELTA = 2 -- px tolerance when merging adjacent wave spans
 local MIN_WAVE_SPAN_W = 24    -- 3 cells minimum width before drawing a wave top
 local MIN_WAVE_DEPTH = 10     -- px minimum column depth before drawing a wave top
+local WAVE_BODY_INSET = 6     -- match water_render.lua: keep opaque body below wave troughs
 local SEA_SHALLOW_LVL = 8     -- 4 px: thin layer on WA sea absorbs after cooldown
 local SEA_WIDE_RUN = 28       -- 224 px wide: wide shallow sea stretch absorbs
 local SEA_DRAIN_DELAY = 25    -- 0.5 s cooldown before shallow/edge sea drain
@@ -84,10 +85,13 @@ function M.new(w, h, sea_y, opts)
     has_dirty = false,
     max_active_cells = max_active_cells,
     relax_sweeps = relax_sweeps,
+    cavern = opts.cavern == true,
     -- Merged render & physics geometry (rebuilt only when rows change)
     body_rects = {},
+    edge_rects = {},
     surface_spans = {},
     waterfall_rects = {},
+    edge_settled = false,
     -- Land query callbacks
     land_solid = opts.land_solid or function(x, y) return wa.land.solid(x, y) end,
     land_column = opts.land_column or (wa and wa.land and wa.land.column) or nil,
@@ -105,6 +109,24 @@ function M.new(w, h, sea_y, opts)
     _bfs_q = {},
     _bfs_mark = {},
     _bfs_stamp = 0,
+    _col_surfs = {},
+    _inset_y = {},
+    _fx_y = {},
+    _active_chains = {},
+    _next_chains = {},
+    _border_stamp = {},
+    _border_stamp_id = 0,
+    _border_list = {},
+    _cell_btop = {},
+    _row_exp = {},
+    _row_cand = {},
+    _row_top = {},
+    _sub_sol = {},
+    _sub_vis = {},
+    _sub_q = {},
+    _sub_ceil = {},
+    _prev_edge_row = {},
+    _curr_edge_row = {},
   }
 
   local function idx(cx, cy)
@@ -113,6 +135,7 @@ function M.new(w, h, sea_y, opts)
 
   local function wake_row(cy)
     if cy < 0 or cy >= rows then return end
+    g.edge_settled = false
     if not row_active[cy] then
       row_active[cy] = true
       if cy < g.active_min_y then g.active_min_y = cy end
@@ -124,6 +147,7 @@ function M.new(w, h, sea_y, opts)
     if cy < 0 or cy >= rows then return end
     row_dirty[cy] = true
     g.has_dirty = true
+    g.edge_settled = false
   end
 
   local function sample_cell(cx, cy)
@@ -139,7 +163,9 @@ function M.new(w, h, sea_y, opts)
         local row_hits = 0
         for sx = 1, 7, 2 do
           local px = bx + sx
-          if px >= w or fn(px, py) then
+          if px >= w then
+            if g.cavern then row_hits = row_hits + 1 end
+          elseif fn(px, py) then
             row_hits = row_hits + 1
           end
         end
@@ -221,7 +247,9 @@ function M.new(w, h, sea_y, opts)
         for sx = 1, 7, 2 do
           local px = bx + sx
           if px >= w then
-            for cy = 0, max_cy do counts[cy] = counts[cy] + 0x1111 end
+            if g.cavern then
+              for cy = 0, max_cy do counts[cy] = counts[cy] + 0x1111 end
+            end
           else
             local spans = g.land_column(px, 0, max_y)
             if spans then
@@ -465,7 +493,55 @@ function M.new(w, h, sea_y, opts)
     for k in pairs(wf_prev) do wf_prev[k] = nil end
 
     local sea_y = g.sea_y
+    local col_surfs = g._col_surfs
+    local inset_y = g._inset_y
+    local fx_y = g._fx_y
+    local active_chains = g._active_chains
+    local next_chains = g._next_chains
+    local cell_btop = g._cell_btop
+    local row_exp = g._row_exp
+    local row_cand = g._row_cand
+    local row_top = g._row_top
+    for k in pairs(col_surfs) do col_surfs[k] = nil end
+    for k in pairs(inset_y) do inset_y[k] = nil end
+    for k in pairs(fx_y) do fx_y[k] = nil end
+    for k in pairs(active_chains) do active_chains[k] = nil end
+    for k in pairs(next_chains) do next_chains[k] = nil end
+    for k in pairs(cell_btop) do cell_btop[k] = nil end
 
+    local land_fn = g.land_solid
+
+    local function col_water_info(scx, scy, top_y, is_last_row)
+      local bot_y = math.min(sea_y, (scy + 1) * CELL)
+      local hit_floor = is_last_row
+      local dy = scy + 1
+      while dy < rows and dy * CELL < sea_y do
+        local di = dy * cols + scx + 1
+        local ds = solid[di]
+        if ds == -1 then ds = ensure_solid(scx, dy) end
+        if ds == 1 then
+          bot_y = dy * CELL
+          hit_floor = true
+          break
+        end
+        if level[di] < MIN_DRAW_LVL then
+          break
+        end
+        bot_y = math.min(sea_y, (dy + 1) * CELL)
+        dy = dy + 1
+      end
+      if not hit_floor and (dy >= rows or bot_y >= sea_y) then
+        hit_floor = true
+      end
+      return bot_y, bot_y - top_y, hit_floor
+    end
+
+    -- Pass A: Fixed open-surface detection.
+    --   * Rejects coarse-solid ceilings when adjacent water sits higher on the row above
+    --     (eliminates false waves under curved underwater cave ceilings).
+    --   * Probes 4 pixel points at top_y - 1 for remaining solid-above cells (keeps floating
+    --     specks and waterline overhangs exposed).
+    --   * Propagates exposure horizontally along the row from direct air-above cells.
     for cy = 0, rows - 1 do
       row_dirty[cy] = false
       local y0 = cy * CELL
@@ -474,74 +550,284 @@ function M.new(w, h, sea_y, opts)
       local above_base = (cy - 1) * cols
       local below_base = (cy + 1) * cols
       local is_last_row = (cy + 1 >= rows) or ((cy + 1) * CELL >= sea_y)
+      local any_exp = false
+      local any_cand = false
+      for cx = 0, cols - 1 do
+        row_exp[cx] = false
+        row_cand[cx] = false
+        row_top[cx] = -1
+        local i = base + cx + 1
+        local lv = level[i]
+        if lv >= MIN_DRAW_LVL then
+          local has_below_open = false
+          if not is_last_row then
+            local bi = below_base + cx + 1
+            local bs = solid[bi]
+            if bs == -1 then bs = ensure_solid(cx, cy + 1) end
+            if bs == 0 and level[bi] < MAX_LVL then
+              has_below_open = true
+            end
+          end
+          if not has_below_open then
+            local top_y = (lv >= MAX_LVL) and y0 or (y0 + CELL - math.floor(lv * CELL / MAX_LVL))
+            row_top[cx] = top_y
+            if cy == 0 then
+              row_exp[cx] = true
+              any_exp = true
+            else
+              local ai = above_base + cx + 1
+              local as = solid[ai]
+              if as == -1 then as = ensure_solid(cx, cy - 1) end
+              if as == 0 then
+                if level[ai] < MIN_DRAW_LVL then
+                  row_exp[cx] = true
+                  any_exp = true
+                end
+              else
+                -- Rule 1: Reject submerged cave ceiling if water sits higher on either side.
+                local side_water = false
+                if cx > 0 and level[above_base + cx] >= MIN_DRAW_LVL then
+                  side_water = true
+                elseif cx + 1 < cols and level[above_base + cx + 2] >= MIN_DRAW_LVL then
+                  side_water = true
+                end
+                if not side_water then
+                  -- Rule 2: Probe 4 pixels at py = top_y - 1 for open air.
+                  local py = top_y - 1
+                  local has_air = false
+                  if py < 0 then
+                    has_air = true
+                  else
+                    local bx = cx * CELL
+                    if not land_fn(bx, py) then
+                      has_air = true
+                    else
+                      local px = bx + 2
+                      if px < w and not land_fn(px, py) then
+                        has_air = true
+                      else
+                        px = bx + 5
+                        if px < w and not land_fn(px, py) then
+                          has_air = true
+                        else
+                          px = bx + 7
+                          if px < w and not land_fn(px, py) then
+                            has_air = true
+                          end
+                        end
+                      end
+                    end
+                  end
+                  if has_air then
+                    row_cand[cx] = true
+                    any_cand = true
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
 
-      -- 1. Build non-falling body rectangles (zero vertical overlap, edge-aware
-      --    padding strictly into solid land) and separate falling waterfall columns.
+      -- Rule 3: Propagate exposure horizontally through valid air-probed candidates.
+      if any_exp and any_cand then
+        for cx = 1, cols - 1 do
+          if row_cand[cx] and row_exp[cx - 1] then
+            row_exp[cx] = true
+          end
+        end
+        for cx = cols - 2, 0, -1 do
+          if row_cand[cx] and row_exp[cx + 1] then
+            row_exp[cx] = true
+          end
+        end
+      end
+
+      if any_exp then
+        for cx = 0, cols - 1 do
+          if row_exp[cx] then
+            local top_y = row_top[cx]
+            local c_bot, c_depth, c_floor = col_water_info(cx, cy, top_y, is_last_row)
+            local list = col_surfs[cx]
+            if not list then
+              list = {}
+              col_surfs[cx] = list
+            end
+            list[#list + 1] = {
+              cx = cx,
+              cy = cy,
+              top_y = top_y,
+              bot_y = c_bot,
+              depth = c_depth,
+              pad_l = (cx > 0 and solid[base + cx] == 1),
+              pad_r = (cx + 1 < cols and solid[base + cx + 2] == 1),
+              pad_b = c_floor,
+            }
+          end
+        end
+      end
+    end
+
+    -- Pass B: Group into cross-row horizontally connected chains, emit surface_spans
+    --         with pixel-clamped pad_l_px / pad_r_px, and record per-cell wave-ceiling insets.
+    local function finish_span_group(cells, s_idx, e_idx, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+      local first = cells[s_idx]
+      local last = cells[e_idx]
+      local sp_x1 = first.cx * CELL
+      local sp_x2 = math.min(w, (last.cx + 1) * CELL)
+      local pad_l_px = 0
+      local pad_r_px = 0
+      local py1 = sp_y + 4
+      if py1 >= 0 and py1 < sea_y and py1 < h then
+        if sp_pad_l then
+          for d = 1, CELL do
+            local px = sp_x1 - d
+            if px < 0 or land_fn(px, py1) then break end
+            pad_l_px = d
+          end
+        end
+        if sp_pad_r then
+          for d = 1, CELL do
+            local px = sp_x2 + d - 1
+            if px >= w or land_fn(px, py1) then break end
+            pad_r_px = d
+          end
+        end
+      end
+      surface_spans[#surface_spans + 1] = {
+        x1 = sp_x1,
+        x2 = sp_x2,
+        y = sp_y,
+        pad_l = sp_pad_l,
+        pad_r = sp_pad_r,
+        pad_l_px = pad_l_px,
+        pad_r_px = pad_r_px,
+        pad_b = sp_pad_b,
+        max_depth = sp_max_depth,
+        max_bot_y = sp_max_bot,
+      }
+      local body_ins = sp_y + WAVE_BODY_INSET
+      local fx_ins = sp_y + 4
+      for k = s_idx, e_idx do
+        local e = cells[k]
+        local ci = e.cy * cols + e.cx + 1
+        local prev_b = inset_y[ci]
+        if not prev_b or body_ins > prev_b then inset_y[ci] = body_ins end
+        local prev_f = fx_y[ci]
+        if not prev_f or fx_ins > prev_f then fx_y[ci] = fx_ins end
+        -- Also inset the cell directly below so its top never pokes behind wave troughs.
+        if e.cy + 1 < rows and (e.cy + 1) * CELL < sea_y then
+          local bi = (e.cy + 1) * cols + e.cx + 1
+          if solid[bi] == 0 and level[bi] >= MIN_DRAW_LVL then
+            local pbb = inset_y[bi]
+            if not pbb or body_ins > pbb then inset_y[bi] = body_ins end
+            local pbf = fx_y[bi]
+            if not pbf or fx_ins > pbf then fx_y[bi] = fx_ins end
+          end
+        end
+      end
+    end
+
+    local function finish_chain(ch)
+      if ch.count * CELL < MIN_WAVE_SPAN_W or ch.max_depth < MIN_WAVE_DEPTH then
+        return
+      end
+      local cells = ch.cells
+      local n = #cells
+      local s_idx = 1
+      local e0 = cells[1]
+      local sp_y = e0.top_y
+      local sp_pad_l = e0.pad_l
+      local sp_pad_r = e0.pad_r
+      local sp_pad_b = e0.pad_b
+      local sp_max_depth = e0.depth
+      local sp_max_bot = e0.bot_y
+
+      for k = 2, n do
+        local e = cells[k]
+        if math.abs(e.top_y - sp_y) <= SURFACE_MERGE_DELTA then
+          if e.top_y < sp_y then sp_y = e.top_y end
+          sp_pad_r = e.pad_r
+          if e.pad_b then sp_pad_b = true end
+          if e.depth > sp_max_depth then sp_max_depth = e.depth end
+          if e.bot_y > sp_max_bot then sp_max_bot = e.bot_y end
+        else
+          finish_span_group(cells, s_idx, k - 1, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+          s_idx = k
+          sp_y = e.top_y
+          sp_pad_l = e.pad_l
+          sp_pad_r = e.pad_r
+          sp_pad_b = e.pad_b
+          sp_max_depth = e.depth
+          sp_max_bot = e.bot_y
+        end
+      end
+      finish_span_group(cells, s_idx, n, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+    end
+
+    for cx = 0, cols - 1 do
+      for k in pairs(next_chains) do next_chains[k] = nil end
+      local list = col_surfs[cx]
+      if list then
+        for li = 1, #list do
+          local e = list[li]
+          local best_idx = nil
+          local best_dist = CELL + 1
+          for ai = 1, #active_chains do
+            local ch = active_chains[ai]
+            if ch and math.abs(e.cy - ch.last_cy) <= 1 then
+              local dy = math.abs(e.top_y - ch.last_y)
+              if dy <= CELL and dy < best_dist then
+                best_dist = dy
+                best_idx = ai
+              end
+            end
+          end
+          if best_idx then
+            local ch = active_chains[best_idx]
+            active_chains[best_idx] = false
+            ch.cells[#ch.cells + 1] = e
+            ch.count = ch.count + 1
+            ch.last_cy = e.cy
+            ch.last_y = e.top_y
+            if e.depth > ch.max_depth then ch.max_depth = e.depth end
+            next_chains[#next_chains + 1] = ch
+          else
+            next_chains[#next_chains + 1] = {
+              cells = { e },
+              count = 1,
+              last_cy = e.cy,
+              last_y = e.top_y,
+              max_depth = e.depth,
+            }
+          end
+        end
+      end
+      for ai = 1, #active_chains do
+        local ch = active_chains[ai]
+        if ch then finish_chain(ch) end
+      end
+      active_chains, next_chains = next_chains, active_chains
+    end
+    for ai = 1, #active_chains do
+      local ch = active_chains[ai]
+      if ch then finish_chain(ch) end
+    end
+    g._active_chains, g._next_chains = active_chains, next_chains
+
+    -- Pass C: Build non-falling body rectangles with exact per-cell wave-ceiling insets
+    --         and separate falling waterfall columns.
+    for cy = 0, rows - 1 do
+      local y0 = cy * CELL
+      if y0 >= sea_y then break end
+      local base = cy * cols
+      local below_base = (cy + 1) * cols
+      local is_last_row = (cy + 1 >= rows) or ((cy + 1) * CELL >= sea_y)
+
       for k in pairs(next_runs) do next_runs[k] = nil end
       for k in pairs(wf_next) do wf_next[k] = nil end
 
       local row_y2 = math.min(sea_y, y0 + CELL)
-      local span_x1, span_x2, span_y
-      local span_pad_l, span_pad_r, span_pad_b = false, false, false
-      local span_max_depth, span_max_bot_y = 0, 0
-      local span_rects = {}
-      local span_last_rect = nil
-
-      local function flush_span()
-        if not span_x1 then return end
-        if (span_x2 - span_x1) >= MIN_WAVE_SPAN_W and span_max_depth >= MIN_WAVE_DEPTH then
-          surface_spans[#surface_spans + 1] = {
-            x1 = span_x1,
-            x2 = span_x2,
-            y = span_y,
-            pad_l = span_pad_l,
-            pad_r = span_pad_r,
-            pad_b = span_pad_b,
-            max_depth = span_max_depth,
-            max_bot_y = span_max_bot_y,
-          }
-          for k = 1, #span_rects do
-            span_rects[k].has_wave = true
-          end
-        end
-        span_x1 = nil
-        span_rects = {}
-        span_last_rect = nil
-      end
-
-      local function is_exposed(scx, scy)
-        if scy == 0 then return true end
-        local ai = (scy - 1) * cols + scx + 1
-        local as = solid[ai]
-        if as == -1 then as = ensure_solid(scx, scy - 1) end
-        return as == 0 and level[ai] < MIN_DRAW_LVL
-      end
-
-      local function col_water_info(scx, scy, top_y)
-        local bot_y = math.min(sea_y, (scy + 1) * CELL)
-        local hit_floor = is_last_row
-        local dy = scy + 1
-        while dy < rows and dy * CELL < sea_y do
-          local di = dy * cols + scx + 1
-          local ds = solid[di]
-          if ds == -1 then ds = ensure_solid(scx, dy) end
-          if ds == 1 then
-            bot_y = dy * CELL
-            hit_floor = true
-            break
-          end
-          if level[di] < MIN_DRAW_LVL then
-            break
-          end
-          bot_y = math.min(sea_y, (dy + 1) * CELL)
-          dy = dy + 1
-        end
-        if not hit_floor and (dy >= rows or bot_y >= sea_y) then
-          hit_floor = true
-        end
-        return bot_y, bot_y - top_y, hit_floor
-      end
-
       local cx = 0
       while cx < cols do
         local i = base + cx + 1
@@ -558,8 +844,6 @@ function M.new(w, h, sea_y, opts)
           end
 
           if has_below_open then
-            -- Falling waterfall cell goes ONLY into waterfall_rects (never body_rects).
-            flush_span()
             local wf = wf_prev[cx]
             if wf then
               wf.y2 = row_y2
@@ -578,120 +862,322 @@ function M.new(w, h, sea_y, opts)
             end
             cx = cx + 1
           else
-            -- Non-falling body cell: group horizontal run with identical top_y and exposure.
-            local rx0 = cx
-            local is_full = (lv >= MAX_LVL)
-            local top_y = is_full and y0 or (y0 + CELL - math.floor(lv * CELL / MAX_LVL))
-            local exp0 = is_exposed(cx, cy)
-            local pad_b = false
-            if is_last_row or ensure_solid(cx, cy + 1) == 1 then
-              pad_b = true
-            end
-            cx = cx + 1
-            while cx < cols do
-              local i2 = base + cx + 1
-              local lv2 = level[i2]
-              if lv2 < MIN_DRAW_LVL then break end
-              local below_open2 = false
-              if not is_last_row then
-                local bi2 = below_base + cx + 1
-                local bs2 = solid[bi2]
-                if bs2 == -1 then bs2 = ensure_solid(cx, cy + 1) end
-                if bs2 == 0 and level[bi2] < MAX_LVL then
-                  below_open2 = true
-                end
-              end
-              if below_open2 then break end
-              local is_full2 = (lv2 >= MAX_LVL)
-              local top_y2 = is_full2 and y0 or (y0 + CELL - math.floor(lv2 * CELL / MAX_LVL))
-              if top_y2 ~= top_y or is_full2 ~= is_full or is_exposed(cx, cy) ~= exp0 then break end
-              if is_last_row or ensure_solid(cx, cy + 1) == 1 then
-                pad_b = true
-              end
+            local raw_top = (lv >= MAX_LVL) and y0 or (y0 + CELL - math.floor(lv * CELL / MAX_LVL))
+            local ins = inset_y[i]
+            local btop = (ins and ins > raw_top) and ins or raw_top
+            if btop >= row_y2 then
+              -- Entire slice sits inside the wave ceiling: keep body invisible, only waves draw here.
               cx = cx + 1
-            end
-            local rx1 = cx - 1
-            -- Edge-aware padding strictly into solid rock (never into open air or adjacent water).
-            local pad_l = (rx0 > 0 and solid[base + rx0] == 1)
-            local pad_r = (rx1 + 1 < cols and solid[base + rx1 + 2] == 1)
-            local key = ((rx0 * 65536 + rx1) * 4) + (pad_l and 1 or 0) + (pad_r and 2 or 0)
-            local prev = prev_runs[key]
-            local rect
-            if prev and is_full and prev.full and prev.y2 == y0 and not exp0 then
-              prev.y2 = row_y2
-              prev.pad_b = pad_b
-              next_runs[key] = prev
-              rect = prev
             else
-              rect = {
-                x1 = rx0 * CELL,
-                y1 = top_y,
-                x2 = math.min(w, (rx1 + 1) * CELL),
-                y2 = row_y2,
-                full = is_full,
-                pad_l = pad_l,
-                pad_r = pad_r,
-                pad_b = pad_b,
-                has_wave = false,
-              }
-              body_rects[#body_rects + 1] = rect
-              if is_full then
-                next_runs[key] = rect
-              end
-            end
-
-            -- Collect exposed surface cells inside [rx0..rx1] into wave spans.
-            if exp0 then
-              for scx = rx0, rx1 do
-                local sx1 = scx * CELL
-                local sx2 = math.min(w, (scx + 1) * CELL)
-                local c_bot, c_depth, c_floor = col_water_info(scx, cy, top_y)
-                local r_solid = (scx + 1 < cols and solid[base + scx + 2] == 1)
-                if span_x1 and sx1 == span_x2 and math.abs(top_y - span_y) <= SURFACE_MERGE_DELTA then
-                  span_x2 = sx2
-                  span_pad_r = r_solid
-                  if c_floor then span_pad_b = true end
-                  if c_depth > span_max_depth then span_max_depth = c_depth end
-                  if c_bot > span_max_bot_y then span_max_bot_y = c_bot end
-                  if rect ~= span_last_rect then
-                    span_rects[#span_rects + 1] = rect
-                    span_last_rect = rect
+              cell_btop[i] = btop
+              local fins = fx_y[i]
+              local fx_top = (fins and fins > raw_top) and fins or raw_top
+              local can_extend = (lv >= MAX_LVL)
+              local top_flush = (lv >= MAX_LVL and btop == y0 and fx_top == y0)
+              local rx0 = cx
+              local pad_b = is_last_row or (ensure_solid(cx, cy + 1) == 1)
+              cx = cx + 1
+              while cx < cols do
+                local i2 = base + cx + 1
+                local lv2 = level[i2]
+                if lv2 < MIN_DRAW_LVL then break end
+                local below_open2 = false
+                if not is_last_row then
+                  local bi2 = below_base + cx + 1
+                  local bs2 = solid[bi2]
+                  if bs2 == -1 then bs2 = ensure_solid(cx, cy + 1) end
+                  if bs2 == 0 and level[bi2] < MAX_LVL then
+                    below_open2 = true
                   end
-                else
-                  flush_span()
-                  span_x1 = sx1
-                  span_x2 = sx2
-                  span_y = top_y
-                  span_pad_l = (scx > 0 and solid[base + scx] == 1)
-                  span_pad_r = r_solid
-                  span_pad_b = c_floor
-                  span_max_depth = c_depth
-                  span_max_bot_y = c_bot
-                  span_rects[1] = rect
-                  span_last_rect = rect
+                end
+                if below_open2 then break end
+                local raw_top2 = (lv2 >= MAX_LVL) and y0 or (y0 + CELL - math.floor(lv2 * CELL / MAX_LVL))
+                local ins2 = inset_y[i2]
+                local btop2 = (ins2 and ins2 > raw_top2) and ins2 or raw_top2
+                if btop2 >= row_y2 then break end
+                cell_btop[i2] = btop2
+                local fins2 = fx_y[i2]
+                local fx_top2 = (fins2 and fins2 > raw_top2) and fins2 or raw_top2
+                local can_extend2 = (lv2 >= MAX_LVL)
+                local top_flush2 = (lv2 >= MAX_LVL and btop2 == y0 and fx_top2 == y0)
+                if btop2 ~= btop or fx_top2 ~= fx_top or can_extend2 ~= can_extend or top_flush2 ~= top_flush then break end
+                if is_last_row or ensure_solid(cx, cy + 1) == 1 then
+                  pad_b = true
+                end
+                cx = cx + 1
+              end
+              local rx1 = cx - 1
+              local pad_l = (rx0 > 0 and solid[base + rx0] == 1)
+              local pad_r = (rx1 + 1 < cols and solid[base + rx1 + 2] == 1)
+              local key = ((rx0 * 65536 + rx1) * 4) + (pad_l and 1 or 0) + (pad_r and 2 or 0)
+              local prev = prev_runs[key]
+              if prev and top_flush and prev.full and prev.y2 == y0 then
+                prev.y2 = row_y2
+                prev.pad_b = pad_b
+                next_runs[key] = prev
+              else
+                local rect = {
+                  x1 = rx0 * CELL,
+                  y1 = btop,
+                  fx_y1 = fx_top,
+                  x2 = math.min(w, (rx1 + 1) * CELL),
+                  y2 = row_y2,
+                  full = can_extend,
+                  pad_l = pad_l,
+                  pad_r = pad_r,
+                  pad_b = pad_b,
+                  has_wave = (ins ~= nil),
+                }
+                body_rects[#body_rects + 1] = rect
+                if can_extend then
+                  next_runs[key] = rect
                 end
               end
-            else
-              flush_span()
             end
           end
         else
-          flush_span()
           cx = cx + 1
         end
       end
-      flush_span()
 
-      -- Swap prev_runs / next_runs and wf_prev / wf_next without allocating.
       g._prev_runs, g._next_runs = next_runs, prev_runs
       prev_runs, next_runs = g._prev_runs, g._next_runs
       g._wf_prev, g._wf_next = wf_next, wf_prev
       wf_prev, wf_next = g._wf_prev, g._wf_next
     end
 
+    -- Pass D: Exact zero-overlap pixel-marching border fill strictly inside
+    --         solid == 1 cells adjacent to non-falling water (1x1 settled, 2x2 moving).
+    local edge_rects = {}
+    local step = (not g:is_active()) and 1 or 2
+    local n = CELL / step
+    local b_stamp = g._border_stamp_id + 1
+    g._border_stamp_id = b_stamp
+    local border_stamp = g._border_stamp
+    local border_list = g._border_list
+    local bl_len = 0
+
+    local function push_border(sx, sy)
+      if sx < 0 or sx >= cols or sy < 0 or sy >= rows or sy * CELL >= sea_y then return end
+      local si = sy * cols + sx + 1
+      if border_stamp[si] == b_stamp then return end
+      local s = solid[si]
+      if s == -1 then s = ensure_solid(sx, sy) end
+      if s ~= 1 then return end
+      border_stamp[si] = b_stamp
+      bl_len = bl_len + 1
+      border_list[bl_len] = sx
+      bl_len = bl_len + 1
+      border_list[bl_len] = sy
+    end
+
+    for ci in pairs(cell_btop) do
+      local z = ci - 1
+      local cy = math.floor(z / cols)
+      local cx = z - cy * cols
+      push_border(cx - 1, cy)
+      push_border(cx + 1, cy)
+      push_border(cx, cy - 1)
+      push_border(cx, cy + 1)
+    end
+
+    local sub_sol = g._sub_sol
+    local sub_vis = g._sub_vis
+    local sub_q = g._sub_q
+    local sub_ceil = g._sub_ceil
+    local prev_er = g._prev_edge_row
+    local curr_er = g._curr_edge_row
+    local total_sub = n * n
+
+    for bi = 1, bl_len, 2 do
+      local sx = border_list[bi]
+      local sy = border_list[bi + 1]
+      local bx = sx * CELL
+      local by = sy * CELL
+      local row_base = sy * cols
+
+      local w_up = (sy > 0) and (cell_btop[row_base - cols + sx + 1] ~= nil)
+      local w_down = false
+      if sy + 1 < rows and (sy + 1) * CELL < sea_y then
+        local di = row_base + cols + sx + 1
+        if cell_btop[di] ~= nil and inset_y[di] == nil and level[di] >= MAX_LVL then
+          w_down = true
+        end
+      end
+      local left_btop = (sx > 0) and cell_btop[row_base + sx] or nil
+      local right_btop = (sx + 1 < cols) and cell_btop[row_base + sx + 2] or nil
+      local w_left = (left_btop ~= nil)
+      local w_right = (right_btop ~= nil)
+
+      if w_up or w_down or w_left or w_right then
+        local clamp_y
+        if w_up or w_down then
+          clamp_y = by
+        else
+          clamp_y = math.min(left_btop or (by + CELL), right_btop or (by + CELL))
+        end
+
+        -- Sample n x n solid subgrid inside border cell (sx, sy).
+        for ly = 0, n - 1 do
+          local py = by + ly * step
+          local off = ly * n
+          for lx = 0, n - 1 do
+            local px = bx + lx * step
+            local si = off + lx + 1
+            sub_vis[si] = 0
+            if py < 0 or py >= sea_y or py >= h or px < 0 or (px >= w and g.cavern) then
+              sub_sol[si] = 1
+            elseif px >= w then
+              sub_sol[si] = 1
+            elseif land_fn(px, py) then
+              sub_sol[si] = 1
+            else
+              sub_sol[si] = 0
+            end
+          end
+        end
+
+        local pure_down = w_down and (not w_up) and (not w_left) and (not w_right)
+        if pure_down then
+          local solid_above = (sy > 0 and ensure_solid(sx, sy - 1) == 1)
+          for lx = 0, n - 1 do
+            local min_ky = n
+            for ky = 0, n - 1 do
+              if sub_sol[ky * n + lx + 1] == 1 then
+                min_ky = ky
+                break
+              end
+            end
+            if min_ky == n and solid_above then
+              min_ky = 0
+            end
+            sub_ceil[lx] = min_ky
+          end
+        end
+
+        -- Seed BFS queue strictly from open-air edge pixels touching water neighbors.
+        local qh, qt = 1, 0
+        local function seed(lx, ly)
+          local si = ly * n + lx + 1
+          if sub_sol[si] ~= 0 or sub_vis[si] ~= 0 then return end
+          local py = by + ly * step
+          if py < clamp_y then return end
+          if pure_down and ly < sub_ceil[lx] then return end
+          sub_vis[si] = 1
+          qt = qt + 1
+          sub_q[qt] = si - 1
+        end
+
+        if w_up then
+          for lx = 0, n - 1 do seed(lx, 0) end
+        end
+        if w_down then
+          local ly = n - 1
+          for lx = 0, n - 1 do seed(lx, ly) end
+        end
+        if w_left then
+          for ly = 0, n - 1 do
+            if by + ly * step >= left_btop then seed(0, ly) end
+          end
+        end
+        if w_right then
+          local lx = n - 1
+          for ly = 0, n - 1 do
+            if by + ly * step >= right_btop then seed(lx, ly) end
+          end
+        end
+
+        -- 4-connected BFS strictly inside [0..n-1] x [0..n-1].
+        while qh <= qt do
+          local z = sub_q[qh]
+          qh = qh + 1
+          local ly = math.floor(z / n)
+          local lx = z - ly * n
+
+          if lx > 0 then
+            local ni = z
+            if sub_sol[ni] == 0 and sub_vis[ni] == 0 then
+              if not pure_down or ly >= sub_ceil[lx - 1] then
+                sub_vis[ni] = 1; qt = qt + 1; sub_q[qt] = z - 1
+              end
+            end
+          end
+          if lx + 1 < n then
+            local ni = z + 2
+            if sub_sol[ni] == 0 and sub_vis[ni] == 0 then
+              if not pure_down or ly >= sub_ceil[lx + 1] then
+                sub_vis[ni] = 1; qt = qt + 1; sub_q[qt] = z + 1
+              end
+            end
+          end
+          if ly > 0 then
+            local py_up = by + (ly - 1) * step
+            if py_up >= clamp_y and (not pure_down or (ly - 1) >= sub_ceil[lx]) then
+              local ni = z - n + 1
+              if sub_sol[ni] == 0 and sub_vis[ni] == 0 then
+                sub_vis[ni] = 1; qt = qt + 1; sub_q[qt] = z - n
+              end
+            end
+          end
+          if ly + 1 < n then
+            local ni = z + n + 1
+            if sub_sol[ni] == 0 and sub_vis[ni] == 0 then
+              if not pure_down or (ly + 1) >= sub_ceil[lx] then
+                sub_vis[ni] = 1; qt = qt + 1; sub_q[qt] = z + n
+              end
+            end
+          end
+        end
+
+        if qt > 0 then
+          -- Horizontal RLE + vertical merging within this border cell.
+          for k in pairs(prev_er) do prev_er[k] = nil end
+          for ly = 0, n - 1 do
+            for k in pairs(curr_er) do curr_er[k] = nil end
+            local off = ly * n
+            local y1 = by + ly * step
+            local y2 = math.min(sea_y, y1 + step)
+            local lx = 0
+            while lx < n do
+              if sub_vis[off + lx + 1] == 1 then
+                local rx0 = lx
+                lx = lx + 1
+                while lx < n and sub_vis[off + lx + 1] == 1 do
+                  lx = lx + 1
+                end
+                local rx1 = lx - 1
+                local x1 = bx + rx0 * step
+                local x2 = math.min(w, bx + (rx1 + 1) * step)
+                if x2 > x1 and y2 > y1 then
+                  local key = rx0 * 16 + rx1
+                  local pr = prev_er[key]
+                  if pr and pr.y2 == y1 then
+                    pr.y2 = y2
+                    curr_er[key] = pr
+                  else
+                    local r = { x1 = x1, y1 = y1, x2 = x2, y2 = y2 }
+                    edge_rects[#edge_rects + 1] = r
+                    curr_er[key] = r
+                  end
+                end
+              else
+                lx = lx + 1
+              end
+            end
+            prev_er, curr_er = curr_er, prev_er
+          end
+          g._prev_edge_row, g._curr_edge_row = prev_er, curr_er
+        end
+      end
+    end
+
     g.body_rects = body_rects
+    g.edge_rects = edge_rects
     g.surface_spans = surface_spans
     g.waterfall_rects = waterfall_rects
+    if not g:is_active() then
+      g.edge_settled = true
+    end
   end
 
   -- One deterministic simulation step:
@@ -718,6 +1204,10 @@ function M.new(w, h, sea_y, opts)
       end
     end
     if min_y > max_y then
+      if not g.edge_settled then
+        g.edge_settled = true
+        g.has_dirty = true
+      end
       if g.has_dirty then g:rebuild_geometry() end
       return 0
     end
@@ -821,11 +1311,32 @@ function M.new(w, h, sea_y, opts)
               end
               local rx1 = cx - 1
               local rlen = rx1 - rx0 + 1
+              local edge_l = (not is_sea_row) and (not g.cavern) and (rx0 == 0)
+              local edge_r = (not is_sea_row) and (not g.cavern) and (rx1 == cols - 1)
+              if edge_l or edge_r then
+                supported = false
+                has_drop = true
+              end
 
               if run_has_water and rlen >= 1 then
                 if rlen == 1 then
-                  -- Isolated 0.5px speck cleanup so dry rooftops don't keep crumbs.
-                  if supported and run_total <= 1 then
+                  -- Isolated 0.5px speck cleanup or spill off open map edge.
+                  if edge_l or edge_r then
+                    local i = base + rx0 + 1
+                    local v = level[i]
+                    local max_flow = (sweeps >= 3) and 6 or 4
+                    local spill = (v < max_flow) and v or max_flow
+                    if spill > 0 then
+                      level[i] = v - spill
+                      flow_vx[i] = flow_vx[i] + (edge_r and spill or -spill)
+                      row_had_flow[cy] = true
+                      g.has_flow = true
+                      row_changed = true
+                      mark_dirty(cy)
+                      if cy > 0 then wake_row(cy - 1) end
+                      if level[i] > 0 then row_needs_wake = true end
+                    end
+                  elseif supported and run_total <= 1 then
                     level[base + rx0 + 1] = 0
                     if is_sea_row then sea_cd[rx0] = 0 end
                     row_changed = true
@@ -929,6 +1440,9 @@ function M.new(w, h, sea_y, opts)
                     for k = 1, rlen do
                       local x = rx0 + k - 1
                       local d = (ensure_solid(x, cy + 1) == 0 and level[below_base + x + 1] < MAX_LVL)
+                      if (edge_l and k == 1) or (edge_r and k == rlen) then
+                        d = true
+                      end
                       is_drop[k] = d
                       if d then
                         dist_l[k] = 0
@@ -996,6 +1510,25 @@ function M.new(w, h, sea_y, opts)
                           end
                         end
                       end
+                    end
+                    -- Spill water off open map edges on non-sea rows (never pool against an invisible wall).
+                    if edge_l and row_buf[1] > 0 then
+                      local spill = (row_buf[1] < max_flow) and row_buf[1] or max_flow
+                      row_buf[1] = row_buf[1] - spill
+                      local fi = base + rx0 + 1
+                      flow_vx[fi] = flow_vx[fi] - spill
+                      row_had_flow[cy] = true
+                      g.has_flow = true
+                      run_moved = true
+                    end
+                    if edge_r and row_buf[rlen] > 0 then
+                      local spill = (row_buf[rlen] < max_flow) and row_buf[rlen] or max_flow
+                      row_buf[rlen] = row_buf[rlen] - spill
+                      local fi = base + rx0 + rlen
+                      flow_vx[fi] = flow_vx[fi] + spill
+                      row_had_flow[cy] = true
+                      g.has_flow = true
+                      run_moved = true
                     end
                   end
 

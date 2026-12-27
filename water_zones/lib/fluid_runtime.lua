@@ -7,6 +7,7 @@ local fluid_grid = require("lib/fluid_grid")
 local basin_finder = require("lib/basin_finder")
 local water_physics = require("lib/water_physics")
 local fluid_projectiles = require("lib/fluid_projectiles")
+local water_theme = require("lib/water_theme")
 local water_render = require("lib/water_render")
 local shapes = require("wf-lib/map_shapes")
 
@@ -56,11 +57,14 @@ function M.ensure_installed(opts)
     state.initialized = true
 
     local sea_y = wa.world.water() or sz.h
-    local grid = fluid_grid.new(sz.w, sz.h, sea_y, { drain_speed = state.drain_speed })
+    local is_cavern = (wa.world.cavern and wa.world.cavern()) or false
+    local theme = water_theme.resolve()
+    local grid = fluid_grid.new(sz.w, sz.h, sea_y, { drain_speed = state.drain_speed, cavern = is_cavern })
     local physics = water_physics.new(grid)
     local projectiles = fluid_projectiles.new(grid, physics)
-    local renderer = water_render.new(grid, physics, projectiles)
+    local renderer = water_render.new(grid, physics, projectiles, theme)
 
+    state.theme = theme
     state.grid = grid
     state.physics = physics
     state.projectiles = projectiles
@@ -72,6 +76,7 @@ function M.ensure_installed(opts)
         if not state or not state.grid then return false end
         return state.grid:sample(x, y)
       end,
+      theme = theme,
       worm_enter_depth = 13,
       min_pool_depth = 22,
     }

@@ -1,15 +1,20 @@
 -- Water Zones rendering (presentation-only; never touches simulation state).
 -- Draws 2 tight WA-style wave rows at a 0.75x size ratio right on the
--- waterline, terrain-occluded deep body fills, next-respaw-zone-style wdrown
--- sink animation (10-frame ping-pong at 25 fps), rising WA bubbles, splash
--- droplets, and DX9 water tinting via wa.draw.fx (affects = { "objects" }).
+-- waterline, terrain-occluded translucent body & pixel-accurate edge fills
+-- inside Band::Worms (occluding worms/objects/wdrown behind solid terrain),
+-- a non-occluding back wave in Band::Ground, next-respaw-zone-style wdrown
+-- sink animation (10-frame ping-pong at 25 fps), crisp monochrome bubbles
+-- drawn in front of the water body, and splash droplets.
+
+local water_theme = require("lib/water_theme")
 
 local M = {}
 
 local WAVE_SPR = "sprites/water_wave.png"
 local FILL_SPR = "sprites/water_fill.png"
 local GLOB_SPR = "sprites/water_glob.png"
-local STOCK_SPRITES = { "wdrown", "wfdrown", "bubble1", "bubble2", "bubble3", "bubble4" }
+local BUBBLE_SPR = "sprites/water_bubble.png"
+local STOCK_SPRITES = { "wdrown", "wfdrown" }
 
 -- WA wave texture scaled by 0.75x (2 tight rows right on the waterline).
 local SCALE = 0.75
@@ -17,21 +22,16 @@ local TILE_W = math.floor(64 * SCALE + 0.5)   -- 48 px
 local TILE_H = math.floor(21 * SCALE + 0.5)   -- 16 px
 local WAVE_SPEED = 0x7AE / 65536              -- cycles per sim frame
 local WAVE_FRAMES = 16
-local BODY_PAD = 4                            -- pad into bordering solid land for exact 1px mask edges
-local WAVE_BODY_INSET = 6                     -- inset opaque body fill under wave crests so troughs stay clean
+local BODY_PAD = 4                            -- fallback pad for spans without pad_l_px/pad_r_px
+local WAVE_BODY_INSET = 6                     -- inset body fill under wave crests so troughs stay clean
 
 -- Exact wdrown animation constants (from next-respaw-zone respawn_points.lua).
 local WDROWN_FRAMES = 10
 local WDROWN_PERIOD = 2 * (WDROWN_FRAMES - 1) -- 18
 local WDROWN_FPS = 25
 
--- Normal WA blue water colors & DX9 tint.
--- Opaque body matches WA's fill.img behind objects: silky-smooth flat blue with zero seam lines.
-local BODY_COLOR = 0xFF183E9E
-local WATERFALL_COLOR = 0xE0245CC8
-local FX_TINT_COLOR = 0x2864CC
-local FX_TINT_STRENGTH = 0.55
-local MAX_FX_RECTS = 64
+-- Theme tints are resolved via lib/water_theme.lua (normal WA blue default).
+local MAX_BODY_BOXES = 4096
 
 local art_loaded = false
 
@@ -49,16 +49,18 @@ function M.load_art()
   if art_loaded then return end
   art_loaded = true
   wa.assets.load({
-    sprites = { WAVE_SPR, FILL_SPR, GLOB_SPR },
+    sprites = { WAVE_SPR, FILL_SPR, GLOB_SPR, BUBBLE_SPR },
     wa_sprites = STOCK_SPRITES,
   })
 end
 
-function M.new(grid, physics, projectiles)
+function M.new(grid, physics, projectiles, theme)
+  theme = theme or water_theme.resolve()
   local r = {
     grid = grid,
     physics = physics,
     projectiles = projectiles,
+    theme = theme,
     -- Presentation-only particles (use wa.draw.random() only).
     splashes = {},
     bubbles = {},
@@ -69,7 +71,7 @@ function M.new(grid, physics, projectiles)
     _wf_list = {},
     _splash_list = {},
     _bar_list = {},
-    _bubble_lists = { {}, {}, {}, {} },
+    _bubble_list = {},
     _last_frame = -1,
     -- Lazily created brushes on first draw call.
     _fill_back = nil,
@@ -80,28 +82,27 @@ function M.new(grid, physics, projectiles)
     _wdrown_r = nil,
     _wfdrown_l = nil,
     _wfdrown_r = nil,
-    _bub_brushes = nil,
+    _bub_brush = nil,
   }
 
   local function ensure_brushes()
     if r._fill_back then return end
-    r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN })
-    r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.BEHIND_TERRAIN })
-    r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = { "terrain" } })
+    local water_z = wa.depth.FRONT + 10
+    local occ_terrain = { "terrain" }
+    -- Band::Worms layering (higher depth draws further back, lower nearer):
+    --   wdrown/wfdrown (+5) -> body & edge fills (+2) -> waterfall (+1) -> front wave (+0) -> bubbles (-2).
+    --   Back wave sits in Band::Ground (TERRAIN - 1) so it never occludes worms/objects.
+    r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 2, occluded_by = occ_terrain })
+    r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
+    r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = occ_terrain })
     r._bar_brush = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.FRONT + 2 })
     -- Stock WA worm sprites face left (-1) unmirrored; mirror UVs horizontally for right (+1).
-    -- Drawn in Band::Worms with terrain occlusion so fx_worms tints them underwater and the
-    -- pond floor cleanly swallows them as they sink.
-    r._wdrown_l = wa.draw.brush({ sprite = "wdrown", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } })
-    r._wdrown_r = wa.draw.brush({ sprite = "wdrown", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" }, uv = { 1, 0, 0, 1 } })
-    r._wfdrown_l = wa.draw.brush({ sprite = "wfdrown", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } })
-    r._wfdrown_r = wa.draw.brush({ sprite = "wfdrown", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" }, uv = { 1, 0, 0, 1 } })
-    r._bub_brushes = {
-      wa.draw.brush({ sprite = "bubble1", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } }),
-      wa.draw.brush({ sprite = "bubble2", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } }),
-      wa.draw.brush({ sprite = "bubble3", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } }),
-      wa.draw.brush({ sprite = "bubble4", blend = "alpha", depth = wa.depth.FRONT, occluded_by = { "terrain" } }),
-    }
+    -- Drawn behind the translucent water body & front wave so submerged sinking reads naturally.
+    r._wdrown_l = wa.draw.brush({ sprite = "wdrown", blend = "alpha", depth = water_z + 5, occluded_by = occ_terrain })
+    r._wdrown_r = wa.draw.brush({ sprite = "wdrown", blend = "alpha", depth = water_z + 5, occluded_by = occ_terrain, uv = { 1, 0, 0, 1 } })
+    r._wfdrown_l = wa.draw.brush({ sprite = "wfdrown", blend = "alpha", depth = water_z + 5, occluded_by = occ_terrain })
+    r._wfdrown_r = wa.draw.brush({ sprite = "wfdrown", blend = "alpha", depth = water_z + 5, occluded_by = occ_terrain, uv = { 1, 0, 0, 1 } })
+    r._bub_brush = wa.draw.brush({ sprite = BUBBLE_SPR, blend = "alpha", depth = water_z - 2, occluded_by = occ_terrain })
   end
 
   local function drain_cues()
@@ -180,8 +181,10 @@ function M.new(grid, physics, projectiles)
     local y_bot = math.min(bot_limit, y_top + TILE_H)
     if y_bot <= y_top or y_bot < view_t or y_top > view_b then return end
 
-    local sx1 = math.max(view_l, span.x1 - (span.pad_l and BODY_PAD or 0))
-    local sx2 = math.min(view_r, span.x2 + (span.pad_r and BODY_PAD or 0))
+    local pad_l = (span.pad_l_px ~= nil) and span.pad_l_px or (span.pad_l and BODY_PAD or 0)
+    local pad_r = (span.pad_r_px ~= nil) and span.pad_r_px or (span.pad_r and BODY_PAD or 0)
+    local sx1 = math.max(view_l, span.x1 - pad_l)
+    local sx2 = math.min(view_r, span.x2 + pad_r)
     if sx2 <= sx1 then return end
 
     local row_phase = (phase + phase_offset) % 1.0
@@ -248,34 +251,56 @@ function M.new(grid, physics, projectiles)
     local sea_y = wa.world.water()
     local phase = (now * WAVE_SPEED) % 1.0
 
-    local back_depth = wa.depth.BEHIND_TERRAIN
-    local front_depth = wa.depth.FRONT - 1
-    local front_occ = { "terrain" }
+    local water_z = wa.depth.FRONT + 10
+    local back_wave_z = (wa.depth.TERRAIN or wa.depth.BEHIND_TERRAIN) - 1
+    local occ_terrain = { "terrain" }
+    local theme = r.theme
 
-    -- 1. Single back wave row (Band::Back, top edge strictly capped at span.y).
+    -- 1. Back wave row (Band::Ground at TERRAIN - 1, occluded by solid terrain,
+    --    never occludes worms or objects).
     local spans = grid.surface_spans
     for i = 1, #spans do
       local sp = spans[i]
       if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        draw_wave_row(sp, 0, 0.35, phase, 0xE8C8DEFF, view_l, view_r, view_t, view_b, sea_y, back_depth, nil, v.cx, 0.04)
+        draw_wave_row(sp, 0, 0.35, phase, theme.wave_back, view_l, view_r, view_t, view_b, sea_y, back_wave_z, occ_terrain, v.cx, 0.04)
       end
     end
 
-    -- 2. Merged maximal deep water body fills: opaque, zero vertical overlap,
-    --    padded strictly into bordering solid rock for exact 1px terrain mask edges.
+    -- 2. Translucent body fills (zero overlap, exact cell bounds) + pixel-accurate
+    --    border edge fills (1x1 settled / 2x2 moving) in Band::Worms.
+    --    No wa.draw.fx pass is needed: the translucent body naturally tints &
+    --    occludes submerged worms, objects, and wdrown without tinting bubbles.
     local rects = grid.body_rects
+    local edges = grid.edge_rects
     local body_list = r._body_list
     local bcnt = 0
-    local fx_count = 0
-    local can_fx = (wa.draw.fx ~= nil)
+    local body_col = theme.body
     for i = 1, #rects do
       local rc = rects[i]
-      local rx1 = rc.x1 - (rc.pad_l and BODY_PAD or 0)
-      local rx2 = rc.x2 + (rc.pad_r and BODY_PAD or 0)
-      local ry1 = rc.y1 + (rc.has_wave and WAVE_BODY_INSET or 0)
-      local ry2 = math.min(sea_y, rc.y2 + (rc.pad_b and BODY_PAD or 0))
-      if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 then
-        if bcnt < 4096 then
+      local rx1 = rc.x1
+      local rx2 = rc.x2
+      local ry1 = rc.y1
+      local ry2 = math.min(sea_y, rc.y2)
+      if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
+        bcnt = bcnt + 1
+        local o = (bcnt - 1) * 7
+        body_list[o + 1] = (rx1 + rx2) * 0.5
+        body_list[o + 2] = (ry1 + ry2) * 0.5
+        body_list[o + 3] = rx2 - rx1
+        body_list[o + 4] = ry2 - ry1
+        body_list[o + 5] = 0
+        body_list[o + 6] = 0
+        body_list[o + 7] = body_col
+      end
+    end
+    if edges then
+      for i = 1, #edges do
+        local rc = edges[i]
+        local rx1 = rc.x1
+        local rx2 = rc.x2
+        local ry1 = rc.y1
+        local ry2 = math.min(sea_y, rc.y2)
+        if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
           bcnt = bcnt + 1
           local o = (bcnt - 1) * 7
           body_list[o + 1] = (rx1 + rx2) * 0.5
@@ -284,27 +309,7 @@ function M.new(grid, physics, projectiles)
           body_list[o + 4] = ry2 - ry1
           body_list[o + 5] = 0
           body_list[o + 6] = 0
-          body_list[o + 7] = BODY_COLOR
-        end
-        -- 3. DX9 tint over submerged WA objects & Band::Worms sprites (not front wave).
-        if can_fx and fx_count < MAX_FX_RECTS then
-          local fx1 = math.max(view_l, rc.x1)
-          local fx2 = math.min(view_r, rc.x2)
-          local fy1 = math.max(view_t, rc.y1 + (rc.has_wave and 4 or 0))
-          local fy2 = math.min(math.min(view_b, sea_y), rc.y2)
-          if fx2 > fx1 and fy2 > fy1 then
-            fx_count = fx_count + 1
-            wa.draw.fx({
-              kind = "tint",
-              color = FX_TINT_COLOR,
-              strength = FX_TINT_STRENGTH,
-              affects = { "objects" },
-              x = (fx1 + fx2) * 0.5,
-              y = (fy1 + fy2) * 0.5,
-              width = fx2 - fx1,
-              height = fy2 - fy1,
-            })
-          end
+          body_list[o + 7] = body_col
         end
       end
     end
@@ -312,7 +317,7 @@ function M.new(grid, physics, projectiles)
       r._fill_back:boxes(body_list, bcnt)
     end
 
-    -- 4. Falling waterfall columns (Band::Back, terrain-occluded, exact width with zero rungs).
+    -- 3. Falling waterfall columns (Band::Worms at water_z + 1, terrain-occluded).
     local wfs = grid.waterfall_rects
     local wf_list = r._wf_list
     local wcnt = 0
@@ -329,7 +334,7 @@ function M.new(grid, physics, projectiles)
         wf_list[o + 4] = wf.y2 - wf.y1
         wf_list[o + 5] = 0
         wf_list[o + 6] = 0
-        wf_list[o + 7] = WATERFALL_COLOR
+        wf_list[o + 7] = theme.waterfall
       end
     end
     if wcnt > 0 then
@@ -364,48 +369,44 @@ function M.new(grid, physics, projectiles)
       end
     end
 
-    local b_lists = r._bubble_lists
-    local b_counts = { 0, 0, 0, 0 }
+    local bl_bub = r._bubble_list
+    local bub_cnt = 0
+    local bub_col = theme.bubble or 0xF0D8F0FF
     for i = 1, #r.bubbles do
       local b = r.bubbles[i]
       local bx = b.x + math.sin(b.age * 0.14 + b.sway) * 2.2
-      if bx >= view_l and bx <= view_r and b.y >= view_t and b.y <= view_b then
-        local k = b.size_idx
-        local n = b_counts[k] + 1
-        b_counts[k] = n
-        local o = (n - 1) * 7
-        local br = r._bub_brushes[k]
-        local bl = b_lists[k]
-        bl[o + 1] = bx
-        bl[o + 2] = b.y
-        bl[o + 3] = br.width or 8
-        bl[o + 4] = br.height or 8
-        bl[o + 5] = 0
-        bl[o + 6] = 0
-        bl[o + 7] = 0xE8FFFFFF
+      if bx >= view_l and bx <= view_r and b.y >= view_t and b.y <= view_b and bub_cnt < 4096 then
+        bub_cnt = bub_cnt + 1
+        local o = (bub_cnt - 1) * 7
+        bl_bub[o + 1] = bx
+        bl_bub[o + 2] = b.y
+        bl_bub[o + 3] = 12
+        bl_bub[o + 4] = 12
+        bl_bub[o + 5] = 0
+        bl_bub[o + 6] = b.size_idx - 1
+        bl_bub[o + 7] = bub_col
       end
     end
-    for k = 1, 4 do
-      if b_counts[k] > 0 then
-        r._bub_brushes[k]:boxes(b_lists[k], b_counts[k])
-      end
+    if bub_cnt > 0 then
+      r._bub_brush:boxes(bl_bub, bub_cnt)
     end
 
-    -- 6. Single front wave row (Band::Front, depth = FRONT - 1, occluded_by = { "terrain" }),
-    --    tightly seated at span.y + 4 below the back wave. Never double-tinted by fx_worms.
+    -- 6. Front wave row (Band::Worms at water_z, terrain-occluded),
+    --    tightly seated at span.y + 4 below the back wave.
     for i = 1, #spans do
       local sp = spans[i]
       if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        draw_wave_row(sp, 4, 0.0, phase, 0xFFFFFFFF, view_l, view_r, view_t, view_b, sea_y, front_depth, front_occ, v.cx, -0.04)
+        draw_wave_row(sp, 4, 0.0, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, -0.04)
       end
     end
 
     -- 7. Flying weapon water globs & splash droplets.
     if projectiles then
-      projectiles:draw(r._glob_front, frac, view_l, view_r, view_t, view_b)
+      projectiles:draw(r._glob_front, frac, view_l, view_r, view_t, view_b, theme)
     end
     local sl = r._splash_list
     local scnt = 0
+    local splash_rgb = theme.splash_rgb or 0x80D0FF
     for i = 1, #r.splashes do
       local p = r.splashes[i]
       if p.x >= view_l and p.x <= view_r and p.y >= view_t and p.y <= view_b and scnt < 4096 then
@@ -418,7 +419,7 @@ function M.new(grid, physics, projectiles)
         sl[o + 4] = p.size
         sl[o + 5] = 0
         sl[o + 6] = 0
-        sl[o + 7] = (a << 24) | 0xA0DCFF
+        sl[o + 7] = (a << 24) | splash_rgb
       end
     end
     if scnt > 0 then

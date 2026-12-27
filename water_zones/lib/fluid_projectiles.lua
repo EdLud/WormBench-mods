@@ -138,8 +138,10 @@ function M.new(grid, physics)
     end
   end
 
-  function fp:draw(brush, frac, view_l, view_r, view_t, view_b)
+  function fp:draw(brush, frac, view_l, view_r, view_t, view_b, theme)
     if #fp.globs == 0 or not brush then return end
+    local balloon_col = (theme and theme.balloon) or 0xF0449CFF
+    local glob_col = (theme and theme.glob) or 0xD85AB8FF
     local list = fp._draw_list
     local n = 0
     for i = 1, #fp.globs do
@@ -156,7 +158,7 @@ function M.new(grid, physics)
         list[o + 4] = sz * (p.kind == "balloon" and 1.15 or 0.9)
         list[o + 5] = (p.vx ~= 0 or p.vy ~= 0) and math.atan(p.vy, p.vx) or 0
         list[o + 6] = 0
-        list[o + 7] = (p.kind == "balloon") and 0xF068B8FF or 0xD88ED8FF
+        list[o + 7] = (p.kind == "balloon") and balloon_col or glob_col
       end
     end
     if n > 0 then
