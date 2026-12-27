@@ -13,6 +13,7 @@ local hooks={missile={},message={},turn_start={},turn_end={},draw={},explode={}}
 local log={cuts={},hurts={},hits={},spawned={},booms={},drums={},sounds={},messages={},fires={},mines={},ammo={},quads={}}
 local frame,collides=0,false
 local land -- land(x, y): whether an actor fits there; nil: anywhere
+local traced -- traced(x0, y0, x1, y1): whether land lies on that line; nil: none
 local worms,mines,crates,oil={}, {}, {}, {}
 wa={
   msg={FRAME_FINISH=2},depth={OBJECTS=0xE0000},
@@ -20,7 +21,8 @@ wa={
     collides=function()return collides end,cavern=function()return false end,
     view=function()return {cx=0,cy=0,w=100000,h=100000,zoom=1} end,
     explode=function(e)assert(e.owner,"world.explode needs an owner");log.booms[#log.booms+1]=e end},
-  land={cut=function(c)log.cuts[#log.cuts+1]=c end},
+  land={cut=function(c)log.cuts[#log.cuts+1]=c end,
+    trace=function(...)return traced and traced(...) and {hit=true} or nil end},
   worms={all=function()return worms end},
   mines={all=function()return mines end,spawn=function(s)
     local m={id=500+#log.mines,gravity=1,visible=true}
@@ -249,6 +251,21 @@ thrower.endless=true
 none=throw_in(function()return false end)
 check(not none.alive and #log.ammo==refunds+1,"Trampoline: endless ammo stays endless")
 thrower.endless=nil
+-- Orange's jump beside a beam (replay, 2026-12-26): the beam rises to the right behind the worm,
+-- facing left. Its left edge, from the replay's land, is x 492 at row 556, 3 px right every 4 up.
+thrower.x,thrower.y,thrower.facing,thrower.state=486.7,550.2,-1,"jumping"
+local function clear_of_beam(x,y)return x+34<492+(556-(y+6))*0.75 end
+check(not clear_of_beam(483.7,544.2),"Trampoline: the beam behind is in its place")
+local before=#log.ammo
+local ahead=throw_in(clear_of_beam)
+check(ahead.alive and #log.ammo==before and clear_of_beam(ahead.x,ahead.y),"Trampoline: land behind: it finds the room in front")
+check(ahead.x<483.7 and ahead.x>=453.7 and ahead.y<=544.2 and ahead.y>=528.2 and ahead.vx==-2 and ahead.vy==-3,
+  "Trampoline: at most 30 px ahead and 16 up, thrown forward as from a jump")
+check(ahead.x+34>=thrower.x,"Trampoline: its back edge still at the worm")
+traced=function()return true end
+check(not throw_in(clear_of_beam).alive and #log.ammo==before+1,"Trampoline: not where land lies between it and the worm")
+traced=nil
+thrower.x,thrower.y,thrower.facing,thrower.state=100,100,1,nil
 
 -- Mine Launcher ---------------------------------------------------------------
 log.mines,log.messages,log.sounds={}, {}, {}
