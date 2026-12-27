@@ -4677,6 +4677,46 @@ do
     and #booms() == nb + 2 and booms()[nb + 1].damage == 40 and booms()[nb + 1].id == 40
     and booms()[nb + 2].id == 40 and (M.spawned and #M.spawned or 0) == before)
   check("and it ends there", #M.launched == 1)
+
+  -- An oil drum set off between turns: its rockets have no team, so no worm
+  -- to be heard at (replay 2026-12-26 21.01.13, silent rockets).
+  local play, shared = wa.sound.play, require("lib/shared")
+  local no_team_owner = shared.no_team_owner -- lib/oil_drums.lua's, not installed here
+  shared.no_team_owner = function(x, y)
+    return wa.actors.spawn({ owner = "none", sprite = false, x = x, y = y, on = function(a) a:remove() end })
+  end
+  for _, points in ipairs({ true, false }) do
+    local dll = points and "" or " (a DLL that refuses a point)"
+    if not points then
+      wa.sound.play = function(target, ...)
+        if target.kind == nil and target.id == nil then error("expected an actor or worm") end
+        return play(target, ...)
+      end
+    end
+    M.sounds, M.sound_targets, M.sound_positions, M.launched, M.spawned = {}, {}, {}, nil, {}
+    local id = shared.nuke_rocket_first(shared.no_team_owner(300, 70), 300, 70, 0, -1)
+    local rocket = { id = id, phase = "post", weapon = "mine", x = 300, y = 70, vx = 0, vy = 0 }
+    for _ = 1, 10 do M.missile(rocket) end
+    local hiss = M.sound_positions[1]
+    if points then
+      check("a rocket for no team hisses where it is", #M.sounds == 1 and M.sounds[1] == 66
+        and hiss.x == 300 and hiss.y == 70)
+    else
+      check("a rocket for no team fuses without a hiss" .. dll, #M.sounds == 0)
+    end
+    M.sounds, M.sound_positions = {}, {}
+    spec.on_explode({ x = 300, y = 70, slot = 12, missile = id })
+    local at = M.sound_positions[1]
+    check("and its launch sound plays there" .. dll, #M.sounds == 1
+      and M.sounds[1] == "sounds/nuke_rocket_launch.wav" and at.x == 300 and at.y == 70)
+    M.message(far, wa.msg.FRAME_FINISH)
+    check("its nuke flies for no team" .. dll, #M.launched == 2 and M.launched[2].owner.spec.owner == "none")
+    spec.on_explode({ x = 310, y = -200, slot = 12, missile = 9002 })
+    at = M.sound_positions[3]
+    check("and its blast is heard there" .. dll, M.sounds[2] == 85 and M.sounds[3] == 70
+      and at.x == 310 and at.y == -200)
+  end
+  wa.sound.play, shared.no_team_owner = play, no_team_owner
 end
 
 print("helicopter: PX's script on WA's jet pack")

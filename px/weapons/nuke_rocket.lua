@@ -134,6 +134,7 @@ function weapon.setup()
   local nr_expect -- fired: the next mine-slot missile is the rocket
 
   local NO_TEAM = 0
+  local NR_SPEAKER = 150 -- frames: longer than any sound here
 
   local function keep(owner)
     return owner.kind == "worm" and owner.id or NO_TEAM
@@ -158,6 +159,23 @@ function weapon.setup()
   local function owner_at(id, x, y)
     if id == NO_TEAM then return shared.no_team_owner(x, y) end
     return owner_of(id)
+  end
+
+  -- Plays at the worm `id`, as PX does. A rocket for no team (from an oil drum
+  -- set off between turns) has no worm: it's heard where it is. A DLL up to
+  -- 1.0.0 plays only from a body: a hidden speaker, freed after the sound.
+  local function play_for(id, x, y, sound)
+    if id ~= NO_TEAM then
+      wa.sound.play(owner_of(id), sound)
+      return
+    end
+    if pcall(wa.sound.play, { x = x, y = y }, sound) then return end
+    local born = wa.world.frame()
+    local speaker = wa.actors.spawn({ owner = "none", sprite = false, visible = false, x = x, y = y, persist = true,
+      on = { frame = function(a)
+        if wa.world.frame() - born >= NR_SPEAKER then a:remove() end
+      end } })
+    if speaker then wa.sound.play(speaker, sound) end
   end
 
   wa.on.missile_frame(function(m)
@@ -197,8 +215,13 @@ function weapon.setup()
         local n = (nr_first[m.id] or 0) + 1
         nr_first[m.id] = n
         local id = nr_owner[m.id] or nr_shooter_id
-        if n % 10 == 0 and id and id ~= NO_TEAM then
-          wa.sound.play(owner_of(id), NR_HISS)
+        if n % 10 == 0 and id then
+          if id == NO_TEAM then
+            -- Silent on a DLL up to 1.0.0, which refuses a point.
+            pcall(wa.sound.play, { x = m.x, y = m.y }, NR_HISS)
+          else
+            wa.sound.play(owner_of(id), NR_HISS)
+          end
         end
       end
       return
@@ -231,8 +254,8 @@ function weapon.setup()
       nr_owner[id] = nil
       local owner = owner_id and owner_at(owner_id, ev.x, ev.y)
       if owner then
-        wa.sound.play(owner, 85)
-        wa.sound.play(owner, 70) -- "louder please :D"
+        play_for(owner_id, ev.x, ev.y, 85)
+        play_for(owner_id, ev.x, ev.y, 70) -- "louder please :D"
         for _ = 1, 2 do
           wa.world.explode({ x = ev.x, y = ev.y, owner = owner,
             damage = NUKE_BLAST.damage, id = NUKE_BLAST.id })
@@ -245,8 +268,8 @@ function weapon.setup()
       nr_first[id], nr_speed[id] = nil, nil
       local owner_id = nr_owner[id] or nr_shooter_id
       nr_owner[id] = nil
-      if owner_id and owner_id ~= NO_TEAM then
-        wa.sound.play(owner_of(owner_id), "sounds/nuke_rocket_launch.wav")
+      if owner_id then
+        play_for(owner_id, ev.x, ev.y, "sounds/nuke_rocket_launch.wav")
       end
       nr_pending[#nr_pending + 1] = { x = ev.x, y = ev.y, vx = speed[1], vy = speed[2], owner = owner_id }
     end
