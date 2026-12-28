@@ -48,6 +48,43 @@ function M.register(name, palette)
   return entry
 end
 
+local function mix_rgb(a, b, t)
+  local ar, ag, ab = (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF
+  local br, bg, bb = (b >> 16) & 0xFF, (b >> 8) & 0xFF, b & 0xFF
+  local r = math.floor(ar + (br - ar) * t + 0.5)
+  local g = math.floor(ag + (bg - ag) * t + 0.5)
+  local bl = math.floor(ab + (bb - ab) * t + 0.5)
+  if r < 0 then r = 0 elseif r > 255 then r = 255 end
+  if g < 0 then g = 0 elseif g > 255 then g = 255 end
+  if bl < 0 then bl = 0 elseif bl > 255 then bl = 255 end
+  return (r << 16) | (g << 8) | bl
+end
+
+-- Build a Water Zones palette from `wa.world.water_theme()` (0xRRGGBB table).
+-- Falls back cleanly to NORMAL if `wc` is nil or invalid.
+function M.from_wa(wc)
+  if type(wc) ~= "table" or type(wc.body) ~= "number" then
+    return M.THEMES.normal
+  end
+  local body_rgb = wc.body & 0xFFFFFF
+  local deep_rgb = (type(wc.deep) == "number") and (wc.deep & 0xFFFFFF) or mix_rgb(body_rgb, 0x000000, 0.25)
+  local wave_top = (type(wc.wave_top) == "number") and (wc.wave_top & 0xFFFFFF) or body_rgb
+  local wave_mid = (type(wc.wave_mid) == "number") and (wc.wave_mid & 0xFFFFFF) or body_rgb
+  return {
+    name = "wa:" .. tostring(wc.source or "live"),
+    body = 0xD4000000 | body_rgb,
+    waterfall = 0xCC000000 | mix_rgb(wave_mid, body_rgb, 0.4),
+    wave_back = 0xD4000000 | wave_mid,
+    wave_front = 0xD4000000 | wave_top,
+    bubble = 0xF0000000 | mix_rgb(wave_top, 0xFFFFFF, 0.65),
+    fx_tint = deep_rgb,
+    fx_strength = NORMAL.fx_strength,
+    glob = 0xD8000000 | mix_rgb(wave_mid, 0xFFFFFF, 0.25),
+    balloon = 0xF0000000 | mix_rgb(wave_top, 0xFFFFFF, 0.15),
+    splash_rgb = mix_rgb(wave_top, 0xFFFFFF, 0.45),
+  }
+end
+
 function M.resolve(name_or_info)
   if name_or_info == nil then
     if wa and wa.map and wa.map.info then

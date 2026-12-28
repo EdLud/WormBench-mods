@@ -8,6 +8,11 @@
 
 local water_theme = require("lib/water_theme")
 
+local math_floor = math.floor
+local math_min = math.min
+local math_max = math.max
+local math_abs = math.abs
+
 local M = {}
 
 local WAVE_SPR = "sprites/water_wave.png"
@@ -68,14 +73,29 @@ function M.new(grid, physics, projectiles, theme)
     max_bubbles = 96,
     -- Reusable flat brush lists (zero per-frame table churn).
     _body_list = {},
+    _body_list2 = {},
     _wf_list = {},
+    _wb_list = {},
+    _wf_wave_list = {},
     _splash_list = {},
     _bar_list = {},
     _bubble_list = {},
     _last_frame = -1,
-    -- Lazily created brushes on first draw call.
+    -- Reusable single quad spec for partial wave edge tiles (zero table allocs).
+    _qpts = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    _quv = { 0, 0, 1, 1 },
+    _qspec = nil,
+    -- Lazily created brushes & kept handles on first draw call.
     _fill_back = nil,
+    _fill_kept = nil,
+    _fill_kept2 = nil,
+    _kept_active = false,
+    _kept_ver = -1,
+    _kept_sea_y = -1,
+    _kept_col = -1,
     _fill_wf = nil,
+    _wave_back_brush = nil,
+    _wave_front_brush = nil,
     _glob_front = nil,
     _bar_brush = nil,
     _wdrown_l = nil,
@@ -84,16 +104,34 @@ function M.new(grid, physics, projectiles, theme)
     _wfdrown_r = nil,
     _bub_brush = nil,
   }
+  r._qspec = {
+    points = r._qpts,
+    uv = r._quv,
+    sprite = WAVE_SPR,
+    frame = 0,
+    color = 0,
+    blend = "alpha",
+    depth = 0,
+    occluded_by = nil,
+  }
 
   local function ensure_brushes()
     if r._fill_back then return end
     local water_z = wa.depth.FRONT + 10
+    local back_wave_z = (wa.depth.TERRAIN or wa.depth.BEHIND_TERRAIN) - 1
     local occ_terrain = { "terrain" }
     -- Band::Worms layering (higher depth draws further back, lower nearer):
     --   wdrown/wfdrown (+5) -> body & edge fills (+2) -> waterfall (+1) -> front wave (+0) -> bubbles (-2).
     --   Back wave sits in Band::Ground (TERRAIN - 1) so it never occludes worms/objects.
     r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 2, occluded_by = occ_terrain })
+    local ok_keep, has_keep = pcall(function() return r._fill_back.keep ~= nil end)
+    if ok_keep and has_keep then
+      r._fill_kept = r._fill_back:keep()
+      r._fill_kept2 = r._fill_back:keep()
+    end
     r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
+    r._wave_back_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = back_wave_z, occluded_by = occ_terrain })
+    r._wave_front_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = water_z, occluded_by = occ_terrain, uv = { 0, 0, 1, 0.75 } })
     r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = occ_terrain })
     r._bar_brush = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.FRONT + 2 })
     -- Stock WA worm sprites face left (-1) unmirrored; mirror UVs horizontally for right (+1).
@@ -175,55 +213,89 @@ function M.new(grid, physics, projectiles, theme)
     end
   end
 
-  local function draw_wave_band(bx1, bx2, by0, by1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+  local function draw_wave_band(bx1, bx2, by0, by1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, ext_l, ext_r)
     local sx1 = (bx1 < view_l) and view_l or bx1
     local sx2 = (bx2 > view_r) and view_r or bx2
-    if sx2 <= sx1 or by1 <= by0 or by1 < view_t or by0 > view_b then return end
+    if sx2 <= sx1 or by1 <= by0 or by1 < view_t or by0 > view_b then return box_cnt end
 
-    local v0 = clamp01((by0 - y_top) / TILE_H)
-    local v1 = clamp01((by1 - y_top) / TILE_H)
-    if v1 <= v0 + 1e-4 then return end
+    local v0 = (by0 - y_top) / TILE_H
+    if v0 < 0 then v0 = 0 elseif v0 > 1 then v0 = 1 end
+    local v1 = (by1 - y_top) / TILE_H
+    if v1 < 0 then v1 = 0 elseif v1 > 1 then v1 = 1 end
+    if v1 <= v0 + 1e-4 then return box_cnt end
 
-    local x = math.floor((sx1 + shift) / TILE_W) * TILE_W - shift
+    local full_v = (v0 <= 1e-4 and math_abs(v1 - (brush_v1 or 1.0)) <= 1e-3)
+    local lim_l = bx1 - (ext_l or 0)
+    local lim_r = bx2 + (ext_r or 0)
+    local qpts = r._qpts
+    local quv = r._quv
+    local qspec = r._qspec
+    qspec.frame = frame_idx
+    qspec.color = color
+    qspec.depth = depth
+    qspec.occluded_by = occluded
+
+    local x = math_floor((sx1 + shift) / TILE_W) * TILE_W - shift
     while x < sx2 do
       local tx1 = x
       local tx2 = x + TILE_W
-      local cx1 = (tx1 < sx1) and sx1 or tx1
-      local cx2 = (tx2 > sx2) and sx2 or tx2
-      if cx2 > cx1 then
-        local u0 = clamp01((cx1 - tx1) / TILE_W)
-        local u1 = clamp01((cx2 - tx1) / TILE_W)
-        if u1 > u0 + 1e-4 then
-          wa.draw.quad({
-            points = {
-              { cx1, by0 },
-              { cx2, by0 },
-              { cx2, by1 },
-              { cx1, by1 },
-            },
-            uv = { u0, v0, u1, v1 },
-            sprite = WAVE_SPR,
-            frame = frame_idx,
-            color = color,
-            blend = "alpha",
-            depth = depth,
-            occluded_by = occluded,
-          })
+      if full_v and tx1 >= lim_l and tx2 <= lim_r and box_cnt < 4096 then
+        box_cnt = box_cnt + 1
+        local o = (box_cnt - 1) * 7
+        box_list[o + 1] = (tx1 + tx2) * 0.5
+        box_list[o + 2] = (by0 + by1) * 0.5
+        box_list[o + 3] = TILE_W
+        box_list[o + 4] = by1 - by0
+        box_list[o + 5] = 0
+        box_list[o + 6] = frame_idx
+        box_list[o + 7] = color
+      else
+        local cx1 = (tx1 < sx1) and sx1 or tx1
+        local cx2 = (tx2 > sx2) and sx2 or tx2
+        if cx2 > cx1 then
+          local u0 = (cx1 - tx1) / TILE_W
+          if u0 < 0 then u0 = 0 elseif u0 > 1 then u0 = 1 end
+          local u1 = (cx2 - tx1) / TILE_W
+          if u1 < 0 then u1 = 0 elseif u1 > 1 then u1 = 1 end
+          if u1 > u0 + 1e-4 then
+            if full_v and u0 <= 1e-4 and u1 >= 1.0 - 1e-4 and box_cnt < 4096 then
+              box_cnt = box_cnt + 1
+              local o = (box_cnt - 1) * 7
+              box_list[o + 1] = (cx1 + cx2) * 0.5
+              box_list[o + 2] = (by0 + by1) * 0.5
+              box_list[o + 3] = cx2 - cx1
+              box_list[o + 4] = by1 - by0
+              box_list[o + 5] = 0
+              box_list[o + 6] = frame_idx
+              box_list[o + 7] = color
+            else
+              qpts[1][1] = cx1; qpts[1][2] = by0
+              qpts[2][1] = cx2; qpts[2][2] = by0
+              qpts[3][1] = cx2; qpts[3][2] = by1
+              qpts[4][1] = cx1; qpts[4][2] = by1
+              quv[1] = u0; quv[2] = v0; quv[3] = u1; quv[4] = v1
+              wa.draw.quad(qspec)
+            end
+          end
         end
       end
       x = x + TILE_W
     end
+    return box_cnt
   end
 
-  local function draw_wave_row(span, y_offset, phase_offset, phase, color, view_l, view_r, view_t, view_b, sea_y, depth, occluded, cam_cx, parallax_factor)
+  local function draw_wave_row(span, y_offset, phase_offset, phase, color, view_l, view_r, view_t, view_b, sea_y, depth, occluded, cam_cx, parallax_factor, box_list, box_cnt, brush_v1)
     local y_top = span.y + y_offset
-    local bot_limit = math.min(sea_y, (span.max_bot_y or sea_y) + (span.pad_b and BODY_PAD or 0))
-    local y_bot = math.min(bot_limit, y_top + TILE_H)
-    if y_bot <= y_top or y_bot < view_t or y_top > view_b then return end
+    local bot_limit = math_min(sea_y, (span.max_bot_y or sea_y) + (span.pad_b and BODY_PAD or 0))
+    if span.floor_occluded then
+      bot_limit = math_min(sea_y, math_max(bot_limit, span.y + WAVE_BODY_INSET))
+    end
+    local y_bot = math_min(bot_limit, y_top + TILE_H)
+    if y_bot <= y_top or y_bot < view_t or y_top > view_b then return box_cnt end
 
     local row_phase = (phase + phase_offset) % 1.0
     if row_phase < 0 then row_phase = row_phase + 1.0 end
-    local frame_idx = math.floor(row_phase * WAVE_FRAMES) % WAVE_FRAMES
+    local frame_idx = math_floor(row_phase * WAVE_FRAMES) % WAVE_FRAMES
 
     local shift = ((row_phase * TILE_W) + (cam_cx * parallax_factor)) % TILE_W
     if shift < 0 then shift = shift + TILE_W end
@@ -232,53 +304,65 @@ function M.new(grid, physics, projectiles, theme)
     if strips and #strips > 0 then
       if #strips == 1 then
         local st = strips[1]
-        local sy0 = math.max(y_top, span.y + st.dy0)
-        local sy1 = math.min(y_bot, span.y + st.dy1)
-        draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
-        return
+        local sy0 = math_max(y_top, span.y + st.dy0)
+        local sy1 = math_min(y_bot, span.y + st.dy1)
+        return draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, span.solid_ext_l or 0, span.solid_ext_r or 0)
       end
       local ix1 = span.inner_x1
       local ix2 = span.inner_x2
       if span.strips_contiguous and ix1 and ix2 and ix2 > ix1 then
-        local mid_y0 = math.max(y_top, span.y + strips[1].dy0)
-        local mid_y1 = math.min(y_bot, span.y + strips[#strips].dy1)
-        draw_wave_band(ix1, ix2, mid_y0, mid_y1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+        local mid_y0 = math_max(y_top, span.y + strips[1].dy0)
+        local mid_y1 = math_min(y_bot, span.y + strips[#strips].dy1)
+        box_cnt = draw_wave_band(ix1, ix2, mid_y0, mid_y1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, 0, 0)
         for i = 1, #strips do
           local st = strips[i]
-          local sy0 = math.max(y_top, span.y + st.dy0)
-          local sy1 = math.min(y_bot, span.y + st.dy1)
+          local sy0 = math_max(y_top, span.y + st.dy0)
+          local sy1 = math_min(y_bot, span.y + st.dy1)
           if sy1 > sy0 then
             if st.x1 < ix1 then
-              draw_wave_band(st.x1, ix1, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+              box_cnt = draw_wave_band(st.x1, ix1, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, 0, 0)
             end
             if st.x2 > ix2 then
-              draw_wave_band(ix2, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+              box_cnt = draw_wave_band(ix2, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, 0, 0)
             end
           end
         end
       else
         for i = 1, #strips do
           local st = strips[i]
-          local sy0 = math.max(y_top, span.y + st.dy0)
-          local sy1 = math.min(y_bot, span.y + st.dy1)
+          local sy0 = math_max(y_top, span.y + st.dy0)
+          local sy1 = math_min(y_bot, span.y + st.dy1)
           if sy1 > sy0 then
-            draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+            box_cnt = draw_wave_band(st.x1, st.x2, sy0, sy1, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, 0, 0)
           end
         end
       end
-      return
+      return box_cnt
     end
 
     local pad_l = (span.pad_l_px ~= nil) and span.pad_l_px or (span.pad_l and BODY_PAD or 0)
     local pad_r = (span.pad_r_px ~= nil) and span.pad_r_px or (span.pad_r and BODY_PAD or 0)
-    draw_wave_band(span.x1 - pad_l, span.x2 + pad_r, y_top, y_bot, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded)
+    return draw_wave_band(span.x1 - pad_l, span.x2 + pad_r, y_top, y_bot, y_top, frame_idx, shift, color, view_l, view_r, view_t, view_b, depth, occluded, box_list, box_cnt, brush_v1, 0, 0)
   end
 
   function r:draw()
     local v = wa.world.view()
     if not v or v.w <= 0 or v.h <= 0 then return end
+    if not r._wa_theme_checked and r.theme == water_theme.THEMES.normal and wa.world.water_theme then
+      local wc = wa.world.water_theme()
+      if wc then
+        r._wa_theme_checked = true
+        r.theme = water_theme.from_wa(wc)
+        if wa._wf_water then
+          wa._wf_water.theme = r.theme
+        end
+      end
+    end
     ensure_brushes()
     drain_cues()
+    if grid.has_dirty then
+      grid:rebuild_geometry()
+    end
 
     local frac = wa.draw.fraction()
     local now = wa.world.frame() + frac
@@ -302,45 +386,92 @@ function M.new(grid, physics, projectiles, theme)
     local theme = r.theme
 
     -- 1. Back wave row (Band::Ground at TERRAIN - 1, occluded by solid terrain,
-    --    never occludes worms or objects).
+    --    never occludes worms or objects). Batched via _wave_back_brush + reused qspec.
     local spans = grid.surface_spans
+    local wb_list = r._wb_list
+    local wb_cnt = 0
     for i = 1, #spans do
       local sp = spans[i]
       if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        draw_wave_row(sp, 0, 0.35, phase, theme.wave_back, view_l, view_r, view_t, view_b, sea_y, back_wave_z, occ_terrain, v.cx, 0.04)
+        wb_cnt = draw_wave_row(sp, 0, 0.35, phase, theme.wave_back, view_l, view_r, view_t, view_b, sea_y, back_wave_z, occ_terrain, v.cx, 0.04, wb_list, wb_cnt, 1.0)
       end
+    end
+    if wb_cnt > 0 then
+      r._wave_back_brush:boxes(wb_list, wb_cnt)
     end
 
-    -- 2. Translucent body fills (zero overlap, exact cell bounds) + pixel-accurate
-    --    border edge fills (1x1 settled / 2x2 moving) in Band::Worms.
-    --    No wa.draw.fx pass is needed: the translucent body naturally tints &
-    --    occludes submerged worms, objects, and wdrown without tinting bubbles.
-    local rects = grid.body_rects
-    local edges = grid.edge_rects
-    local body_list = r._body_list
-    local bcnt = 0
+    -- 2. Translucent body fills + pixel-accurate border edge fills in Band::Worms.
+    --    Uses brush:keep() strictly when settled so sleeping ponds cost 0 upload
+    --    work per frame, and view-culled _fill_back:boxes() while moving.
     local body_col = theme.body
-    for i = 1, #rects do
-      local rc = rects[i]
-      local rx1 = rc.x1
-      local rx2 = rc.x2
-      local ry1 = rc.y1
-      local ry2 = math.min(sea_y, rc.y2)
-      if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
-        bcnt = bcnt + 1
-        local o = (bcnt - 1) * 7
-        body_list[o + 1] = (rx1 + rx2) * 0.5
-        body_list[o + 2] = (ry1 + ry2) * 0.5
-        body_list[o + 3] = rx2 - rx1
-        body_list[o + 4] = ry2 - ry1
-        body_list[o + 5] = 0
-        body_list[o + 6] = 0
-        body_list[o + 7] = body_col
+    local is_active = grid:is_active()
+    if r._fill_kept and not is_active then
+      local gver = grid.geom_version or 0
+      if not r._kept_active or r._kept_ver ~= gver or r._kept_sea_y ~= sea_y or r._kept_col ~= body_col then
+        r._kept_active = true
+        r._kept_ver = gver
+        r._kept_sea_y = sea_y
+        r._kept_col = body_col
+        local rects = grid.body_rects
+        local edges = grid.edge_rects
+        local list1 = r._body_list
+        local list2 = r._body_list2
+        local c1, c2 = 0, 0
+        local function push_kept(rc)
+          local ry1 = rc.y1
+          local ry2 = math.min(sea_y, rc.y2)
+          if ry2 <= ry1 then return end
+          local rx1, rx2 = rc.x1, rc.x2
+          if c1 < MAX_BODY_BOXES then
+            c1 = c1 + 1
+            local o = (c1 - 1) * 7
+            list1[o + 1] = (rx1 + rx2) * 0.5
+            list1[o + 2] = (ry1 + ry2) * 0.5
+            list1[o + 3] = rx2 - rx1
+            list1[o + 4] = ry2 - ry1
+            list1[o + 5] = 0
+            list1[o + 6] = 0
+            list1[o + 7] = body_col
+          elseif c2 < MAX_BODY_BOXES then
+            c2 = c2 + 1
+            local o = (c2 - 1) * 7
+            list2[o + 1] = (rx1 + rx2) * 0.5
+            list2[o + 2] = (ry1 + ry2) * 0.5
+            list2[o + 3] = rx2 - rx1
+            list2[o + 4] = ry2 - ry1
+            list2[o + 5] = 0
+            list2[o + 6] = 0
+            list2[o + 7] = body_col
+          end
+        end
+        for i = 1, #rects do push_kept(rects[i]) end
+        if edges then
+          for i = 1, #edges do push_kept(edges[i]) end
+        end
+        if c1 > 0 then
+          r._fill_kept:boxes(list1, c1)
+        else
+          r._fill_kept:clear()
+        end
+        if c2 > 0 then
+          r._fill_kept2:boxes(list2, c2)
+        else
+          r._fill_kept2:clear()
+        end
       end
-    end
-    if edges then
-      for i = 1, #edges do
-        local rc = edges[i]
+    else
+      if r._kept_active then
+        r._kept_active = false
+        r._kept_ver = -1
+        r._fill_kept:clear()
+        r._fill_kept2:clear()
+      end
+      local rects = grid.body_rects
+      local edges = grid.edge_rects
+      local body_list = r._body_list
+      local bcnt = 0
+      for i = 1, #rects do
+        local rc = rects[i]
         local rx1 = rc.x1
         local rx2 = rc.x2
         local ry1 = rc.y1
@@ -357,9 +488,29 @@ function M.new(grid, physics, projectiles, theme)
           body_list[o + 7] = body_col
         end
       end
-    end
-    if bcnt > 0 then
-      r._fill_back:boxes(body_list, bcnt)
+      if edges then
+        for i = 1, #edges do
+          local rc = edges[i]
+          local rx1 = rc.x1
+          local rx2 = rc.x2
+          local ry1 = rc.y1
+          local ry2 = math.min(sea_y, rc.y2)
+          if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
+            bcnt = bcnt + 1
+            local o = (bcnt - 1) * 7
+            body_list[o + 1] = (rx1 + rx2) * 0.5
+            body_list[o + 2] = (ry1 + ry2) * 0.5
+            body_list[o + 3] = rx2 - rx1
+            body_list[o + 4] = ry2 - ry1
+            body_list[o + 5] = 0
+            body_list[o + 6] = 0
+            body_list[o + 7] = body_col
+          end
+        end
+      end
+      if bcnt > 0 then
+        r._fill_back:boxes(body_list, bcnt)
+      end
     end
 
     -- 3. Falling waterfall columns (Band::Worms at water_z + 1, terrain-occluded).
@@ -438,11 +589,16 @@ function M.new(grid, physics, projectiles, theme)
 
     -- 6. Front wave row (Band::Worms at water_z, terrain-occluded),
     --    tightly seated at span.y + 4 below the back wave.
+    local wfw_list = r._wf_wave_list
+    local wfw_cnt = 0
     for i = 1, #spans do
       local sp = spans[i]
       if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        draw_wave_row(sp, 4, 0.0, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, -0.04)
+        wfw_cnt = draw_wave_row(sp, 4, 0.0, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, -0.04, wfw_list, wfw_cnt, 0.75)
       end
+    end
+    if wfw_cnt > 0 then
+      r._wave_front_brush:boxes(wfw_list, wfw_cnt)
     end
 
     -- 7. Flying weapon water globs & splash droplets.

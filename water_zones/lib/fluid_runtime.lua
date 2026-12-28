@@ -156,7 +156,7 @@ function M.ensure_installed(opts)
         state._last_sea_splash = frame
         state.physics:push_splash(x, y, 3, 0.55)
       end
-    end)
+    end, true)
     state.physics:step_frame()
     local rise = state.grid:consume_sea_rise()
     if rise > 0 then

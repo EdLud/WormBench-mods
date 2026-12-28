@@ -118,6 +118,9 @@ function M.new(grid)
     drowning = {},       -- active wdrown sink actor records
     cues = {},           -- cosmetic cues drained by water_render
     _keep_skim_ctrl = nil,
+    _seen_worms = {},
+    _seen_objs = {},
+    _obj_lists = nil,
   }
 
   local function push_cue(c)
@@ -519,7 +522,8 @@ function M.new(grid)
     -- 1. Scan all living worms for breath meter, bungee immunity, rope 3s meter,
     --    and tall-calm-water instant drown.
     local worms = wa.worms.all()
-    local seen_worms = {}
+    local seen_worms = p._seen_worms
+    for k in pairs(seen_worms) do seen_worms[k] = nil end
     for i = 1, #worms do
       local w = worms[i]
       local id = w.id
@@ -607,8 +611,13 @@ function M.new(grid)
     end
 
     -- 2. Scan resting/sleeping non-worm objects so flooded hazards also sink & despawn.
-    local seen_objs = {}
-    local lists = { wa.mines, wa.crates, wa.oil, wa.graves }
+    local seen_objs = p._seen_objs
+    for k in pairs(seen_objs) do seen_objs[k] = nil end
+    local lists = p._obj_lists
+    if not lists then
+      lists = { wa.mines, wa.crates, wa.oil, wa.graves }
+      p._obj_lists = lists
+    end
     for li = 1, #lists do
       local mod = lists[li]
       if mod and mod.all then
