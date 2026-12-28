@@ -68,6 +68,7 @@ local f = fires[1]
 check("one instant flame that never spreads", f.count == 0 and f.damage == 0 and f.decay_mode == "instant"
   and f.duration == 1500, f.decay_mode)
 check("dropped from rest at its place", f.vx == 0 and f.vy == 0)
+check("it never moves the camera", f.camera == false, f.camera)
 check("no team's: an actor of no team owns it", #actors == 1 and actors[1].spec.owner == "none"
   and f.owner == actors[1])
 local tinted, plain

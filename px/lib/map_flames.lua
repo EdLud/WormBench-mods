@@ -1,7 +1,7 @@
 -- Map flames: the flames a map's layer places (px.flame, wa.map). Each drops one of WA's flames at its place, of the
 -- kind the Flamethrower, a Napalm Strike and an oil drum leave (decay_mode "instant"), again and again: the next a
 -- random gap after the last, from its shortest gap to its longest. A flame never spreads (damage 0) and is no
--- team's.
+-- team's, and never moves the camera.
 --
 -- The gaps count only on frames the turn clock counts down. WA stops that clock whenever it waits for everything to
 -- come to rest (after a shot, a hit, a retreat, the end of a turn), and a flame dropping meanwhile would keep it
@@ -50,7 +50,7 @@ function M.install(list)
         end
         wa.fire.spawn({ owner = owner, x = b.x, y = b.y, vx = FLAME.vx, vy = FLAME.vy, count = FLAME.count,
           duration = FLAME.duration, up_power = FLAME.up_power, damage = FLAME.damage,
-          decay_mode = FLAME.decay_mode, tint = b.tint })
+          decay_mode = FLAME.decay_mode, tint = b.tint, camera = false })
       end
     end
   end)
