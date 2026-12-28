@@ -89,7 +89,7 @@ params = [
   { key = "behind", type = "bool", label = "Behind the land", default = false, description = "Drawn behind the land rather than in front of it." },
 ]
 
-# Map Studio draws a saw as lib/saw.lua does before it's hit anything: the hub, then the blade.
+# The Map Editor draws a saw as lib/saw.lua does before it's hit anything: the hub, then the blade.
 [components.map_objects.preview]
 layers = [
   { sprite = "sprites/saw/sawsheet.png", frame = 3, size = [220, 220], scale = "size", behind = "behind", when = { electric = false } },

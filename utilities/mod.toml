@@ -605,7 +605,7 @@ params = [
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
 ]
 
-# Map Studio has no fog of war: it shows a light as a glow over its circle.
+# The Map Editor has no fog of war: it shows a light as a glow over its circle.
 [components.map_objects.preview]
 layers = [{ glow = 0x70FFF3D0 }]
 
@@ -618,7 +618,7 @@ params = [
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "circle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make. A circle darkens through the fog of war's own shading; the others are drawn dark over the area." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
   { key = "size", type = "area", label = "Size", default = [300, 200], min = 20, max = 20000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the dark spot's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the dark spot's place: the Map Editor drags them." },
   { key = "strength", type = "int", label = "Darkness", min = 0, max = 255, default = 200 },
 ]
 
@@ -690,7 +690,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the clearer's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the clearer's place: the Map Editor drags them." },
   { key = "mines", type = "bool", label = "Mines", default = true, description = "Clears mines: the scheme's and the map's." },
   { key = "drums", type = "bool", label = "Oil drums", default = true, description = "Clears oil drums of every kind: the scheme's and the map's." },
   { key = "sentries", type = "bool", label = "Sentries", default = true, description = "Clears sentries: the map's, and those Hazardous Sentries places." },
@@ -718,7 +718,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make, to follow a wall." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
 ]
 
 [components.map_objects.preview]
@@ -740,7 +740,7 @@ description = "A gate the turn's worm passes by touching it, in number order: bl
 params = [
   { key = "size", type = "area", label = "Size", default = [40, 160], min = 10, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make." },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the checkpoint's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the checkpoint's place: the Map Editor drags them." },
   { key = "number", type = "int", label = "Number", min = 1, max = 99, default = 1, description = "Checkpoints are passed in their numbers' order: 2 only after 1. Checkpoints with the same number are a fork, and any one of them will do." },
   { key = "passed_by", type = "choice", label = "Passed for", choices = ["All worms", "Each worm", "Each coalition"], default = "Each worm", description = "Who a pass counts for: every worm once any worm passes it, only the worm that passed it, or every worm of that worm's team colour." },
   { key = "respawn", type = "object", label = "Respawn zone", of = ["core.respawn_zone"], description = "Where a worm goes when it loses control after passing this checkpoint: hit, a hard landing, a skim that takes its control, or the water." },
@@ -771,7 +771,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [200, 60], min = 10, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
   { key = "radius", type = "radius", label = "Radius", default = 60, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
   { key = "checkpoint", type = "object", label = "Checkpoint", of = ["core.checkpoint"], description = "The checkpoint whose respawn zone it sends worms to; several zones may name the same one. Left empty, the last checkpoint the worm passed." },
   { key = "colour", type = "colour", label = "Glow colour", default = 0xB45AFF },
 ]

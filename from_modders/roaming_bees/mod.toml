@@ -135,7 +135,7 @@ params = [
   { key = "attack", type = "choice", label = "Attack", choices = ["carry", "sting"], default = "carry", when = { mode = ["roam", "patrol"] }, description = "carry: the bee lifts the worm it reaches, then bursts. sting: it bursts as it reaches the worm." },
 ]
 
-# Map Studio draws the bee as lib/bee.lua does: its first flight frame, its middle on its place.
+# The Map Editor draws the bee as lib/bee.lua does: its first flight frame, its middle on its place.
 [components.map_objects.preview]
 layers = [{ sprite = "sprites/bee_flight.png", frame = 0 }]
 

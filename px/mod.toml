@@ -1069,7 +1069,7 @@ params = [
   { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way the King looks; middle looks toward the middle of the map." },
 ]
 
-# Map Studio draws the King as lib/king.lua does: its feet on its place, the defenders' colour, the
+# The Map Editor draws the King as lib/king.lua does: its feet on its place, the defenders' colour, the
 # gold glow behind (offsets from lib/king_art.lua: the cell's middle less the feet).
 [components.map_objects.preview]
 facing = "facing"
@@ -1130,7 +1130,7 @@ params = [
   { key = "team", type = "choice", label = "Team", choices = ["Neutral", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour whose flag it is, or Neutral for a flag that belongs to no one." },
 ]
 
-# Map Studio draws the flag as lib/ctf.lua does: the pole's foot on its place (the frame's middle
+# The Map Editor draws the flag as lib/ctf.lua does: the pole's foot on its place (the frame's middle
 # is 11 right of the foot and 26 above it).
 [components.map_objects.preview]
 layers = [
@@ -1153,7 +1153,7 @@ params = [
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make." },
   { key = "size", type = "area", label = "Size", default = [60, 50], min = 10, max = 20000 },
   { key = "radius", type = "radius", label = "Radius", default = 40, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the base's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the base's place: the Map Editor drags them." },
 ]
 
 [components.map_objects.preview]
@@ -1419,7 +1419,7 @@ params = [
   { key = "aim_ahead", type = "bool", label = "Aim ahead", default = false },
 ]
 
-# Map Studio draws a sentry as lib/turret.lua and lib/pyro_turret.lua do at the first turn: its feet on its
+# The Map Editor draws a sentry as lib/turret.lua and lib/pyro_turret.lua do at the first turn: its feet on its
 # place, grey, facing its way, the green light of one that's ready, and the glow of the colour it goes for.
 [components.map_objects.preview]
 facing = "facing"
@@ -1461,7 +1461,7 @@ params = [
   { key = "kind", type = "choice", label = "Kind", choices = ["Explosive", "Napalm", "Nuke", "Cluster", "Ice", "Electric", "Mines", "Teleport", "Black Hole", "Bee"], default = "Explosive" },
 ]
 
-# Map Studio draws a drum's body as lib/oil_drums.lua does, its middle on its place, at its kind's scale.
+# The Map Editor draws a drum's body as lib/oil_drums.lua does, its middle on its place, at its kind's scale.
 [components.map_objects.preview]
 layers = [
   { sprite = "sprites/oil_drums/explosive1.png", size = [108, 108], when = { kind = "Explosive" } },
@@ -1486,7 +1486,7 @@ params = [
   { key = "cycles", type = "int", label = "Turn cycles of power", min = 0, max = 100, default = 0, description = "A cycle ends when every team has had a turn. After this many it loses its power; 0 keeps it on." },
 ]
 
-# Map Studio draws the magnet as weapons/electromagnet.lua does at its first turn, with one of its rings.
+# The Map Editor draws the magnet as weapons/electromagnet.lua does at its first turn, with one of its rings.
 [components.map_objects.preview]
 layers = [
   { sprite = "sprites/electromagnet/ring_in.png", size = [160, 160], alpha = 110, when = { polarity = "attract" } },
@@ -1507,7 +1507,7 @@ params = [
   { key = "fuse_ms", type = "int", label = "Fixed fuse (ms)", min = 0, max = 10000, default = 3000 },
 ]
 
-# Map Studio draws Project X's mine art (the Mines drum's) with the Friendly Mine's glow in the colour it spares,
+# The Map Editor draws Project X's mine art (the Mines drum's) with the Friendly Mine's glow in the colour it spares,
 # or a blue one for an electric mine.
 [components.map_objects.preview]
 layers = [
@@ -1533,7 +1533,7 @@ params = [
   { key = "colour", type = "colour", label = "Flame colour", default = 0x40A0FF, when = { tinted = true } },
 ]
 
-# Map Studio draws a flame on its place: Project X's flame (WA's petrol3), in its colour when it has one.
+# The Map Editor draws a flame on its place: Project X's flame (WA's petrol3), in its colour when it has one.
 [components.map_objects.preview]
 layers = [
   { sprite = "sprites/pyro_turrets/ammo_flame.png", when = { tinted = false } },
@@ -1551,7 +1551,7 @@ params = [
   { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a Siege Ladder." },
 ]
 
-# Map Studio draws the ladder as weapons/siege_ladder.lua does, a rung at a time from its foot (2 px under its place) up, untinted.
+# The Map Editor draws the ladder as weapons/siege_ladder.lua does, a rung at a time from its foot (2 px under its place) up, untinted.
 [components.map_objects.preview]
 layers = [{ sprite = "sprites/siege_ladder/rungs.png", y = -4, repeat = "length" }]
 
@@ -1564,7 +1564,7 @@ params = [
   { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a thrown Trampoline." },
 ]
 
-# Map Studio draws the trampoline as weapons/trampoline.lua does, its bottom on its place.
+# The Map Editor draws the trampoline as weapons/trampoline.lua does, its bottom on its place.
 [components.map_objects.preview]
 layers = [{ sprite = "sprites/trampoline/tramp.png", y = -8 }]
 
@@ -1594,7 +1594,7 @@ params = [
   { key = "colour", type = "colour", label = "Shine colour", default = 0x40A0FF, when = { shine = true } },
 ]
 
-# Map Studio draws the shine on the area's edge; the game draws it on the land beyond that edge.
+# The Map Editor draws the shine on the area's edge; the game draws it on the land beyond that edge.
 [components.map_objects.preview]
 layers = [
   { fill = 0x2840A0FF, colour = "colour", behind = true },
@@ -1613,7 +1613,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [300, 300], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
   { key = "gravity_pct", type = "int", label = "Gravity (%)", min = 0, max = 200, default = 30, description = "How much of the world's gravity is left inside: 0 floats, 100 is normal, above 100 pulls harder." },
 ]
 
@@ -1629,7 +1629,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [400, 200], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
   { key = "direction", type = "angle", label = "Direction", default = 0, description = "Where it blows: 0 right, 90 down, 180 left, 270 up." },
   { key = "strength_pct", type = "int", label = "Strength (%)", min = 1, max = 300, default = 60, description = "Its push, as a percentage of the world's gravity: 100 lifts a falling worm as hard as gravity pulls it, when it blows up." },
 ]
@@ -1646,7 +1646,7 @@ params = [
   { key = "size", type = "area", label = "Size", default = [200, 100], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
   { key = "radius", type = "radius", label = "Radius", default = 100, min = 10, max = 10000 },
-  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: Map Studio drags them." },
+  { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
   { key = "direction", type = "angle", label = "Direction", default = 270, description = "Where it throws worms: 0 right, 90 down, 180 left, 270 up." },
   { key = "spread", type = "int", label = "Spread (degrees)", min = 0, max = 360, default = 90, description = "How far a throw may stray from the direction, at random: 90 is up to 45 degrees either side." },
   { key = "speed_min", type = "int", label = "Slowest throw (px/s)", min = 0, max = 2000, default = 200, description = "The throw's speed is random between the slowest and the fastest, in pixels a second." },

@@ -6,7 +6,7 @@ colour, its cap in that colour) sat on a throne, at WA's own size. The worm
 and the throne move together, so a falling King needs no animation of its own.
 
 king_<colour>.png  38 frames: throne + worm, facing left (drawn mirrored for right).
-preview_<colour>.png  2 frames, Map Studio's look: the first frame facing left,
+preview_<colour>.png  2 frames, the Map Editor's look: the first frame facing left,
                    then facing right (a preview layer can't mirror).
 cracks.png         3 x 38 frames: the cracks at each damage stage (stage 1 frames
                    0..37, stage 2 38..75, stage 3 76..113), inside each frame's
