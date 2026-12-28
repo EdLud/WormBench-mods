@@ -12,10 +12,9 @@ local SURFACE_MERGE_DELTA = 2 -- px tolerance when merging adjacent wave spans
 local MIN_WAVE_SPAN_W = 24    -- 3 cells minimum width before drawing a wave top
 local MIN_WAVE_DEPTH = 10     -- px minimum column depth before drawing a wave top
 local WAVE_BODY_INSET = 16    -- match water_render.lua TILE_H: zero-overlap butt-joint under wave
-local SEA_SHALLOW_LVL = 8     -- 4 px: thin layer on WA sea absorbs after cooldown
-local SEA_WIDE_RUN = 28       -- 224 px wide: wide shallow sea stretch absorbs
-local SEA_DRAIN_DELAY = 25    -- 0.5 s cooldown before shallow/edge sea drain
-local SEA_DRAIN_INTERVAL = 4  -- 1 unit every 4 frames after cooldown
+local SEA_DRAIN_DELAY = 4     -- brief surface contact (~0.08 s) before sea absorbs
+local SEA_DRAIN_RATE = 2      -- units/frame washed into the sea per cell
+local SEA_DRAIN_STACKED_RATE = 4 -- faster drain when water is stacked above
 local SEA_RISE_INTERVAL = 2   -- frames from one rise of the sea to the next
 local MOVING_WATER_THRESH = 2 -- |fx| + |fy| threshold for moving water
 
@@ -1951,6 +1950,7 @@ function M.new(w, h, sea_y, opts)
           if lv > 0 and static_cell[i] == 0 then
             if below_sea then
               level[i] = 0
+              g.sea_volume_acc = g.sea_volume_acc + lv
               mark_dirty(cy)
               if is_sea_row then sea_cd[cx] = 0 end
             elseif not is_sea_row then
@@ -2147,6 +2147,7 @@ function M.new(w, h, sea_y, opts)
                     local spill = (v < max_flow) and v or max_flow
                     if spill > 0 then
                       level[i] = v - spill
+                      g.sea_volume_acc = g.sea_volume_acc + spill
                       flow_vx[i] = flow_vx[i] + (edge_r and spill or -spill)
                       row_had_flow[cy] = true
                       g.has_flow = true
@@ -2156,7 +2157,10 @@ function M.new(w, h, sea_y, opts)
                     end
                   elseif supported and run_total <= 1 then
                     level[base + rx0 + 1] = 0
-                    if is_sea_row then sea_cd[rx0] = 0 end
+                    if is_sea_row then
+                      g.sea_volume_acc = g.sea_volume_acc + run_total
+                      sea_cd[rx0] = 0
+                    end
                     mark_dirty(cy)
                   elseif has_drop then
                     row_needs_wake = true
@@ -2278,6 +2282,7 @@ function M.new(w, h, sea_y, opts)
                   if edge_l and row_buf[1] > 0 then
                     local spill = (row_buf[1] < max_flow) and row_buf[1] or max_flow
                     row_buf[1] = row_buf[1] - spill
+                    g.sea_volume_acc = g.sea_volume_acc + spill
                     local fi = base + rx0 + 1
                     flow_vx[fi] = flow_vx[fi] - spill
                     row_had_flow[cy] = true
@@ -2287,6 +2292,7 @@ function M.new(w, h, sea_y, opts)
                   if edge_r and row_buf[rlen] > 0 then
                     local spill = (row_buf[rlen] < max_flow) and row_buf[rlen] or max_flow
                     row_buf[rlen] = row_buf[rlen] - spill
+                    g.sea_volume_acc = g.sea_volume_acc + spill
                     local fi = base + rx0 + rlen
                     flow_vx[fi] = flow_vx[fi] + spill
                     row_had_flow[cy] = true
@@ -2322,79 +2328,34 @@ function M.new(w, h, sea_y, opts)
                   end
                 end
 
-                -- On WA's bottom sea row: keep deep walled-in stacks, absorb thin
-                -- shallow layers or open map-edge spills back into the sea after a cooldown.
+                -- On WA's bottom sea row: smoothly wash all movable water into the
+                -- sea and credit g.sea_volume_acc so WA's sea rises visibly.
                 if is_sea_row then
-                  local cur_max, cur_total = 0, 0
-                  local stacked_above = false
+                  local splashed = false
+                  local above_base = (cy - 1) * cols
                   for k = rx0, rx1 do
-                    local v = level[base + k + 1]
-                    cur_total = cur_total + v
-                    if v > cur_max then cur_max = v end
-                    if cy > 0 and level[(cy - 1) * cols + k + 1] > 0 then
-                      stacked_above = true
-                    end
-                  end
-                  if cur_total > 0 then
-                    local at_map_edge = (rx0 == 0) or (rx1 == cols - 1)
-                    local too_shallow = (not stacked_above)
-                      and (cur_max <= SEA_SHALLOW_LVL or (rlen >= SEA_WIDE_RUN and cur_total < rlen * 12))
-                    if too_shallow then
+                    local i = base + k + 1
+                    local v = level[i]
+                    if v > 0 and static_cell[i] == 0 then
                       row_needs_wake = true
-                      local splashed = false
-                      for k = rx0, rx1 do
-                        local i = base + k + 1
-                        local v = level[i]
-                        if v > 0 then
-                          local cd = sea_cd[k] + 1
-                          sea_cd[k] = cd
-                          if cd >= SEA_DRAIN_DELAY and (cd - SEA_DRAIN_DELAY) % SEA_DRAIN_INTERVAL == 0 then
-                            level[i] = v - 1
-                            g.sea_volume_acc = g.sea_volume_acc + 1
-                            mark_dirty(cy)
-                            if not splashed and on_sea_drain then
-                              splashed = true
-                              on_sea_drain(k * CELL + 4, sea_limit)
-                            end
-                          end
-                        else
-                          sea_cd[k] = 0
-                        end
-                      end
-                    elseif at_map_edge then
-                      row_needs_wake = true
-                      local splashed = false
-                      for k = rx0, rx1 do
-                        if k == 0 or k == cols - 1 then
-                          local i = base + k + 1
-                          local v = level[i]
-                          if v > 0 then
-                            local cd = sea_cd[k] + 1
-                            sea_cd[k] = cd
-                            if cd >= SEA_DRAIN_DELAY and (cd - SEA_DRAIN_DELAY) % SEA_DRAIN_INTERVAL == 0 then
-                              local drop = stacked_above and 2 or 1
-                              if drop > v then drop = v end
-                              level[i] = v - drop
-                              g.sea_volume_acc = g.sea_volume_acc + drop
-                              mark_dirty(cy)
-                              if cy > 0 then wake_row(cy - 1) end
-                              if not splashed and on_sea_drain then
-                                splashed = true
-                                on_sea_drain(k * CELL + 4, sea_limit)
-                              end
-                            end
-                          else
-                            sea_cd[k] = 0
-                          end
-                        else
-                          sea_cd[k] = 0
+                      local cd = sea_cd[k] + 1
+                      sea_cd[k] = cd
+                      if cd >= SEA_DRAIN_DELAY then
+                        local stacked = (cy > 0 and level[above_base + k + 1] > 0)
+                        local rate = stacked and SEA_DRAIN_STACKED_RATE or SEA_DRAIN_RATE
+                        local drop = (v < rate) and v or rate
+                        level[i] = v - drop
+                        g.sea_volume_acc = g.sea_volume_acc + drop
+                        mark_dirty(cy)
+                        if cy > 0 then wake_row(cy - 1) end
+                        if not splashed and on_sea_drain then
+                          splashed = true
+                          on_sea_drain(k * CELL + 4, sea_limit)
                         end
                       end
                     else
-                      for k = rx0, rx1 do sea_cd[k] = 0 end
+                      sea_cd[k] = 0
                     end
-                  else
-                    for k = rx0, rx1 do sea_cd[k] = 0 end
                   end
                 end
               elseif is_sea_row then
