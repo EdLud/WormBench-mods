@@ -1053,6 +1053,12 @@ credits = "improved by 0rang3, ported by reddaz"
 description = "The attackers must destroy the defenders' King before their time runs out. The map places the Kings."
 entry = "components/kill_the_king.lua"
 conflicts = ["px.auto_ktk"]
+# The map sets these on its Kings; a profile that still sets one loads without it.
+deprecated_options = [
+  "attack_time_seconds", "attackers_team", "defender_gain_ms", "defenders_team",
+  "king1_destroy_percent", "king1_x", "king1_y", "king2_destroy_percent", "king2_x", "king2_y",
+  "kings", "timer_mode",
+]
 
 [[components.map_objects]]
 id = "px.king"
