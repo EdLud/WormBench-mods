@@ -1,5 +1,5 @@
--- Respawn (features/respawn.lua) against a mock match: dead worms come back after their team's turns, a team
--- whose last worm dies gets one back at once, surrendered teams stay out.
+-- Respawn (features/respawn.lua) against a mock match: dead worms come back after their team's turns in their
+-- colour's respawn zones, a team with no worm left sits out behind a hidden placeholder, surrendered teams stay out.
 -- From the mods root: lua tests/utilities/test_respawn.lua
 local here = arg[0]:match("^(.*[/\\])") or ""
 local root = here .. "../../utilities/"
@@ -13,7 +13,7 @@ local function check(name, ok, detail)
 end
 
 local GROUND = 500
-local worms, objects, on, spawned, surrendered, full_teams, next_id, holes, logs, graves, next_grave
+local worms, objects, on, spawned, surrendered, full_teams, next_id, holes, logs, graves, next_grave, clock, cpu_held
 
 -- Land below GROUND, except in the holes (x ranges blown away down past the water).
 local function hole_at(x)
@@ -23,7 +23,8 @@ end
 local function solid(x, y) return y >= GROUND and not hole_at(x) end
 
 local function new_worm(id, team, alliance, x, hp, name)
-  local w = { id = id, team = team, alliance = alliance, hp = hp or 100, x = x, y = GROUND - 8, name = name or ("W" .. id) }
+  local w = { id = id, team = team, alliance = alliance, hp = hp or 100, x = x, y = GROUND - 8, name = name or ("W" .. id),
+    facing = 1, visible = true, selectable = true, collision_mask = 7, gravity = 1, wind = 1, state = "standing", turn = false }
   function w:fits(px, py)
     for cx = px - 4, px + 4 do
       for cy = py - 8, py + 7 do
@@ -32,11 +33,30 @@ local function new_worm(id, team, alliance, x, hp, name)
     end
     return true
   end
+  function w:warp(s) self.x, self.y, self.vx, self.vy = s.x, s.y, s.vx, s.vy; return true end
+  function w:set_state(state) self.state = state end
+  function w:heal(n) self.hp = self.hp + n; return self.hp end
+  function w:clear_keys() end
+  function w:hit(h)
+    self.hp = self.hp - h.amount
+    if self.hp <= 0 then on.death({ victim = self }) end
+  end
   worms[#worms + 1] = w
   return w
 end
 
 wa = {
+  sorted = function(t)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = k end
+    table.sort(keys)
+    return keys
+  end,
+  msg = { FIRE_WEAPON = 1, RELEASE_WEAPON = 2, JUMP = 3, JUMP_UP = 4 },
+  cpu = {
+    level = function(team) return team == 2 and 3 or nil end,
+    hold = function(team, mode) cpu_held[team] = mode end,
+  },
   log = function(text) logs[#logs + 1] = text end,
   map = { objects = function(kind) return objects[kind] or {} end },
   worms = {
@@ -62,7 +82,8 @@ wa = {
     for _, g in ipairs(graves) do if not g.gone then out[#out + 1] = g end end
     return out
   end },
-  world = { water = function() return 900 end, size = function() return { w = 2000, h = 1000 } end },
+  world = { water = function() return 900 end, size = function() return { w = 2000, h = 1000 } end,
+    turn_clock = function() return clock end, set_turn_clock = function(ms) clock = ms end },
   land = { column = function(x, y0, y1)
     if y1 < GROUND or hole_at(x) then return {} end
     return { math.max(y0, GROUND), y1 }
@@ -73,6 +94,7 @@ wa = {
 local function reset()
   worms, objects, on, spawned, surrendered, full_teams, next_id, holes, logs = {}, {}, {}, {}, {}, {}, 100, {}, {}
   graves, next_grave = {}, 1000
+  clock, cpu_held = 45000, {}
 end
 
 local function install(delay)
@@ -81,9 +103,24 @@ local function install(delay)
 end
 
 local function turn(w)
+  clock = 45000
+  for _, o in ipairs(worms) do o.turn = o == w end
   on.turn_start({ worm = w })
 end
-local function end_turn() on.turn_end({}) end
+local function end_turn()
+  for _, o in ipairs(worms) do o.turn = false end
+  on.turn_end({})
+end
+
+local function zone(team, x1, x2, more)
+  local params = { team = team, size = { x1 = x1, y1 = 460, x2 = x2, y2 = 500 }, facing = "right", delay = 0, health = 0 }
+  for k, v in pairs(more or {}) do params[k] = v end
+  return { type = "core.respawn_point", name = team .. x1, x = (x1 + x2) // 2, y = 480, params = params }
+end
+local function log_has(text)
+  for _, l in ipairs(logs) do if l:find(text, 1, true) then return true end end
+  return false
+end
 
 local function die(w)
   w.hp = 0
@@ -141,19 +178,63 @@ turn(b1); end_turn()
 turn(a2)
 check("zero: back at its team's next turn", #spawned == 1)
 
--- 3. The team's last worm dies: one comes back at once; the other waits for its turns.
+-- 3. The team's last worm dies: a hidden placeholder keeps the team in, ends its own turns, and turns into the
+-- first worm to die once its turns are up.
 reset()
-a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 200)
+a1, a2 = new_worm(17, 1, 0, 100, 150, "Boggy"), new_worm(18, 1, 0, 200)
 b1 = new_worm(33, 2, 1, 1500)
-install(2)
+install(1)
 turn(b1)
 die(a1)
-check("last: one dead worm of two waits", #spawned == 0)
+check("last: no placeholder while the team has a worm", #spawned == 0)
 die(a2)
-check("last: the team's last worm brings one back at once", #spawned == 1 and spawned[1].team == 1)
-check("last: the first to die comes back first", spawned[1] and spawned[1].x == 100, spawned[1] and spawned[1].x)
+local h = spawned[1]
+check("last: a placeholder for the team", #spawned == 1 and h.team == 1)
+check("last: off the map, hidden, at 1 HP", h.x == -1000 and h.y == -1000 and h.visible == false and h.camera == false and h.hp == 1)
+check("last: passed over, out of reach", h.selectable == false and h.collision_mask == 0 and h.gravity == 0 and h.wind == 0)
+check("last: nothing hurts it", on.hurt({ phase = "pre", worm = h, amount = 50 }) == "eat")
+check("last: others are hurt as ever", on.hurt({ phase = "pre", worm = b1, amount = 50 }) == nil)
+check("last: it can't fire", on.worm_message(h, 1) == "eat")
+check("last: others can", on.worm_message(b1, 1) == nil)
+on.frame()
+check("last: one placeholder a team", #spawned == 1)
+end_turn()
+turn(h)
+check("last: its turn ends at once", clock == 0 and h.visible == false)
+end_turn()
+turn(b1); end_turn()
+turn(h)
+check("last: it is the first worm to die, back", #spawned == 2 and h.x == 100 and h.name == "Boggy" and h.hp == 150)
+check("last: seen, picked and hit again", h.visible and h.camera == nil and h.selectable and h.collision_mask == 7 and h.gravity == 1 and h.wind == 1)
+check("last: it plays its turn", clock == 45000)
+check("last: the second comes back beside it", spawned[2] and spawned[2].x == 200)
+check("last: it can be hurt again", on.hurt({ phase = "pre", worm = h, amount = 50 }) == nil)
 
--- 4. No place yet: it keeps trying each frame.
+-- 3b. A computer team's placeholder holds WA's AI.
+reset()
+a1 = new_worm(17, 1, 0, 100)
+b1 = new_worm(33, 2, 1, 1500)
+install(1)
+turn(a1)
+die(b1)
+end_turn()
+turn(spawned[1])
+check("cpu: held on the placeholder's turn", cpu_held[2] == true and clock == 0)
+
+-- 3c. Every team wiped out at once: each keeps its place and comes back.
+reset()
+a1 = new_worm(17, 1, 0, 100)
+b1 = new_worm(33, 2, 1, 1500)
+objects["core.respawn_point"] = { zone("All", 960, 1040) }
+install(1)
+turn(a1)
+die(a1); die(b1)
+check("all: a placeholder each", #spawned == 2)
+end_turn()
+turn(spawned[1])
+check("all: back in the zone", spawned[1].x >= 960 and spawned[1].x <= 1040 and spawned[1].visible, spawned[1].x)
+
+-- 4. No place for the placeholder yet: it keeps trying each frame.
 reset()
 a1 = new_worm(17, 1, 0, 100)
 b1 = new_worm(33, 2, 1, 1500)
@@ -161,12 +242,11 @@ install(1)
 turn(b1)
 full_teams[1] = true
 die(a1)
-check("place: refused while WA has no place", #spawned == 0)
 on.frame()
-check("place: still refused", #spawned == 0)
+check("place: none while WA has no place", #spawned == 0)
 full_teams[1] = nil
 on.frame()
-check("place: back once a place frees", #spawned == 1)
+check("place: made once a place frees", #spawned == 1)
 
 -- 5. A surrendered team stays out.
 reset()
@@ -179,65 +259,87 @@ die(a1); die(a2)
 on.frame()
 check("surrender: no worm back for a team that surrendered", #spawned == 0)
 
--- 6. With a spawn zone of its colour, it comes back there, clear of the others.
+-- 6. A respawn zone of its colour: back there, with its wait, health and facing. A spawn zone doesn't count.
 reset()
 a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 200)
 b1 = new_worm(33, 2, 1, 1500)
-objects["core.spawn_zone"] = { { type = "core.spawn_zone", name = "RedSpawn", x = 1000, y = 480,
-  params = { team = "Red", size = { x1 = 960, y1 = 460, x2 = 1040, y2 = 500 }, facing = "right" } } }
+local b2 = new_worm(34, 2, 1, 1600)
+objects["core.respawn_point"] = { zone("Red", 960, 1040, { delay = 1, health = 75, facing = "left" }) }
+objects["core.spawn_zone"] = { zone("Blue", 400, 500) }
 install(0)
 turn(a1)
-die(a1)
+die(a1); die(b1)
 end_turn()
-turn(b1); end_turn()
+turn(b2)
+check("zone: a colour without one comes back where it started", spawned[1] and spawned[1].x == 1500, spawned[1] and spawned[1].x)
+end_turn()
+turn(a2); end_turn()
+check("zone: its own wait counts", #spawned == 1)
+turn(b2); end_turn()
 turn(a2)
-check("zone: back in its colour's spawn zone", spawned[1] and spawned[1].x >= 960 and spawned[1].x <= 1040,
-  spawned[1] and spawned[1].x)
+local z1 = spawned[2]
+check("zone: back in it", z1 and z1.x >= 960 and z1.x <= 1040, z1 and z1.x)
+check("zone: with its health and facing", z1 and z1.hp == 75 and z1.facing == -1)
+
+-- 6b. Several zones share a colour's worms; one without floor hands its worm to the next.
+reset()
+a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 200)
+local a3 = new_worm(19, 1, 0, 300)
+b1 = new_worm(33, 2, 1, 1500)
+objects["core.respawn_point"] = { zone("Red", 600, 700), zone("Red", 960, 1040) }
+install(0)
+turn(b1)
+die(a1); die(a2)
+end_turn()
+turn(a3)
+check("share: one in each", #spawned == 2 and spawned[1].x < 700 and spawned[2].x > 960)
+holes = { { 590, 710 } }
+die(a3)
+end_turn()
+turn(spawned[1])
+check("share: no floor in its zone, back in the other", #spawned == 3 and spawned[3].x > 960, spawned[3] and spawned[3].x)
 
 -- 7. No ground left where a worm started: it stays dead; the team's next dead worm, with ground, comes back.
 reset()
 a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 300)
 b1 = new_worm(33, 2, 1, 1500)
-install(1)
+install(0)
 turn(b1)
 holes = { { 80, 120 } }
 die(a1)
 die(a2)
-check("ground: the worm with no ground left stays dead", #spawned == 1 and spawned[1].x == 300,
-  spawned[1] and spawned[1].x)
-local said = false
-for _, l in ipairs(logs) do if l:find("no ground left") then said = true end end
-check("ground: the log says why", said)
+end_turn()
+turn(spawned[1])
+check("ground: the next worm takes the placeholder", #spawned == 1 and spawned[1].x == 300 and spawned[1].visible, spawned[1].x)
+check("ground: the log says why", log_has("no ground left"))
 
--- 8. The at-once comeback drowns before the next turn: the team's dead worms stay dead (no loop).
+-- 8. No worm left to come back: the placeholder dies, so WA counts the team out.
 reset()
-a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 300)
-local a3 = new_worm(19, 1, 0, 500)
+a1 = new_worm(17, 1, 0, 100)
 b1 = new_worm(33, 2, 1, 1500)
 install(0)
 turn(b1)
-die(a1); die(a2); die(a3)
-check("loop: one back at once", #spawned == 1)
-die(spawned[1])
-on.frame(); on.frame()
-check("loop: no second comeback in the same turn", #spawned == 1, #spawned)
+holes = { { 80, 120 } }
+die(a1)
 end_turn()
-turn(b1)
+h = spawned[1]
+turn(h)
 on.frame()
-check("loop: the team stays out at the next turn", #spawned == 1, #spawned)
+check("out: the placeholder dies", h.hp == 0)
+h.alive = false
+on.frame(); on.frame()
+check("out: nothing comes back", #spawned == 1, #spawned)
 
--- 9. A new turn gives the team its at-once comeback again.
+-- 9. A team that surrenders with a placeholder keeps it: WA counts the team out by itself.
 reset()
-a1, a2 = new_worm(17, 1, 0, 100), new_worm(18, 1, 0, 300)
+a1 = new_worm(17, 1, 0, 100)
 b1 = new_worm(33, 2, 1, 1500)
-install(3)
+install(0)
 turn(b1)
-die(a1); die(a2)
-check("again: one back at once", #spawned == 1)
-end_turn()
-turn(spawned[1]); end_turn()
-die(spawned[1])
-check("again: back at once in a later turn", #spawned == 2, #spawned)
+die(a1)
+surrendered[1] = true
+on.frame()
+check("surrender: the placeholder stays hidden", spawned[1].hp == 1 and spawned[1].visible == false)
 
 -- 10. A worm that comes back takes its grave away.
 reset()
@@ -254,14 +356,15 @@ turn(a2)
 check("grave: back at its team's turn", #spawned == 1)
 check("grave: its grave goes with it", g1.gone)
 
--- 11. Back at once before its grave is made: the grave goes as soon as it comes.
+-- 11. Back before its grave is made: the grave goes as soon as it comes.
 reset()
 a1 = new_worm(17, 1, 0, 100)
 b1 = new_worm(33, 2, 1, 1500)
-install(2)
+install(0)
 turn(b1)
 die(a1)
-check("late grave: back at once", #spawned == 1)
+end_turn()
+turn(spawned[1])
 local g2 = grave_of(a1)
 on.frame()
 check("late grave: the grave goes when it comes", g2.gone)
@@ -280,9 +383,7 @@ on.frame()
 end_turn()
 turn(a2)
 check("revive: no respawn for a worm revived at its grave", #spawned == 0, #spawned)
-said = false
-for _, l in ipairs(logs) do if l:find("revived at its grave") then said = true end end
-check("revive: the log says why", said)
+check("revive: the log says why", log_has("revived at its grave"))
 
 -- 13. A grave gone some other way (sunk) doesn't stop the worm coming back.
 reset()
@@ -298,6 +399,19 @@ on.frame()
 end_turn()
 turn(a2)
 check("sunk grave: still comes back", #spawned == 1, #spawned)
+
+-- 14. The last worm is revived at its grave while the placeholder stands in: the placeholder goes.
+reset()
+a1 = new_worm(17, 1, 0, 100)
+b1 = new_worm(33, 2, 1, 1500)
+install(1)
+turn(b1)
+die(a1)
+local g5 = grave_of(a1)
+on.frame()
+revive(g5)
+on.frame()
+check("revive: the placeholder goes with nothing to wait for", spawned[1].hp == 0)
 
 if failed > 0 then
   print(failed .. " failed")

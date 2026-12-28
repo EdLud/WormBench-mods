@@ -656,13 +656,14 @@ layers = [
   { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
 ]
 
-# Respawn: dead worms come back, as in Project X's respawning maps. A map turns it on with its rules.
+# Respawn: dead worms come back, as in Project X's respawning maps. A map turns it on with a respawn zone or its rules.
 [[components]]
 id = "core.respawn"
 type = "feature"
 name = "Respawn"
-description = "A worm that dies comes back after its team's next turns, with the health and name it started with, in its team colour's spawn zone or where it started. A team whose last worm dies gets one back at once. A map's rules can turn it on."
+description = "Dead worms come back after a few turns, in their team colour's respawn zone or where they started. A team with no worm left sits out until one is back. A map with respawn zones adds it automatically."
 entry = "features/respawn.lua"
+credits = "Respawn zones by reddaz"
 
 [[components.options]]
 key = "delay"
@@ -671,7 +672,31 @@ min = 0
 max = 10
 default = 1
 label = "Turns to wait"
-description = "How many of its team's turns a dead worm sits out. 0 brings it back at its team's next turn."
+description = "How many of its team's turns a dead worm sits out. 0 brings it back at its team's next turn. A respawn zone has its own."
+
+[[components.map_objects]]
+id = "core.respawn_point"
+label = "Respawn zone"
+category = "Zones"
+description = "Where a team colour's dead worms come back, on its floor. A colour without a respawn zone comes back where its worms started."
+params = [
+  { key = "size", type = "area", label = "Size", default = [120, 80], min = 20, max = 20000 },
+  { key = "team", type = "choice", label = "Team", choices = ["All", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "All", description = "The team colour that comes back here. Several zones of one colour share its worms; All takes every colour that has no zone." },
+  { key = "facing", type = "choice", label = "Facing", choices = ["left", "right"], default = "right", description = "Which way a worm looks when it comes back." },
+  { key = "delay", type = "int", label = "Turns to wait", min = 0, max = 10, default = 1, description = "How many of its team's turns a dead worm sits out. 0 brings it back at its team's next turn." },
+  { key = "health", type = "int", label = "Health", min = 0, max = 1000, default = 0, description = "The health a worm comes back with. 0 is the health it started with." },
+]
+
+[components.map_objects.preview]
+layers = [
+  { fill = 0x403CE0A0, behind = true, when = { team = "All" } },
+  { fill = 0x50FF4040, behind = true, when = { team = "Red" } },
+  { fill = 0x504060FF, behind = true, when = { team = "Blue" } },
+  { fill = 0x5040E040, behind = true, when = { team = "Green" } },
+  { fill = 0x50FFE040, behind = true, when = { team = "Yellow" } },
+  { fill = 0x50C050FF, behind = true, when = { team = "Purple" } },
+  { fill = 0x5040E0E0, behind = true, when = { team = "Cyan" } },
+]
 
 # Object clearers: areas a map's layer keeps clear of mines, drums, sentries, bees and magnets at the start.
 [[components]]
@@ -729,7 +754,7 @@ layers = [{ fill = 0x60B0B0C0 }]
 id = "core.map_checkpoints"
 type = "feature"
 name = "Checkpoints"
-description = "Runs the checkpoints and respawn zones a map puts on it. A map with checkpoints adds it automatically."
+description = "Runs the checkpoints a map puts on it, with their respawns. A map with checkpoints adds it automatically."
 entry = "features/map_checkpoints.lua"
 
 [[components.map_objects]]
@@ -743,7 +768,7 @@ params = [
   { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the checkpoint's place: the Map Editor drags them." },
   { key = "number", type = "int", label = "Number", min = 1, max = 99, default = 1, description = "Checkpoints are passed in their numbers' order: 2 only after 1. Checkpoints with the same number are a fork, and any one of them will do." },
   { key = "passed_by", type = "choice", label = "Passed for", choices = ["All worms", "Each worm", "Each coalition"], default = "Each worm", description = "Who a pass counts for: every worm once any worm passes it, only the worm that passed it, or every worm of that worm's team colour." },
-  { key = "respawn", type = "object", label = "Respawn zone", of = ["core.respawn_zone"], description = "Where a worm goes when it loses control after passing this checkpoint: hit, a hard landing, a skim that takes its control, or the water." },
+  { key = "respawn", type = "object", label = "Checkpoint respawn", of = ["core.respawn_zone"], description = "Where a worm goes when it loses control after passing this checkpoint: hit, a hard landing, a skim that takes its control, or the water." },
 ]
 
 [components.map_objects.preview]
@@ -751,7 +776,7 @@ layers = [{ fill = 0x603C8CFF, behind = true }]
 
 [[components.map_objects]]
 id = "core.respawn_zone"
-label = "Respawn zone"
+label = "Checkpoint respawn"
 category = "Checkpoints"
 description = "Where a worm goes back to, on the floor, when it loses control after passing a checkpoint that names this zone."
 params = [
@@ -766,13 +791,13 @@ layers = [{ fill = 0x403CE064, behind = true }]
 id = "core.back_to_checkpoint"
 label = "Back to checkpoint"
 category = "Checkpoints"
-description = "A glowing area that sends the turn's worm back to a checkpoint's respawn zone when it comes in. The worm keeps its turn."
+description = "A glowing area that sends the turn's worm back to a checkpoint's respawn when it comes in. The worm keeps its turn."
 params = [
   { key = "size", type = "area", label = "Size", default = [200, 60], min = 10, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
   { key = "radius", type = "radius", label = "Radius", default = 60, min = 10, max = 10000 },
   { key = "outline", type = "path", label = "Outline", description = "The outline's corners, from the zone's place: the Map Editor drags them." },
-  { key = "checkpoint", type = "object", label = "Checkpoint", of = ["core.checkpoint"], description = "The checkpoint whose respawn zone it sends worms to; several zones may name the same one. Left empty, the last checkpoint the worm passed." },
+  { key = "checkpoint", type = "object", label = "Checkpoint", of = ["core.checkpoint"], description = "The checkpoint whose respawn it sends worms to; several zones may name the same one. Left empty, the last checkpoint the worm passed." },
   { key = "colour", type = "colour", label = "Glow colour", default = 0xB45AFF },
 ]
 

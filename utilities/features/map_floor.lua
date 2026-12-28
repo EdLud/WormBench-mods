@@ -1,5 +1,5 @@
--- The floor of a map's rectangle zone where worms can stand: spawn zones (map_spawns.lua) and checkpoints'
--- respawn zones (map_checkpoints.lua) put worms there.
+-- The floor of a map's rectangle zone where worms can stand: spawn zones (map_spawns.lua), respawn zones
+-- (respawn.lua) and checkpoints' respawns (map_checkpoints.lua) put worms there.
 --
 --   local floor = require("features/map_floor")
 --   local spots = floor.spots(z, worm, wa.world.water(), wa.map.objects("px.king"))

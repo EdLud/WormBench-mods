@@ -308,7 +308,7 @@ respawn_zone("near", 300)
 gate("g", 200, 1)
 a = worm(1, 0, 100)
 st = start(a)
-check("no zone logged", logs[1] and logs[1]:find("names no respawn zone", 1, true) ~= nil, logs[1])
+check("no zone logged", logs[1] and logs[1]:find("names no checkpoint respawn", 1, true) ~= nil, logs[1])
 move(a, 205)
 a.state = "hit"
 move(a, 260)
@@ -428,7 +428,7 @@ back_zone("pit", 300, "bare")
 a = worm(1, 0, 100)
 st = start(a)
 local said = false
-for _, l in ipairs(logs) do if l:find("pit names checkpoint bare, which names no respawn zone", 1, true) then said = true end end
+for _, l in ipairs(logs) do if l:find("pit names checkpoint bare, which names no checkpoint respawn", 1, true) then said = true end end
 check("bare checkpoint logged", said)
 move(a, 205)
 move(a, 310)

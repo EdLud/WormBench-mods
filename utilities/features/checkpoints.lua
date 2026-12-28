@@ -91,9 +91,9 @@ function M.install(checkpoints, respawns, backs)
       flash = nil,
     }
     if p.respawn ~= "" and not c.respawn then
-      wa.log("Checkpoints: " .. c.name .. " names respawn zone " .. p.respawn .. ", which isn't on the map")
+      wa.log("Checkpoints: " .. c.name .. " names checkpoint respawn " .. p.respawn .. ", which isn't on the map")
     elseif p.respawn == "" then
-      wa.log("Checkpoints: " .. c.name .. " names no respawn zone; a worm that loses control after it stays put")
+      wa.log("Checkpoints: " .. c.name .. " names no checkpoint respawn; a worm that loses control after it stays put")
     end
     list[#list + 1] = c
     if o.name ~= "" then named[o.name] = c end
@@ -122,7 +122,7 @@ function M.install(checkpoints, respawns, backs)
         wa.log("Checkpoints: " .. b.name .. " names checkpoint " .. link .. ", which isn't on the map; it sends no worm back")
       elseif not b.checkpoint.respawn then
         b.nowhere = true
-        wa.log("Checkpoints: " .. b.name .. " names checkpoint " .. link .. ", which names no respawn zone; it sends no worm back")
+        wa.log("Checkpoints: " .. b.name .. " names checkpoint " .. link .. ", which names no checkpoint respawn; it sends no worm back")
       end
     end
     back_list[#back_list + 1] = b
@@ -183,7 +183,7 @@ function M.install(checkpoints, respawns, backs)
     local s = floor.free(z, floor.spots(z, w, wa.world.water(), wa.map.objects("px.king")), others)
     local state = "standing"
     if not s then
-      wa.log("Checkpoints: respawn zone " .. z.name .. " has no floor a worm can stand on; the worm goes to its middle")
+      wa.log("Checkpoints: checkpoint respawn " .. z.name .. " has no floor a worm can stand on; the worm goes to its middle")
       s, state = { x = (z.x1 + z.x2) // 2, y = (z.y1 + z.y2) // 2 }, "falling"
     end
     if w:warp({ x = s.x, y = s.y, vx = 0, vy = 0, facing = z.facing }) then
