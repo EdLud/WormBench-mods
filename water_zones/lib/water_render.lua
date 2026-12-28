@@ -118,11 +118,9 @@ function M.new(grid, physics, projectiles, theme)
   local function ensure_brushes()
     if r._fill_back then return end
     local water_z = wa.depth.FRONT + 10
-    local back_wave_z = (wa.depth.TERRAIN or wa.depth.BEHIND_TERRAIN) - 1
     local occ_terrain = { "terrain" }
     -- Band::Worms layering (higher depth draws further back, lower nearer):
-    --   wdrown/wfdrown (+5) -> body & edge fills (+2) -> waterfall (+1) -> front wave (+0) -> bubbles (-2).
-    --   Back wave sits in Band::Ground (TERRAIN - 1) so it never occludes worms/objects.
+    --   wdrown/wfdrown (+5) -> body & edge fills (+2) -> waterfall (+1) -> single wave (+0) -> bubbles (-2).
     r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 2, occluded_by = occ_terrain })
     local ok_keep, has_keep = pcall(function() return r._fill_back.keep ~= nil end)
     if ok_keep and has_keep then
@@ -130,7 +128,7 @@ function M.new(grid, physics, projectiles, theme)
       r._fill_kept2 = r._fill_back:keep()
     end
     r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
-    r._wave_back_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = back_wave_z, occluded_by = occ_terrain })
+    r._wave_back_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = water_z, occluded_by = occ_terrain })
     r._wave_front_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = water_z, occluded_by = occ_terrain, uv = { 0, 0, 1, 0.75 } })
     r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = occ_terrain })
     r._bar_brush = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = wa.depth.FRONT + 2 })
@@ -381,19 +379,18 @@ function M.new(grid, physics, projectiles, theme)
     local phase = (now * WAVE_SPEED) % 1.0
 
     local water_z = wa.depth.FRONT + 10
-    local back_wave_z = (wa.depth.TERRAIN or wa.depth.BEHIND_TERRAIN) - 1
     local occ_terrain = { "terrain" }
     local theme = r.theme
 
-    -- 1. Back wave row (Band::Ground at TERRAIN - 1, occluded by solid terrain,
-    --    never occludes worms or objects). Batched via _wave_back_brush + reused qspec.
+    -- 1. Single wave row (Band::Worms at water_z, occluded by solid terrain).
+    --    Consolidated to front depth so there is no alpha overlap between two wave rows.
     local spans = grid.surface_spans
     local wb_list = r._wb_list
     local wb_cnt = 0
     for i = 1, #spans do
       local sp = spans[i]
       if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        wb_cnt = draw_wave_row(sp, 0, 0.35, phase, theme.wave_back, view_l, view_r, view_t, view_b, sea_y, back_wave_z, occ_terrain, v.cx, 0.04, wb_list, wb_cnt, 1.0)
+        wb_cnt = draw_wave_row(sp, 0, 0.35, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, 0.04, wb_list, wb_cnt, 1.0)
       end
     end
     if wb_cnt > 0 then
@@ -587,8 +584,9 @@ function M.new(grid, physics, projectiles, theme)
       r._bub_brush:boxes(bl_bub, bub_cnt)
     end
 
-    -- 6. Front wave row (Band::Worms at water_z, terrain-occluded),
-    --    tightly seated at span.y + 4 below the back wave.
+    -- 6. Second (front) wave row disabled to avoid alpha overlap;
+    --    the single wave row at step 1 renders at water_z using theme.wave_front.
+    --[[
     local wfw_list = r._wf_wave_list
     local wfw_cnt = 0
     for i = 1, #spans do
@@ -600,6 +598,7 @@ function M.new(grid, physics, projectiles, theme)
     if wfw_cnt > 0 then
       r._wave_front_brush:boxes(wfw_list, wfw_cnt)
     end
+    ]]
 
     -- 7. Flying weapon water globs & splash droplets.
     if projectiles then
