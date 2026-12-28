@@ -203,32 +203,55 @@ function M.new(w, h, sea_y, opts)
     if cy > g.wet_max_y then g.wet_max_y = cy end
   end
 
+  -- A cell is solid if hits >= SOLID_THRESHOLD, or any full row, full column,
+  -- or full diagonal of its 4x4 subgrid is sealed (so thin horizontal,
+  -- vertical, and angled girders/javelins block water reliably).
+  local function subgrid_solid(mask, hits)
+    if hits >= SOLID_THRESHOLD then return 1 end
+    if (mask & 0x000F) == 0x000F or (mask & 0x00F0) == 0x00F0
+      or (mask & 0x0F00) == 0x0F00 or (mask & 0xF000) == 0xF000 then
+      return 1
+    end
+    if (mask & 0x1111) == 0x1111 or (mask & 0x2222) == 0x2222
+      or (mask & 0x4444) == 0x4444 or (mask & 0x8888) == 0x8888 then
+      return 1
+    end
+    if (mask & 0x8421) == 0x8421 or (mask & 0x1248) == 0x1248 then
+      return 1
+    end
+    return 0
+  end
+
   local function sample_cell(cx, cy)
     if cx < 0 or cx >= cols or cy < 0 or cy >= rows then return 1 end
     local bx, by = cx * CELL, cy * CELL
+    local mask = 0
     local hits = 0
     local fn = g.land_solid
+    local r = 0
     for sy = 1, 7, 2 do
       local py = by + sy
       if py >= h then
         return 1
-      else
-        local row_hits = 0
-        for sx = 1, 7, 2 do
-          local px = bx + sx
-          if px >= w then
-            if g.cavern then row_hits = row_hits + 1 end
-          elseif fn(px, py) then
-            row_hits = row_hits + 1
-          end
-        end
-        -- A full horizontal girder flange/rail spanning the cell always seals it.
-        if row_hits == 4 then return 1 end
-        hits = hits + row_hits
       end
-      if hits >= SOLID_THRESHOLD then return 1 end
+      local row_shift = r * 4
+      local c = 0
+      for sx = 1, 7, 2 do
+        local px = bx + sx
+        if px >= w then
+          if g.cavern then
+            mask = mask | (1 << (row_shift + c))
+            hits = hits + 1
+          end
+        elseif fn(px, py) then
+          mask = mask | (1 << (row_shift + c))
+          hits = hits + 1
+        end
+        c = c + 1
+      end
+      r = r + 1
     end
-    return 0
+    return subgrid_solid(mask, hits)
   end
 
   local function ensure_solid(cx, cy)
@@ -334,17 +357,19 @@ function M.new(w, h, sea_y, opts)
     end
 
     if g.land_column then
-      -- Pack 4 row-hit counts (4 bits each) per cell so a full horizontal rail
-      -- (any nibble == 4) marks the cell solid identically to sample_cell().
-      local counts = {}
+      -- Pack a 16-bit 4x4 subgrid mask per cell so scan_all_solid() matches
+      -- sample_cell() identically (horizontal, vertical, and diagonal barriers).
+      local masks = {}
       for cx = 0, cols - 1 do
-        for cy = 0, max_cy do counts[cy] = 0 end
+        for cy = 0, max_cy do masks[cy] = 0 end
         local bx = cx * CELL
+        local c = 0
         for sx = 1, 7, 2 do
           local px = bx + sx
           if px >= w then
             if g.cavern then
-              for cy = 0, max_cy do counts[cy] = counts[cy] + 0x1111 end
+              local col_mask = 0x1111 << c
+              for cy = 0, max_cy do masks[cy] = masks[cy] | col_mask end
             end
           else
             local spans = g.land_column(px, 0, max_y)
@@ -359,21 +384,24 @@ function M.new(w, h, sea_y, opts)
                   local cy = py >> 3
                   if cy <= max_cy then
                     local r = (py & 7) >> 1
-                    counts[cy] = counts[cy] + (1 << (r * 4))
+                    masks[cy] = masks[cy] | (1 << (r * 4 + c))
                   end
                 end
               end
             end
           end
+          c = c + 1
         end
         for cy = 0, max_cy do
-          local v = counts[cy]
-          if v ~= 0 then
-            local n0 = v & 0xF
-            local n1 = (v >> 4) & 0xF
-            local n2 = (v >> 8) & 0xF
-            local n3 = (v >> 12) & 0xF
-            if n0 == 4 or n1 == 4 or n2 == 4 or n3 == 4 or (n0 + n1 + n2 + n3) >= SOLID_THRESHOLD then
+          local m = masks[cy]
+          if m ~= 0 then
+            local hits = 0
+            local tmp = m
+            while tmp ~= 0 do
+              tmp = tmp & (tmp - 1)
+              hits = hits + 1
+            end
+            if subgrid_solid(m, hits) == 1 then
               solid[cy * cols + cx + 1] = 1
             end
           end
@@ -413,77 +441,97 @@ function M.new(w, h, sea_y, opts)
       end
     end
 
-    g._bfs_stamp = g._bfs_stamp + 1
-    local stamp = g._bfs_stamp
-    local mark = g._bfs_mark
-    local q = g._bfs_q
-    local head, tail = 1, 1
-    local start_i = scy * cols + scx + 1
-    q[tail] = start_i
-    mark[start_i] = stamp
-    tail = tail + 1
+    local function run_bfs(allow_solid_down)
+      g._bfs_stamp = g._bfs_stamp + 1
+      local stamp = g._bfs_stamp
+      local mark = g._bfs_mark
+      local q = g._bfs_q
+      local head, tail = 1, 1
+      local start_i = scy * cols + scx + 1
+      q[tail] = start_i
+      mark[start_i] = stamp
+      tail = tail + 1
 
-    local visited = 0
-    local max_visit = 512
-    while head < tail and amount > 0 and visited < max_visit do
-      local ci = q[head]
-      head = head + 1
-      visited = visited + 1
-      local cy = (ci - 1) // cols
-      local cx = (ci - 1) % cols
-      local cur_solid = ensure_solid(cx, cy)
+      local visited = 0
+      local max_visit = 512
+      while head < tail and amount > 0 and visited < max_visit do
+        local ci = q[head]
+        head = head + 1
+        visited = visited + 1
+        local cy = (ci - 1) // cols
+        local cx = (ci - 1) % cols
+        local cur_solid = ensure_solid(cx, cy)
 
-      if cur_solid == 0 and static_cell[ci] == 0 then
-        local room = MAX_LVL - level[ci]
-        if room > 0 then
-          local put = (amount < room) and amount or room
-          level[ci] = level[ci] + put
-          amount = amount - put
-          mark_dirty(cy)
-          wake_row(cy)
-          if cy + 1 < rows then wake_row(cy + 1) end
-          if cy - 1 >= 0 then wake_row(cy - 1) end
-          if amount == 0 then break end
+        if cur_solid == 0 and static_cell[ci] == 0 then
+          local room = MAX_LVL - level[ci]
+          if room > 0 then
+            local put = (amount < room) and amount or room
+            level[ci] = level[ci] + put
+            amount = amount - put
+            mark_dirty(cy)
+            wake_row(cy)
+            if cy + 1 < rows then wake_row(cy + 1) end
+            if cy - 1 >= 0 then wake_row(cy - 1) end
+            if amount == 0 then break end
+          end
         end
-      end
 
-      -- Once inside open air, NEVER cross solid walls/girders into another cavity.
-      -- Stepping through solid is allowed only while escaping a solid seed (girder placement).
-      local allow_solid = (cur_solid == 1) and ((math.abs(cx - scx) + math.abs(cy - scy)) <= 3)
+        -- Once inside open air, NEVER cross solid walls/girders into another cavity.
+        -- Stepping through solid is allowed only while escaping a solid seed (girder placement).
+        local allow_solid = (cur_solid == 1) and ((math.abs(cx - scx) + math.abs(cy - scy)) <= 3)
 
-      -- Expand neighbors: prefer up, left, right, then down.
-      if cy > 0 then
-        local ni = ci - cols
-        if mark[ni] ~= stamp and (allow_solid or ensure_solid(cx, cy - 1) == 0) then
-          mark[ni] = stamp
-          q[tail] = ni
-          tail = tail + 1
+        -- Expand neighbors: prefer up, left, right, then down.
+        -- While escaping a solid seed, never tunnel sideways through solid (e.g. thin
+        -- cup walls adjacent to a newly placed horizontal girder); only step into solid
+        -- upward (Pass 1) or downward (Pass 2) to clear the girder's own thickness.
+        if cy > 0 then
+          local ni = ci - cols
+          if mark[ni] ~= stamp and (allow_solid or ensure_solid(cx, cy - 1) == 0) then
+            mark[ni] = stamp
+            q[tail] = ni
+            tail = tail + 1
+          end
+        end
+        if cx > 0 then
+          local ni = ci - 1
+          if mark[ni] ~= stamp and ensure_solid(cx - 1, cy) == 0 then
+            mark[ni] = stamp
+            q[tail] = ni
+            tail = tail + 1
+          end
+        end
+        if cx + 1 < cols then
+          local ni = ci + 1
+          if mark[ni] ~= stamp and ensure_solid(cx + 1, cy) == 0 then
+            mark[ni] = stamp
+            q[tail] = ni
+            tail = tail + 1
+          end
+        end
+        if cy + 1 < rows then
+          local ni = ci + cols
+          local down_ok
+          if cur_solid == 1 then
+            down_ok = allow_solid and allow_solid_down
+          else
+            down_ok = (ensure_solid(cx, cy + 1) == 0)
+          end
+          if mark[ni] ~= stamp and down_ok then
+            mark[ni] = stamp
+            q[tail] = ni
+            tail = tail + 1
+          end
         end
       end
-      if cx > 0 then
-        local ni = ci - 1
-        if mark[ni] ~= stamp and (allow_solid or ensure_solid(cx - 1, cy) == 0) then
-          mark[ni] = stamp
-          q[tail] = ni
-          tail = tail + 1
-        end
-      end
-      if cx + 1 < cols then
-        local ni = ci + 1
-        if mark[ni] ~= stamp and (allow_solid or ensure_solid(cx + 1, cy) == 0) then
-          mark[ni] = stamp
-          q[tail] = ni
-          tail = tail + 1
-        end
-      end
-      if cy + 1 < rows then
-        local ni = ci + cols
-        if mark[ni] ~= stamp and (allow_solid or ensure_solid(cx, cy + 1) == 0) then
-          mark[ni] = stamp
-          q[tail] = ni
-          tail = tail + 1
-        end
-      end
+    end
+
+    -- Pass 1: escape solid seeds upward/sideways only so newly placed horizontal
+    -- girders/javelins never push displaced water underneath them.
+    run_bfs(false)
+    -- Pass 2: only if trapped with no reachable room above/sideways (e.g. against
+    -- a solid ceiling), allow downward escape to preserve exact mass.
+    if amount > 0 then
+      run_bfs(true)
     end
 
     return amount
@@ -530,6 +578,9 @@ function M.new(w, h, sea_y, opts)
           else
             mark_dirty(cy)
           end
+          if cy > 0 then wake_row(cy - 1) end
+        elseif old == now and cy >= g.wet_min_y and cy <= g.wet_max_y then
+          mark_dirty(cy)
         elseif old == -1 and now == 0 then
           if cy > 0 and level[(cy - 1) * cols + cx + 1] > 0 then
             wake_row(cy - 1)

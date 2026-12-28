@@ -43,6 +43,7 @@ local MAX_SINK_AGE = 55
 local MAX_SINK_DIST = 96
 
 local IN_DEATH = { dying = true, drowning = true, dead = true }
+local KEEP_UNDERWATER = { mine = true, oil = true, crate = true }
 local GROUNDED = {
   standing = true, walking = true, ready = true, charging = true,
   prefiring = true, firing = true, fired = true, getting_up = true,
@@ -121,7 +122,24 @@ function M.new(grid)
     _seen_worms = {},
     _seen_objs = {},
     _obj_lists = nil,
+    _last_sizzle = -10,
+    _sizzle_x = 0,
+    _sizzle_y = 0,
+    _fire_pred = nil,
   }
+
+  p._fire_pred = function(fx, fy)
+    local wet, surf_y = grid:sample(fx, fy)
+    if not wet then
+      wet, surf_y = grid:sample(fx, fy + 2)
+    end
+    if not wet then return false end
+    p._sizzle_x = fx
+    p._sizzle_y = surf_y or fy
+    p:push_splash(fx, surf_y or fy, 2, 0.35)
+    p:push_bubble(fx, fy, surf_y or fy)
+    return true
+  end
 
   local function push_cue(c)
     if #p.cues < 256 then
@@ -348,8 +366,10 @@ function M.new(grid)
     if not wet then
       if st then
         -- Left water (e.g. pond drained out or knocked dry): restore original gravity & wind.
-        if st.orig_g ~= nil then body.gravity = st.orig_g end
-        if st.orig_w ~= nil then body.wind = st.orig_w end
+        if st.g_zeroed ~= false then
+          if st.orig_g ~= nil then body.gravity = st.orig_g end
+          if st.orig_w ~= nil then body.wind = st.orig_w end
+        end
         p.submerged[id] = nil
       end
       return
@@ -379,37 +399,81 @@ function M.new(grid)
         body:warp({ x = x, y = y, vx = vx * (1 - (1 - DRAG) * k), vy = sink })
       end
       if st then
-        if st.orig_g ~= nil then body.gravity = st.orig_g end
-        if st.orig_w ~= nil then body.wind = st.orig_w end
+        if st.g_zeroed ~= false then
+          if st.orig_g ~= nil then body.gravity = st.orig_g end
+          if st.orig_w ~= nil then body.wind = st.orig_w end
+        end
         p.submerged[id] = nil
       end
       return
     end
+
+    local on_floor = (y >= bot_y - 6) or wa.land.solid(x, y + 6)
+    local keep = KEEP_UNDERWATER[kind]
 
     if not st then
       st = {
         orig_g = body.gravity,
         orig_w = body.wind,
         frames = 0,
-        entered_on_floor = wa.land.solid(x, y + 6),
+        entered_on_floor = on_floor,
+        g_zeroed = false,
       }
-      -- Zero native gravity/wind while submerged so WA doesn't double-accelerate on top
-      -- of our exact underwater velocity step (0.8 * vy + 0.3).
-      if st.orig_g ~= nil then body.gravity = 0 end
-      if st.orig_w ~= nil then body.wind = 0 end
+      if not keep or not on_floor then
+        -- Zero native gravity/wind while sinking so WA doesn't double-accelerate on top
+        -- of our exact underwater velocity step (0.8 * vy + 0.3).
+        if st.orig_g ~= nil then body.gravity = 0 end
+        if st.orig_w ~= nil then body.wind = 0 end
+        st.g_zeroed = true
+        wa.sound.play(body, SOUND_SPLASH)
+        p:push_splash(x, surf_y, 8, 0.85)
+      end
       p.submerged[id] = st
-      wa.sound.play(body, SOUND_SPLASH)
-      p:push_splash(x, surf_y, 8, 0.85)
     end
 
     st.frames = st.frames + 1
+
+    if keep then
+      -- Mines, oil drums, and crates stay alive underwater (dampened by wa.on.explosion).
+      local fvx, fvy = fx or 0, fy or 0
+      if not on_floor then
+        if not st.g_zeroed then
+          if st.orig_g ~= nil then body.gravity = 0 end
+          if st.orig_w ~= nil then body.wind = 0 end
+          st.g_zeroed = true
+        end
+        if (frame + id) % 8 == 0 then
+          p:push_bubble(x, y, surf_y)
+        end
+        local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, 8)
+        local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, 8)
+        body:warp({ x = x, y = y, vx = nvx, vy = nvy })
+      else
+        if st.g_zeroed then
+          if st.orig_g ~= nil then body.gravity = st.orig_g end
+          if st.orig_w ~= nil then body.wind = st.orig_w end
+          st.g_zeroed = false
+        end
+        if is_moving and (math.abs(fvx) + math.abs(fvy)) >= OBJ_SURGE_THRESH then
+          local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, 8)
+          local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, 8)
+          if kind == "mine" and body.impulse then
+            body:impulse(fvx * OBJ_FLOW_X, -0.4 + math.max(0, fvy) * OBJ_FLOW_Y * 0.5)
+          else
+            body:warp({ x = x, y = y, vx = nvx, vy = math.min(nvy, -0.5) })
+          end
+        elseif math.abs(vx) > 0.25 or math.abs(vy) > 0.25 then
+          body:warp({ x = x, y = y, vx = vx * DRAG, vy = vy * DRAG })
+        end
+      end
+      return
+    end
 
     if (frame + id) % 8 == 0 then
       p:push_bubble(x, y, surf_y)
     end
 
-    -- Sink all the way down and despawn ONLY near the bottom of the pond.
-    local near_bottom = (y >= bot_y - 6) or wa.land.solid(x, y + 6)
+    -- Sink all the way down and despawn graves/missiles/arrows near the bottom.
     if st.entered_on_floor then
       -- Resting object flooded by auto_fill/hose/balloon: let it bubble briefly before vanishing.
       if st.frames >= FLOOR_SINK_FRAMES then
@@ -418,7 +482,7 @@ function M.new(grid)
         despawn_object(body, kind, x)
         return
       end
-    elseif near_bottom then
+    elseif on_floor then
       p.submerged[id] = nil
       p.stepped_frame[id] = nil
       despawn_object(body, kind, x)
@@ -643,7 +707,16 @@ function M.new(grid)
       end
     end
 
-    -- 3. Step fallback sink records (when actor pool was full) and prune finished ones.
+    -- 3. Extinguish any live flames touching water.
+    if wa.fire and wa.fire.extinguish then
+      local put_out = wa.fire.extinguish(p._fire_pred)
+      if put_out and put_out > 0 and frame - p._last_sizzle >= 6 then
+        p._last_sizzle = frame
+        wa.sound.play({ x = p._sizzle_x, y = p._sizzle_y }, SOUND_SPLISH)
+      end
+    end
+
+    -- 4. Step fallback sink records (when actor pool was full) and prune finished ones.
     local i = 1
     while i <= #p.drowning do
       local rec = p.drowning[i]
