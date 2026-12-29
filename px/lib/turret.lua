@@ -247,6 +247,7 @@ local DEFAULTS = {
   placement_reach = 64,
   health = 50,
   slide_friction = 0.20, -- pixels/frame lost on supported ground
+  step_px = 3, -- the tallest ledge a pushed sentry gets over
   drop_keep = 0.5, -- the share of a flying worm's speed a sentry it drops keeps
   drop_max = 3, -- pixels/frame: the most of that speed it keeps on each axis
   contact_worm = 0.5, -- fraction of incoming worm velocity transferred
@@ -599,7 +600,30 @@ function turret.new(cfg)
     hit(a, { damage = damage, vx = vx, vy = vy })
   end
 
+  -- WA moves a body sideways before it moves it up or down, and one pixel of land in the
+  -- way stops it dead, even when it's being knocked up over it. A sentry that land has just
+  -- stopped goes on over a ledge of up to step_px, slowed as a climb of that height slows it.
+  local function climb(a, s)
+    local vx = s.vx
+    if vx == 0 or a.vx ~= 0 then return end
+    local x, y, side = a.x, a.y, vx > 0 and 1 or -1
+    local gone = (x - s.x) * side
+    if gone < 0 or gone >= math.abs(vx) or a:fits(x + side, s.y) then return end -- not stopped by land
+    for up = 0, t.step_px do
+      if not a:fits(x, y - up) then return end
+      if a:fits(x + side, y - up) then
+        local left = vx * vx - 2 * wa.world.gravity() * up
+        if left > 0 then
+          a:warp { x = x, y = y - up, vx = side * math.sqrt(left), vy = a.vy }
+          s.climbed = up > 0
+        end
+        return
+      end
+    end
+  end
+
   local function motion(a, s)
+    climb(a, s)
     s.x, s.y, s.vx, s.vy = a.x, a.y, a.vx, a.vy
     local planted = s.vy == 0 and a:on_feet()
     if s.planted and not planted then
@@ -614,9 +638,10 @@ function turret.new(cfg)
         a.hit_by = s.phase == 3 and t.hit_by or t.passage_hit_by
         if not s.quiet then play(a, t.sounds.place) end
         s.quiet = nil
-      else
+      elseif not s.climbed then
         play(a, t.sounds.place)
       end
+      s.climbed = nil
     end
     s.planted = planted
     if s.planted then

@@ -1,6 +1,6 @@
 id = "px.extra_weapons"
 name = "PX Extra Weapons"
-version = "0.1.3"
+version = "0.1.4"
 author = "Project X authors"
 api_version = 5
 format_version = 2

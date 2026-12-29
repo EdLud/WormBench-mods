@@ -36,6 +36,7 @@ function weapon.setup()
   local REST = 0.4 -- WA's cutoff: a slower bounce stops, so the stone can rest
   local PUSH_X, PUSH_Y = 1 / 2, 1 / 3
   local SENTRY_PUSH = 1 / 8 -- half the quarter of its speed a grenade's body gives a sentry
+  local SENTRY_DAMAGE, SENTRY_SPEED = 1, 5 -- all a sentry loses, and only to a stone this fast (pixels/frame)
   local NAP = 3000 -- frames
   local PLANTER_GRACE = 13 -- frames
   local SEA_DRAG, SEA_SINK = 0.8, 0.3 -- a missile's sea step
@@ -63,10 +64,15 @@ function weapon.setup()
   -- half its sideways and a third of its vertical speed as the push.
   -- The worm whose turn it is never takes one, and no worm does between turns.
   -- An actor (a bee) takes it as a stone's (STONE_HIT), so it knows what hit it.
-  -- A sentry takes only the damage: it pushes itself as the stone runs into it, by
-  -- SENTRY_PUSH of the stone's speed, half what a grenade's body gives it.
+  -- A sentry takes SENTRY_DAMAGE at most and no push from it: it pushes itself as the stone
+  -- runs into it, by SENTRY_PUSH of the stone's speed, half what a grenade's body gives it.
   local function strike(other, vx, vy)
-    local damage = trunc(math.sqrt(vx * vx + vy * vy) * DAMAGE)
+    local speed = math.sqrt(vx * vx + vy * vy)
+    if other.kind == "actor" and turrets.of(other) then
+      if speed >= SENTRY_SPEED then other:hit(SENTRY_DAMAGE, 0, 0, STONE_HIT) end
+      return
+    end
+    local damage = trunc(speed * DAMAGE)
     local px, py = vx * PUSH_X, vy * PUSH_Y
     if damage == 0 and px == 0 and py == 0 then return end
     if other.kind == "worm" then
@@ -77,7 +83,6 @@ function weapon.setup()
     elseif other.kind == "oil" or other.kind == "crate" or other.kind == "mine" then
       other:hit(damage, px, py)
     elseif other.kind == "actor" then
-      if turrets.of(other) then px, py = 0, 0 end
       other:hit(damage, px, py, STONE_HIT)
     end
   end

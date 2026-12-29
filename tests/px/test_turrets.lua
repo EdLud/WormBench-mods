@@ -15,7 +15,7 @@ local function near(a, b) return math.abs(a - b) < 1e-9 end
 
 local M
 local function mock()
-  M = { worms = {}, actors = {}, booms = {}, shots = {}, mines = {}, arrows = {}, fires = {}, sounds = {},
+  M = { fits = function() return true end, worms = {}, actors = {}, booms = {}, shots = {}, mines = {}, arrows = {}, fires = {}, sounds = {},
     quads = {}, frame = 0, clock = 30000, solid = function() return false end,
     rng = function(lo) return lo end, handlers = {}, loads = {} }
   local function worm(id, team, alliance, x, y)
@@ -82,6 +82,7 @@ local function mock()
           kind = "actor", hit_by = spec.body and spec.body.hit_by, sounds = {} }
         function a:on_feet() return true end
         function a:in_water() return false end
+        function a:fits(x, y) return M.fits(x, y) end
         function a:warp(w) self.x, self.y, self.vx, self.vy = w.x, w.y, w.vx or self.vx, w.vy or self.vy end
         function a:explode(b) self.boom = b end
         function a:remove() self.dead = true end
@@ -379,6 +380,39 @@ for _, name in ipairs({ "petrol_turret", "flame_turret", "mine_turret", "auto_ba
     a.vx .. "," .. a.vy .. " " .. s.health)
   a.on.touched(a, { other = { kind = "actor", id = 902 }, vx = 10, vy = 0 })
   check(name .. ": with no second push from the same missile's touch", near(a.vx, 3), a.vx)
+end
+
+print("PyroMan's turrets: a push carries one over a ledge, not through a wall")
+for _, case in ipairs({ { 0, 2.7 }, { 1, 2.6 }, { 3, 2.4 }, { 4, 0 }, { 60, 0 } }) do
+  local ledge, least = case[1], case[2]
+  local _, a, s = planted("mine_turret")
+  frames(a, 1)
+  -- Land from x = 503 on, `ledge` pixels above its feet; 0: one it's already been knocked over.
+  local top = a.y - ledge
+  M.fits = function(x, y) return x < 503 or y <= top end
+  a.on.touched(a, { other = { kind = "missile", id = 900 }, vx = 11, vy = 0 })
+  check("pushed", near(a.vx, 2.75), a.vx)
+  -- WA's step: land stops it sideways at x = 502, and it moves up after.
+  local y0 = a.y
+  if ledge == 0 then top = a.y - 1 end
+  a.x, a.vx = 502, 0
+  if ledge == 0 then a.y = a.y - 1 end
+  function a:on_feet() return false end
+  frames(a, 1)
+  if least == 0 then
+    check(ledge .. " px: it stays stopped", a.vx == 0 and a.y == y0, a.vx .. "," .. a.y)
+  else
+    check(ledge .. " px: over it, a little slower for the climb",
+      a.vx >= least and a.vx <= 2.75 and a.y == y0 - math.max(ledge, 1), a.vx .. "," .. a.y)
+  end
+end
+do
+  local _, a = planted("mine_turret")
+  frames(a, 1)
+  a.on.touched(a, { other = { kind = "missile", id = 900 }, vx = 11, vy = 0 })
+  a.x, a.vx = 501, 0 -- stopped by something that isn't land
+  frames(a, 1)
+  check("stopped by a body, not land: it stays stopped", a.vx == 0, a.vx)
 end
 
 print("PyroMan's turrets: drawn in its colour, darker as it is hurt, the head flipped facing left")

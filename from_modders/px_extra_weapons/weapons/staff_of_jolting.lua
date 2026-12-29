@@ -1,6 +1,9 @@
 local holds = require("wf-lib/holds")
 local sb = require("wf-lib/wfws_sprite_builder")
 
+local PUSH = 1 / 4 -- of its speed: what a missile running into a sentry gives it
+local MISSILE_RADIUS = 5 -- pixels
+
 return {
   defaults = {
     ammo = { round_start = 3 },
@@ -8,6 +11,19 @@ return {
   },
 
   install = function(ctx)
+    -- The burst has no push of its own; the staff pushes a sentry by running into it. One
+    -- fired point blank bursts before it has moved, so the sentry gets that push here.
+    local flown -- the last staff that moved
+    wa.on.missile_frame(function(m)
+      if not m.is_bit then flown = m.id end
+    end, { weapons = { ctx.id } })
+
+    local function on_explode(ev)
+      if ev.is_bit or not ev.vx or (ev.missile and ev.missile == flown) then return end
+      local hit, body = wa.world.collides{ x = ev.x, y = ev.y, radius = MISSILE_RADIUS, with = { "actors" } }
+      if hit and body then body:hit(0, ev.vx * PUSH, ev.vy * PUSH) end
+    end
+
     wa.weapons.replace{
       name = "Staff of Jolting",
       wep = "weps/staff_of_jolting/Staff_of_Jolting_wep.wep",
@@ -32,6 +48,7 @@ return {
           },
         },
       },
+      on_explode = on_explode,
       worm_sprites = holds.PX_POSTURE,
       hold = {
         sheet = "sprites/staff_of_jolting/hold.png",

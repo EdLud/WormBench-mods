@@ -154,8 +154,12 @@ do
   sentries[sentry_body] = { body = sentry_body }
   contact(a, { other = sentry_body, nx = 1, ny = 0, vx = -16, vy = 8, first = true })
   local sh = sentry_body.hits[1]
-  check("a sentry takes only the damage from the hit",
-    sh and sh.damage == 7 and sh.vx == 0 and sh.vy == 0, sh and (sh.damage .. " " .. sh.vx .. " " .. sh.vy))
+  check("a sentry takes 1 damage and no push from the hit",
+    sh and sh.damage == 1 and sh.vx == 0 and sh.vy == 0, sh and (sh.damage .. " " .. sh.vx .. " " .. sh.vy))
+  contact(a, { other = sentry_body, nx = 1, ny = 0, vx = -25.5, vy = 0, first = true })
+  check("1 at full power too", sentry_body.hits[2].damage == 1)
+  contact(a, { other = sentry_body, nx = 1, ny = 0, vx = -4, vy = 2.9, first = true })
+  check("none from a stone under 5 pixels/frame", #sentry_body.hits == 2)
   check("and pushes itself by an eighth of the stone's speed, half a grenade body's push",
     contact_shares[a.id] == 1 / 8)
   check("as a stone's own kind, so a bee knows what hit it",
