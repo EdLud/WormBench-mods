@@ -284,9 +284,6 @@ play = "loop"
 [sprites."sprites/tetris_builder/i.png"]
 frames = 1
 
-[sprites."sprites/tetris_builder/worm_box.png"]
-frames = 1
-
 [sprites."sprites/spot_hider/pulse.png"]
 frames = 10
 fps = 15

@@ -19,7 +19,6 @@ local PIECES = {
   { key = "9", name = "T", sheet = ART .. "t2.png", w = 180, h = 120 },
   { key = "0", name = "S", sheet = ART .. "s.png", w = 180, h = 120 },
 }
-local PIXEL, WORM_BOX = ART .. "pixel.png", ART .. "worm_box.png" -- cuts only
 local LANDED = { SOUNDS .. "landed_1.wav", SOUNDS .. "landed_2.wav" }
 local THEME = SOUNDS .. "theme.wav"
 local PICK = 92 -- a stock sound
@@ -44,9 +43,9 @@ end
 local function place(ev)
   local p, worm = piece, ev.worm
   local x, y = on_map(p, ev.x, ev.y)
-  local covered = room.covered(x, y, p.w // 2, p.h // 2)
+  local covered = room.covered(x, y, p.w // 2, p.h // 2, true)
   wa.land.stamp{ sprite = p.sheet, frame = 0, x = x, y = y, true_colour = true }
-  room.clear(covered, PIXEL, WORM_BOX)
+  room.clear_shafts(covered)
   wa.sound.play(worm, LANDED[wa.random(1, 2)])
   if not theme_played then
     theme_played = true
@@ -55,7 +54,7 @@ local function place(ev)
   wa.world.set_turn_clock(PIECE_MS)
 end
 
-local sprites = { PIXEL, WORM_BOX }
+local sprites = {}
 for _, p in ipairs(PIECES) do sprites[#sprites + 1] = p.sheet end
 
 weapon.definition = {

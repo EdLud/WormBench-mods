@@ -1,5 +1,6 @@
 -- Super Tele: a teleport that also works into solid land, cutting room to arrive.
 
+local room = require("lib/make_room")
 local weapon = {}
 
 weapon.record = {
@@ -35,9 +36,7 @@ function weapon.setup()
 
   local function super_tele_arrive(worm, x, y)
     worm.x, worm.y = x, y
-    for _, rise in ipairs({ 0, 10, 22 }) do
-      wa.land.cut({ x = x, y = y - rise, shape = "circle", radius = 12 })
-    end
+    room.shaft(x, y)
   end
 
   local TELE_SOUND_PRIORITY = 3

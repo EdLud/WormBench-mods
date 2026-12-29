@@ -76,6 +76,12 @@ local function new_match(without_keys)
         if c.shape == "sprite" then
           local w, h = png_size(c.sprite)
           rectangle(c.x, c.y, w, h, nil)
+        else
+          for x = c.x // 1 - c.radius, c.x // 1 + c.radius do
+            for y = c.y // 1 - c.radius, c.y // 1 + c.radius do
+              if (x - c.x) ^ 2 + (y - c.y) ^ 2 <= c.radius ^ 2 then land[key(x, y)] = nil end
+            end
+          end
         end
       end,
     },
@@ -137,8 +143,6 @@ do
   end
   check("each key shows its own piece at its size", table.concat(names) == "IJJLLOZTTS", table.concat(names))
   check("with a sound", count(92) == 10, count(92))
-  check("the worm's box for the cut isn't sliced either",
-    toml:find('[sprites."sprites/tetris_builder/worm_box.png"]\nframes = 1', 1, true) ~= nil)
   w.weapon = "stock.bazooka"; frame(w)
   check("put away: no ghost", #drawn() == 0)
   press(w, "1")
@@ -172,30 +176,45 @@ end
 print("tetris builder: room for what it covers")
 do
   local weapon, w = new_match()
-  frame(w); press(w, "6")
+  frame(w); press(w, "6") -- the O: 440 to 559 by 240 to 359
   worms[2] = { id = 18, x = 510.5, y = 310.5, hp = 50 }
-  worms[3] = { id = 19, x = 470, y = 280, hp = 50 }
-  land[key(470, 280 + 6)] = true -- a slope reaches into this one's box
-  worms[4] = { id = 20, x = 700, y = 300, hp = 50 }
-  mines[1] = { x = 540, y = 260 }
+  worms[3] = { id = 19, x = 563, y = 280, hp = 50 } -- its middle outside, its side in the piece
+  worms[4] = { id = 20, x = 470, y = 370, hp = 50 } -- below it, its head in the piece
+  worms[5] = { id = 21, x = 700, y = 300, hp = 50 }
+  worms[6] = { id = 22, x = 460, y = 233, hp = 50 } -- standing where the piece's top will be
+  worms[7] = { id = 23, x = 530, y = 260, hp = 0 }
+  mines[1] = { x = 540, y = 345 }
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
+  local shafts, holes = {}, 0
+  for _, c in ipairs(cuts) do
+    assert(c.shape == "circle")
+    if c.radius == 12 then shafts[#shafts + 1] = ("%d,%d"):format(c.x, c.y) else holes = holes + 1 end
+  end
+  check("each worm it touches gets the Super Tele's shaft, the others nothing",
+    table.concat(shafts, " ") == "510,310 510,300 510,288 563,280 563,270 563,258 470,370 470,360 470,348",
+    table.concat(shafts, " "))
   local buried = 0
-  for _, c in ipairs({ worms[2], worms[3] }) do
-    for x = c.x // 1 - 4, c.x // 1 + 5 do
-      for y = c.y // 1 - 13, c.y // 1 + 6 do
+  for _, c in ipairs({ worms[2], worms[3], worms[4] }) do
+    for x = c.x // 1 - 4, c.x // 1 + 4 do
+      for y = c.y // 1 - 9, c.y // 1 + 6 do
         if land[key(x, y)] then buried = buried + 1 end
       end
     end
   end
-  check("covered worms keep the air they had, the land that was there stays", buried == 1 and land[key(470, 286)] == true, buried)
-  check("the piece stands right beside them", land[key(504, 310)] and land[key(516, 310)] and land[key(510, 296)] and land[key(510, 317)])
-  local boxes, circles = 0, 0
-  for _, c in ipairs(cuts) do
-    if c.shape == "circle" then circles = circles + 1
-    elseif c.sprite:find("worm_box", 1, true) then boxes = boxes + 1 end
-  end
-  check("a worm all in air is cut free in one cut", boxes == 1)
-  check("four holes round the mine", circles == 4)
+  check("none of a worm's shape is left in land", buried == 0, buried)
+  check("the piece stands around the shaft", land[key(497, 310)] and land[key(523, 310)] and land[key(510, 275)] and land[key(510, 323)])
+  check("four holes round the mine", holes == 4)
+end
+
+print("tetris builder: a worm in a piece's empty corner")
+do
+  local weapon, w = new_match()
+  worms[2] = { id = 18, x = 450, y = 250, hp = 50 }
+  local stamp = wa.land.stamp
+  wa.land.stamp = function(s) stamp(s); rectangle(450, 250, 40, 60, nil) end
+  frame(w); press(w, "6")
+  weapon.definition.on_click{ worm = w, x = 500, y = 300 }
+  check("no land there, no shaft", #cuts == 0, #cuts)
 end
 
 print("tetris builder: the 1.0.0 DLL")

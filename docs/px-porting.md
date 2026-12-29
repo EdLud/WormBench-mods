@@ -1375,10 +1375,10 @@ pieces a use; the port is one with four, and a profile's Shots changes it.
   port moves the piece instead, both the one shown and the one placed.
 - **Rope, bungee, parachute and jet pack** are refused with WA's can't-fire
   sound (`mid_air = false`); PX shows a message.
-- **Room** (`lib/make_room.lua`, shared with the Shield Gun): a covered worm
-  keeps the air its box had, and a covered mine, crate or oil drum gets PX's
-  four holes. PX cuts the four holes round worms too, which also digs the
-  ground they stand on. Sentries and other scripted actors get no room.
+- **Room** (`lib/make_room.lua`, shared with the Shield Gun): a worm the piece
+  touches gets the Super Tele's shaft (24 pixels wide, 46 high), and a covered
+  mine, crate or oil drum gets PX's four holes. PX cuts the four holes round
+  worms too. Sentries and other scripted actors get no room.
 
 ## Weap/Util Crate and Die
 
