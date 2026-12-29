@@ -83,6 +83,14 @@ diagnostics = true
     def index(self):
         return tomllib.loads((self.site / "downloads/packs/index.toml").read_text())
 
+    def test_a_notice_comes_before_the_date(self):
+        self.build()
+        self.assertRegex(self.index()["generated"], r"^\d{4}-\d\d-\d\dT[\d:]+Z$")
+        self.write("catalogue.toml", 'schema = 1\nnotice = "Get 1.1: https://a/b.zip"\npacks = ["pack"]\nprofiles = ["pack/profiles/Published.toml"]\n')
+        self.commit()
+        self.build()
+        self.assertRegex(self.index()["generated"], r"^Get 1\.1: https://a/b\.zip, \d{4}-\d\d-\d\dT[\d:]+Z$")
+
     def test_only_selected_profiles_and_public_components_are_staged(self):
         with tempfile.TemporaryDirectory() as temp:
             staged = publisher.stage_public(temp) / "pack"

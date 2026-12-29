@@ -1,5 +1,7 @@
 # The player catalogue, distinct from the developer examples in this repository.
 schema = 1
+# Shown with the date after Check online, in 1.0.0 too: where to get WormBench.
+notice = "WormBench 1.1: https://github.com/EdLud/WormBench/releases/download/20261229-v1.1.0/wkLua.zip"
 packs = [
   "sdk",
   "px",
