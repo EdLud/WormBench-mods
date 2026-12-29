@@ -593,7 +593,7 @@ entry = "features/map_scripts.lua"
 id = "core.map_lights"
 type = "feature"
 name = "Map lights"
-description = "Places the lights and dark spots a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places lights and dark spots."
 entry = "features/map_lights.lua"
 
 [[components.map_objects]]
@@ -613,7 +613,7 @@ layers = [{ glow = 0x70FFF3D0 }]
 id = "core.darkness"
 label = "Dark spot"
 category = "Light"
-description = "A dark circle, rectangle or outline, with or without the fog of war."
+description = "A dark circle, rectangle or outline, with or without FOW."
 params = [
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "circle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make. A circle darkens through the fog of war's own shading; the others are drawn dark over the area." },
   { key = "radius", type = "radius", label = "Radius", default = 150, min = 10, max = 700 },
@@ -630,14 +630,14 @@ layers = [{ fill = 0xFF000000, alpha = "strength" }]
 id = "core.map_spawns"
 type = "feature"
 name = "Spawn zones"
-description = "Places each team's worms in the spawn zones a map puts on it. A map with spawn zones adds it automatically."
+description = "Spawn zones"
 entry = "features/map_spawns.lua"
 
 [[components.map_objects]]
 id = "core.spawn_zone"
 label = "Spawn zone"
 category = "Zones"
-description = "Where a team colour's worms start, side by side on its floor; Manual Worm Placement is off on a map with one."
+description = "Spawn Zone"
 places_worms = true
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
@@ -661,7 +661,7 @@ layers = [
 id = "core.respawn"
 type = "feature"
 name = "Respawn"
-description = "Dead worms come back after a few turns, in their team colour's respawn zone or where they started. A team with no worm left sits out until one is back. A map with respawn zones adds it automatically."
+description = "Respawn zones: Dead worms come back, optionally after a few turns."
 entry = "features/respawn.lua"
 credits = "Respawn zones by reddaz"
 
@@ -678,7 +678,7 @@ description = "How many of its team's turns a dead worm sits out. 0 brings it ba
 id = "core.respawn_point"
 label = "Respawn zone"
 category = "Zones"
-description = "Where a team colour's dead worms come back, on its floor. A colour without a respawn zone comes back where its worms started."
+description = "Respawn Zone"
 params = [
   { key = "size", type = "area", label = "Size", default = [120, 80], min = 20, max = 20000 },
   { key = "team", type = "choice", label = "Team", choices = ["All", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "All", description = "The team colour that comes back here. Several zones of one colour share its worms; All takes every colour that has no zone." },
@@ -703,14 +703,14 @@ layers = [
 id = "core.map_clearers"
 type = "feature"
 name = "Object clearers"
-description = "Keeps the areas a map marks clear of hazards at the start, before its spawn zones place worms there. A map with object clearers adds it automatically."
+description = "Keeps the areas a map marks clear of hazards at the start. (Useful in combination with spawn zones)"
 entry = "features/map_clearers.lua"
 
 [[components.map_objects]]
 id = "core.object_clearer"
 label = "Object clearer"
 category = "Zones"
-description = "An area nothing hazardous starts in: the scheme's mines and oil drums there are removed before the spawn zones place worms, and the map's own hazards, sentries and bees aren't placed there. Draw one over a spawn zone, down to its floor, to keep its worms clear of mines."
+description = "Keeps the areas a map marks clear of hazards at the start. (Useful in combination with spawn zones)"
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make." },
@@ -731,14 +731,14 @@ layers = [{ fill = 0x40FFA030, behind = true }]
 id = "core.map_indestructible"
 type = "feature"
 name = "Indestructible zones"
-description = "Keeps the land in the indestructible zones a map puts on it from being destroyed. A map with indestructible zones adds it automatically."
+description = "Indestructible zones"
 entry = "features/map_indestructible.lua"
 
 [[components.map_objects]]
 id = "core.indestructible_zone"
 label = "Indestructible land"
 category = "Zones"
-description = "An area whose land can't be destroyed. Girders placed there follow their weapon's Destructible setting, and other land added during the match can still be destroyed."
+description = "Indestructible land"
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 150], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "circle", "outline"], default = "rectangle", description = "A rectangle of its size, a circle of its radius, or the outline its corners make, to follow a wall." },
@@ -754,14 +754,14 @@ layers = [{ fill = 0x60B0B0C0 }]
 id = "core.map_checkpoints"
 type = "feature"
 name = "Checkpoints"
-description = "Runs the checkpoints a map puts on it, with their respawns. A map with checkpoints adds it automatically."
+description = "Checkpoint places a gate with a number, Checkpoint respawn is where the worm is ported on loss of control and can be linked by name to a Checkpoint. The active worm will be ported back to the last checkpoint respawn on loss of control or on touching a Back to checkpoint zone."
 entry = "features/map_checkpoints.lua"
 
 [[components.map_objects]]
 id = "core.checkpoint"
 label = "Checkpoint"
 category = "Checkpoints"
-description = "A gate the turn's worm passes by touching it, in number order: blue to pass, green once passed."
+description = "Place, set its number and pick its respawn"
 params = [
   { key = "size", type = "area", label = "Size", default = [40, 160], min = 10, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["rectangle", "outline"], default = "rectangle", description = "A rectangle of its size, or the outline its corners make." },
@@ -778,7 +778,7 @@ layers = [{ fill = 0x603C8CFF, behind = true }]
 id = "core.respawn_zone"
 label = "Checkpoint respawn"
 category = "Checkpoints"
-description = "Where a worm goes back to, on the floor, when it loses control after passing a checkpoint that names this zone."
+description = "Place and set a name to link it to a Checkpoint"
 params = [
   { key = "size", type = "area", label = "Size", default = [120, 80], min = 20, max = 20000 },
   { key = "facing", type = "choice", label = "Facing", choices = ["left", "right"], default = "right", description = "Which way the worm looks when it gets here." },
@@ -791,7 +791,7 @@ layers = [{ fill = 0x403CE064, behind = true }]
 id = "core.back_to_checkpoint"
 label = "Back to checkpoint"
 category = "Checkpoints"
-description = "A glowing area that sends the turn's worm back to a checkpoint's respawn when it comes in. The worm keeps its turn."
+description = "A glowing area that sends the active worm back to a checkpoint's respawn when it touches it"
 params = [
   { key = "size", type = "area", label = "Size", default = [200, 60], min = 10, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
@@ -809,14 +809,14 @@ layers = [{ fill = 0x58B45AFF, colour = "colour", behind = true }]
 id = "core.map_crates"
 type = "feature"
 name = "Crate spawns"
-description = "Drops crates at the crate spawn points a map puts on it. A map with crate spawn points adds it automatically."
+description = "Drops crates."
 entry = "features/map_crates.lua"
 
 [[components.map_objects]]
 id = "core.crate_spawn"
 label = "Crate spawn point"
 category = "Crates"
-description = "Drops one of WA's crates here at the start of each turn, on a clock, or both."
+description = "A crate drop"
 params = [
   { key = "weapon", type = "int", label = "Weapon share", min = 0, max = 100, default = 50, description = "How often its crate is a weapon crate, against the other two shares." },
   { key = "health", type = "int", label = "Health share", min = 0, max = 100, default = 30, description = "How often its crate is a health crate, against the other two shares." },

@@ -75,14 +75,14 @@ description = "Chance that a map saw is electric, in percent."
 id = "px.saw_map"
 type = "feature"
 name = "Map saws"
-description = "Places the saws a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places saws."
 entry = "weapons/saw_map.lua"
 
 [[components.map_objects]]
 id = "px.saw"
 label = "Saw"
 category = "Hazards"
-description = "A stationary, invincible spinning blade, as Random saws places, belonging to no team."
+description = "A spinning saw blade"
 params = [
   { key = "size", type = "int", label = "Size (%)", min = 10, max = 100, default = 40, description = "Art and collision scale; 50% is the size of the Project X saw." },
   { key = "electric", type = "bool", label = "Electric", default = false },

@@ -115,7 +115,7 @@ description = "carry: the bee lifts the worm it reaches, then bursts. sting: it 
 id = "spawn.bees.map"
 type = "feature"
 name = "Map bees"
-description = "Places the bees a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "Places bees."
 entry = "features/map_bees.lua"
 credits = "bee AI by reddaz (Project X port)"
 authors = ["reddaz"]
@@ -124,7 +124,7 @@ authors = ["reddaz"]
 id = "spawn.bee"
 label = "Bee"
 category = "Bees"
-description = "A rogue bee that goes for every team. It roams about its place, patrols a route, or carries the worm whose turn it is to a drop point and flies back, finding its way through the widest gaps in the land."
+description = "A bee that attacks every team"
 params = [
   { key = "mode", type = "choice", label = "Mode", choices = ["roam", "patrol", "carry"], default = "roam", description = "roam: it flies about its place and goes for worms that come near. patrol: it flies from point to point, goes for worms that come near and then flies back to its route. carry: it waits at its place, takes the worm whose turn it is to its drop point when that worm comes near, then flies back. The turn clock stops while the worm is carried." },
   { key = "route", type = "path", label = "Patrol points", when = { mode = "patrol" }, description = "Where it flies, in order, starting from its place." },

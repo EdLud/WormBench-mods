@@ -1050,7 +1050,7 @@ type = "feature"
 name = "Kill the King"
 authors = ["Danylo"]
 credits = "improved by 0rang3, ported by reddaz"
-description = "The attackers must destroy the defenders' King before their time runs out. The map places the Kings."
+description = "Place a king to activate the KTK rules"
 entry = "components/kill_the_king.lua"
 conflicts = ["px.auto_ktk"]
 # The map sets these on its Kings; a profile that still sets one loads without it.
@@ -1064,7 +1064,7 @@ deprecated_options = [
 id = "px.king"
 label = "King"
 category = "Rules"
-description = "The defenders' King: placing one plays Kill the King. The attackers lose if it still stands when their time runs out; the defenders lose when it falls."
+description = "The King for KTK"
 params = [
   { key = "defenders", type = "choice", label = "Defenders", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Blue", description = "The team colour this King belongs to: its cap's colour." },
   { key = "attackers", type = "choice", label = "Attackers", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour that must destroy it." },
@@ -1131,7 +1131,7 @@ id = "ctf.control"
 type = "feature"
 name = "Capture the Flag"
 credits = "rules from Project X's CTF and wkFOW, flag from wkFOW"
-description = "Bring a flag to your own base. The map places the flags and the bases. A team's flag plays by Project X's rules, the neutral flag by wkFOW's."
+description = "place 2 flags and 2 bases to activate Capture the Flag"
 entry = "components/capture_the_flag.lua"
 conflicts = ["ktk.control", "px.auto_ktk"]
 
@@ -1139,7 +1139,7 @@ conflicts = ["ktk.control", "px.auto_ktk"]
 id = "px.flag"
 label = "Flag"
 category = "Rules"
-description = "A flag: placing one plays Capture the Flag. It stands on the floor under its place. A team's flag is taken by touching it, and its own team sends it home by touching it once dropped. A carrier scores in a base of its colour while its own flag is at home, and the flag's team loses. The neutral flag is taken only by the worm whose turn it is, even from its carrier, and bringing it to your base wins."
+description = "A flag for CTF"
 params = [
   { key = "team", type = "choice", label = "Team", choices = ["Neutral", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour whose flag it is, or Neutral for a flag that belongs to no one." },
 ]
@@ -1161,7 +1161,7 @@ layers = [
 id = "px.flag_base"
 label = "Flag base"
 category = "Rules"
-description = "Where a team colour scores: a carrier of that colour brings a flag here. It glows in its colour, and dims while that colour can't score because its own flag is away."
+description = "A base for CTF"
 params = [
   { key = "team", type = "choice", label = "Team", choices = ["Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Red", description = "The team colour that scores here." },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make." },
@@ -1414,7 +1414,7 @@ description = "Turrets aim where a moving target will be when the shot lands, no
 id = "px.map_objects"
 type = "feature"
 name = "Map objects"
-description = "Places the sentries, turrets, oil drums, magnets, mines, flames, ladders, trampolines, portals, teleports and zones a map puts on it. A map that has some plays with this on its own, so there's no need to select it."
+description = "sentries, turrets, oil drums, magnets, mines, flames, ladders, trampolines, portals, teleports and zones"
 entry = "components/map_objects.lua"
 before_weapons = true
 # A map's nuke drum fires the Nuke Rocket's rockets, placed or not.
@@ -1424,7 +1424,7 @@ launches = ["px.nuke_rocket"]
 id = "px.sentry"
 label = "Sentry"
 category = "Hazards"
-description = "A neutral grey sentry or turret that fires at every team, or at one team colour."
+description = "A neutral grey sentry"
 params = [
   { key = "kind", type = "choice", label = "Kind", choices = ["Sentry Gun", "Sentry Laser", "Petrol Turret", "Flame Turret", "Mine Turret", "Auto Ballista"], default = "Sentry Gun" },
   { key = "facing", type = "choice", label = "Facing", choices = ["middle", "left", "right"], default = "middle", description = "Which way it looks before it finds a target; middle looks toward the middle of the map." },
@@ -1470,7 +1470,7 @@ layers = [
 id = "px.oil_drum"
 label = "Oil drum"
 category = "Hazards"
-description = "An oil drum of the kind picked here: one of Project X's, or a Black Hole or Bee drum. It bursts as that kind does."
+description = "An oil drum"
 params = [
   { key = "kind", type = "choice", label = "Kind", choices = ["Explosive", "Napalm", "Nuke", "Cluster", "Ice", "Electric", "Mines", "Teleport", "Black Hole", "Bee"], default = "Explosive" },
 ]
@@ -1494,7 +1494,7 @@ layers = [
 id = "px.magnet"
 label = "Magnet"
 category = "Hazards"
-description = "An Electromagnet no team owns: it pulls or pushes mines and missiles. Blasts can destroy it."
+description = "An Electromagnet"
 params = [
   { key = "polarity", type = "choice", label = "Polarity", choices = ["attract", "repel"], default = "attract" },
   { key = "cycles", type = "int", label = "Turn cycles of power", min = 0, max = 100, default = 0, description = "A cycle ends when every team has had a turn. After this many it loses its power; 0 keeps it on." },
@@ -1513,7 +1513,7 @@ layers = [
 id = "px.mine"
 label = "Mine"
 category = "Hazards"
-description = "A mine no team laid. It can be friendly to one team colour, and electric as the Electric Mine is."
+description = "A mine"
 params = [
   { key = "friendly", type = "choice", label = "Friendly to", choices = ["Nobody", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Nobody", description = "Worms of this colour walk past it and every other worm sets it off, as with the Friendly Mine. It glows in that colour." },
   { key = "electric", type = "bool", label = "Electric", default = false, description = "It bursts as the Electric Mine does: it tazes the worms it hits and arcs to the mines nearby." },
@@ -1539,7 +1539,7 @@ layers = [
 id = "px.flame"
 label = "Flame"
 category = "Hazards"
-description = "Drops one flame at its place again and again, a flame of the short-lived kind the Flamethrower, a Napalm Strike and a burst oil drum leave. It hurts worms as WA's fire does and never spreads. It burns only while the turn clock counts down, so WA never waits on it between turns. Place it in the open, not in land."
+description = "Drops one flame"
 params = [
   { key = "gap_min", type = "int", label = "Shortest gap (ms)", min = 20, max = 600000, default = 1000, description = "Each flame comes a random time after the last, from the shortest gap to the longest." },
   { key = "gap_max", type = "int", label = "Longest gap (ms)", min = 0, max = 600000, default = 0, description = "0 makes every gap the shortest one, for a steady flame. A longest gap below the shortest drops no flames." },
@@ -1558,7 +1558,7 @@ layers = [
 id = "px.ladder"
 label = "Ladder"
 category = "Props"
-description = "A Siege Ladder no team owns, its foot on its place, as tall as you drag it. Worms climb it, hang on it and stand on its top, as on a Siege Ladder."
+description = "Siege Ladder, extendable"
 params = [
   { key = "length", type = "length", label = "Length", angle = 270, step = 12, min = 24, max = 2400, default = 120, description = "How tall it is from its foot up, a rung every 12 pixels. Drag the handle at its top. A Siege Ladder is 120." },
   { key = "hangs", type = "bool", label = "Hangs", default = false, description = "It stays where it's placed, even in the air. Off, it stands on the land under it and falls if that land is blown away." },
@@ -1573,7 +1573,7 @@ layers = [{ sprite = "sprites/siege_ladder/rungs.png", y = -4, repeat = "length"
 id = "px.trampoline"
 label = "Trampoline"
 category = "Props"
-description = "A Trampoline no team owns, standing on its place. It throws worms, missiles and mines back up, as the weapon's does."
+description = "A Trampoline"
 params = [
   { key = "breakable", type = "bool", label = "Breakable", default = true, description = "Blasts and shots break it, as they break a thrown Trampoline." },
 ]
@@ -1586,7 +1586,7 @@ layers = [{ sprite = "sprites/trampoline/tramp.png", y = -8 }]
 id = "px.portal"
 label = "Portal"
 category = "Portals"
-description = "One end of a pair of portals, always open: whatever goes in comes out of its partner. The first of a pair is orange, the other blue."
+description = "One end of a pair of portals, link them by name"
 params = [
   { key = "link", type = "object", label = "Partner", of = ["px.portal"], description = "The portal at the other end." },
   { key = "facing", type = "angle", label = "Facing", default = 270, description = "Which way it opens, out of the land it sits on: 270 up from a floor, 90 down from a ceiling, 0 right out of a wall's right side." },
@@ -1596,7 +1596,7 @@ params = [
 id = "px.teleport"
 label = "Teleport"
 category = "Portals"
-description = "An area that sends the worm whose turn it is to another teleport, shown by a faint shine on the floor, ceiling or wall beside it. Several teleports can send to one."
+description = "One end of a pair of alternative portals, link them by name"
 params = [
   { key = "link", type = "object", label = "Sends to", of = ["px.teleport"], description = "The teleport a worm comes out of. Left empty, it sends back to the last teleport on the map that sends to this one." },
   { key = "size", type = "area", label = "Size", default = [40, 20], min = 4, max = 2000, description = "A worm goes through when its middle comes in." },
@@ -1622,7 +1622,7 @@ layers = [
 id = "px.gravity_zone"
 label = "Gravity zone"
 category = "Zones"
-description = "A blue area where worms in the air, missiles and mines fall slower, or faster when its gravity is above 100%."
+description = "A blue area with higher or lower gravity"
 params = [
   { key = "size", type = "area", label = "Size", default = [300, 300], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
@@ -1638,7 +1638,7 @@ layers = [{ fill = 0x383A7BFF, behind = true }]
 id = "px.wind_zone"
 label = "Wind zone"
 category = "Zones"
-description = "An area of wind that pushes worms in the air, missiles and mines its way, drawn as streaks of air."
+description = "An area of wind that pushes worms in the air"
 params = [
   { key = "size", type = "area", label = "Size", default = [400, 200], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
@@ -1655,7 +1655,7 @@ layers = [{ streaks = 0xC8FFFFFF, along = "direction", behind = true }]
 id = "px.damage_zone"
 label = "Damage zone"
 category = "Zones"
-description = "A glowing area that hurts a worm and throws it out when it comes in. It throws a set number of times a turn, then rests until the next turn. Crates that touch it burst."
+description = "A glowing area that hurts a worm and throws it out when it comes in."
 params = [
   { key = "size", type = "area", label = "Size", default = [200, 100], min = 20, max = 20000 },
   { key = "shape", type = "choice", label = "Shape", choices = ["circle", "rectangle", "outline"], default = "rectangle", description = "A circle of its radius, a rectangle of its size, or the outline its corners make, to follow a cavern." },
