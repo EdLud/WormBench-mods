@@ -87,6 +87,7 @@ local function new_match(without_keys)
     },
   }
   drawn = dofile(root .. "../tests/draw_mock.lua")(wa, root)
+  package.loaded["lib/builder_rules"] = nil
   package.loaded["lib/make_room"], package.loaded["lib/weapon_hint"] = nil, {
     register = function(id, reader) assert(id == ID); hint = reader end,
   }
@@ -120,13 +121,13 @@ end
 print("tetris builder: pieces, keys and the ghost")
 do
   local _, w = new_match()
-  check("1 to 0 are watched", table.concat(watched) == "1234567890", table.concat(watched))
+  check("1 to 7 and Shift are watched", table.concat(watched) == "1234567shift", table.concat(watched))
   check("nothing drawn before the weapon is out", #drawn() == 0)
   frame(w)
   local manifest = assert(io.open(root .. "mod.toml", "rb")); local toml = manifest:read("a"); manifest:close()
   local names = {}
   local seen = {}
-  for k in ("1234567890"):gmatch(".") do
+  for k in ("1234567"):gmatch(".") do
     press(w, k)
     local quads = drawn()
     assert(#quads == 1, "one ghost")
@@ -141,22 +142,80 @@ do
     seen[q.sprite] = true
     names[#names + 1] = hint():match("Piece: (%u)")
   end
-  check("each key shows its own piece at its size", table.concat(names) == "IJJLLOZTTS", table.concat(names))
-  check("with a sound", count(92) == 10, count(92))
+  check("each key shows its own piece at its size", table.concat(names) == "IJLOSTZ", table.concat(names))
+  check("with a sound", count(92) == 7, count(92))
   w.weapon = "stock.bazooka"; frame(w)
   check("put away: no ghost", #drawn() == 0)
   press(w, "1")
-  check("and the keys choose nothing", hint():match("Piece: (%u)") == "S" and count(92) == 10)
+  check("and the keys choose nothing", hint():match("Piece: (%u)") == "Z" and count(92) == 7)
+end
+
+print("tetris builder: Shift turns the piece")
+do
+  local weapon, w = new_match()
+  frame(w)
+  local WAYS = { I = 2, J = 4, L = 4, O = 1, S = 2, T = 4, Z = 2 }
+  for k in ("1234567"):gmatch(".") do
+    press(w, k)
+    local name = hint():match("Piece: (%u)")
+    local first = drawn()[1]
+    local fw, fh = png_size(first.sprite)
+    local seen = { [first.sprite] = true }
+    for turn = 1, WAYS[name] - 1 do
+      press(w, "shift")
+      local q = drawn()[1]
+      local pw, ph = png_size(q.sprite)
+      assert(not seen[q.sprite], name .. ": a new way round")
+      seen[q.sprite] = true
+      assert(turn % 2 == 0 and pw == fw and ph == fh or turn % 2 == 1 and pw == fh and ph == fw, name .. ": turned")
+      assert(q.points[2][1] - q.points[1][1] == pw and q.points[3][2] - q.points[2][2] == ph, name .. ": at its own size")
+    end
+    press(w, "shift")
+    assert(drawn()[1].sprite == first.sprite, name .. ": back round to the first")
+  end
+  check("each piece goes round and comes back", true)
+  press(w, "2"); press(w, "shift")
+  weapon.definition.on_click{ worm = w, x = 500, y = 300 }
+  check("a turned piece is placed as shown", stamps[1].sprite:find("/j_1.png", 1, true) ~= nil, stamps[1].sprite)
+  frame(w)
+  check("and stays that way round for the next", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil)
+  press(w, "3")
+  check("another piece comes up its first way round", drawn()[1].sprite:find("/l_0.png", 1, true) ~= nil)
+end
+
+print("tetris builder: a rule set's half and pieces")
+do
+  local weapon, w = new_match()
+  local rules = require("lib/builder_rules")
+  w.shots, w.shots_used = 4, 0
+  frame(w)
+  check("without a rule set the Shots setting counts", w.shots == 4)
+  rules.own_half, rules.pieces = true, 5
+  frame(w)
+  check("the rule set's pieces per use", w.shots == 5)
+  w.shots, w.shots_used = 5, 2; rules.pieces = 4; frame(w)
+  check("not changed once the use is under way", w.shots == 5)
+  press(w, "4")
+  cursor.x = 1500; frame(w)
+  check("from the left half the piece stops at the middle", drawn()[1].points[2][1] == LEVEL.w / 2, drawn()[1].points[2][1])
+  w.shots_used = 3; frame(w)
+  weapon.definition.on_click{ worm = w, x = 1500, y = 300 }
+  check("and is placed there", stamps[1].x == LEVEL.w / 2 - 60, stamps[1].x)
+  w.x = 1800; cursor.x = 100; frame(w)
+  check("from the right half too", drawn()[1].points[1][1] == LEVEL.w / 2)
+  w.shots_used = 4; frame(w)
+  weapon.definition.on_click{ worm = w, x = 100, y = 300 }
+  check("placed there as well", stamps[2].x == LEVEL.w / 2 + 60)
 end
 
 print("tetris builder: clicks")
 do
   local weapon, w = new_match()
-  frame(w); press(w, "6")
+  frame(w); press(w, "4")
   weapon.definition.on_click{ worm = w, x = 500.7, y = 300.2 }
   local s = stamps[1]
   check("drawn into the land centred on the click, in its own colours",
-    s.sprite:find("/o.png", 1, true) and s.x == 500 and s.y == 300 and s.true_colour == true)
+    s.sprite:find("/o_0.png", 1, true) and s.x == 500 and s.y == 300 and s.true_colour == true)
   check("ten seconds for the next piece", clock == 10000)
   check("it lands with the theme", count("sounds/tetris_builder/landed_1.wav") == 1 and count("sounds/tetris_builder/theme.wav") == 1)
   weapon.definition.on_click{ worm = w, x = 500, y = 420 }
@@ -173,10 +232,30 @@ do
   check("and the theme again", count("sounds/tetris_builder/theme.wav") == 2)
 end
 
+print("tetris builder: WA fires a while after the click")
+do
+  local weapon, w = new_match()
+  w.shots, w.shots_used = 5, 0
+  frame(w); press(w, "2"); press(w, "shift")
+  w.shots_used = 1; frame(w) -- the click counts
+  press(w, "5")
+  check("the next piece is up at once", drawn()[1].sprite:find("/s_0.png", 1, true) ~= nil)
+  weapon.definition.on_click{ worm = w, x = 500, y = 300 }
+  check("the piece lands as it was at the click", stamps[1].sprite:find("/j_1.png", 1, true) ~= nil, stamps[1].sprite)
+  w.shots_used = 2; frame(w); press(w, "shift")
+  weapon.definition.on_click{ worm = w, x = 700, y = 300 }
+  check("the next one too", stamps[2].sprite:find("/s_0.png", 1, true) ~= nil, stamps[2].sprite)
+  w.shots_used = 3; frame(w); press(w, "7")
+  for _, f in ipairs(handlers.turn_end) do f() end
+  w.shots_used = 0; frame(w); w.shots_used = 1; frame(w)
+  weapon.definition.on_click{ worm = w, x = 500, y = 500 }
+  check("a click from the last turn is forgotten", stamps[3].sprite:find("/i_0.png", 1, true) ~= nil, stamps[3].sprite)
+end
+
 print("tetris builder: room for what it covers")
 do
   local weapon, w = new_match()
-  frame(w); press(w, "6") -- the O: 440 to 559 by 240 to 359
+  frame(w); press(w, "4") -- the O: 440 to 559 by 240 to 359
   worms[2] = { id = 18, x = 510.5, y = 310.5, hp = 50 }
   worms[3] = { id = 19, x = 563, y = 280, hp = 50 } -- its middle outside, its side in the piece
   worms[4] = { id = 20, x = 470, y = 370, hp = 50 } -- below it, its head in the piece
@@ -212,7 +291,7 @@ do
   worms[2] = { id = 18, x = 450, y = 250, hp = 50 }
   local stamp = wa.land.stamp
   wa.land.stamp = function(s) stamp(s); rectangle(450, 250, 40, 60, nil) end
-  frame(w); press(w, "6")
+  frame(w); press(w, "4")
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
   check("no land there, no shaft", #cuts == 0, #cuts)
 end
@@ -223,5 +302,5 @@ do
   frame(w)
   check("without key watching it places the first piece", hint() == "Piece: I")
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
-  check("and still works", stamps[1].sprite:find("/i.png", 1, true) ~= nil)
+  check("and still works", stamps[1].sprite:find("/i_0.png", 1, true) ~= nil)
 end

@@ -1,0 +1,651 @@
+# WormBench profile "BYO Fort": made in the mod loader; safe to edit by hand.
+description = "Build Your Own Fort by 0rang3: start with Tetris pieces on your half of the map, then fight across the line. Best on a map with two empty halves."
+features = ["byo_fort.rules", "core.utilities"]
+
+[options."core.utilities"]
+ex_turn_side = true
+fast_aim = true
+live_hp = true
+
+[options."px.security_grenade"]
+rings = 2
+
+[scheme]
+blood = true
+display_total_round_time = true
+editor_marker = 137
+hazards = 48
+mine_delay = "random"
+round_time = 12
+sudden_death = "nothing"
+super_weapons = false
+team_weapons = false
+turn_time = 30
+utility_crate_weight = 0
+weapon_crate_weight = 100
+worm_energy = 111
+
+[weapon_settings."px.3_girder_pack"]
+ammo = 0
+crate_pct = 3.0
+delay = 1
+
+[weapon_settings."px.antifire_suit"]
+ammo = 1
+crate_pct = 7.0
+delay = 4
+
+[weapon_settings."px.armor_vest"]
+ammo = 1
+crate_pct = 5.0
+delay = 4
+
+[weapon_settings."px.barrel_launcher"]
+after_use = "retreat"
+ammo = 1
+crate_pct = 5.0
+delay = 4
+
+[weapon_settings."px.bible_launcher"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.burning_sheep_launcher"]
+ammo = 0
+crate_pct = 8.0
+delay = 1
+
+[weapon_settings."px.chilli_bomb"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.dice_of_doom"]
+ammo = 0
+crate_pct = 1.0
+delay = 1
+
+[weapon_settings."px.double_bazooka"]
+ammo = 0
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."px.electric_grenade"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.electromagnet"]
+ammo = 0
+crate_pct = 8.0
+delay = 1
+
+[weapon_settings."px.extra_weapons.ether_balloon"]
+after_use = "continue"
+ammo = 1
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."px.extra_weapons.fiery_grenade"]
+ammo = 2
+crate_pct = 8.0
+delay = 2
+
+[weapon_settings."px.fan"]
+ammo = 0
+crate_pct = 3.0
+delay = 1
+
+[weapon_settings."px.health_zone"]
+after_use = "continue"
+ammo = 1
+crate_pct = 7.0
+delay = 4
+
+[weapon_settings."px.hellish_hand_grenade"]
+ammo = 0
+crate_pct = 5.0
+delay = 4
+
+[weapon_settings."px.ice_arrow"]
+ammo = 0
+crate_pct = 3.0
+delay = 1
+
+[weapon_settings."px.igniter"]
+ammo = 0
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."px.javelin"]
+after_use = "continue"
+ammo = 3
+crate_collect = 3
+crate_pct = 8.0
+delay = 1
+
+[weapon_settings."px.magnetic_missile"]
+after_use = "retreat"
+ammo = 2
+crate_pct = 8.0
+delay = 1
+
+[weapon_settings."px.medkit"]
+ammo = 2
+crate_pct = 7.0
+delay = 4
+
+[weapon_settings."px.mind_control"]
+ammo = 0
+crate_pct = 2.0
+delay = 1
+
+[weapon_settings."px.mine_launcher"]
+after_use = "retreat"
+ammo = 2
+crate_pct = 10.0
+delay = 2
+
+[weapon_settings."px.multi_bolt"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.personal_invisibility"]
+ammo = 0
+crate_pct = 2.0
+delay = 1
+
+[weapon_settings."px.poison_grenade"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.security_grenade"]
+ammo = 1
+crate_pct = 10.0
+delay = 4
+
+[weapon_settings."px.sticky_bomb"]
+ammo = 1
+crate_pct = 10.0
+delay = 4
+
+[weapon_settings."px.tetris_builder"]
+ammo = 2
+crate_pct = 0.0
+delay = 0
+shots = 5
+
+[weapon_settings."px.thrown_dynamite"]
+ammo = 0
+crate_pct = 8.0
+delay = 1
+
+[weapon_settings."px.thrown_ming_vase"]
+ammo = 0
+crate_pct = 5.0
+delay = 2
+
+[weapon_settings."px.toxic_grenade"]
+ammo = 0
+crate_pct = 5.0
+delay = 1
+
+[weapon_settings."px.trampoline"]
+ammo = 2
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."px.valyrian_fire"]
+ammo = 0
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."px.weapon_crate"]
+after_use = "continue"
+ammo = 1
+crate_collect = 2
+crate_pct = 3.0
+delay = 2
+
+[weapon_settings."px.windy_cluster"]
+ammo = 0
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."stock.air_strike"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.baseball_bat"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.bazooka"]
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."stock.blow_torch"]
+after_use = "retreat"
+ammo = -1
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."stock.bungee"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."stock.cluster_bomb"]
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."stock.crate_shower"]
+crate_pct = 0.0
+
+[weapon_settings."stock.crate_spy"]
+crate_pct = 0.0
+
+[weapon_settings."stock.damage_x2"]
+crate_pct = 0.0
+
+[weapon_settings."stock.double_turn_time"]
+crate_pct = 1.0
+crate_type = "weapon"
+
+[weapon_settings."stock.fast_walk"]
+ammo = -1
+auto_use = true
+crate_pct = 0.0
+delay = -1
+donor_card = false
+
+[weapon_settings."stock.fire_punch"]
+crate_pct = 0.0
+delay = 1
+power = 14
+
+[weapon_settings."stock.girder"]
+after_use = "continue"
+ammo = 1
+crate_pct = 5.0
+delay = 0
+
+[weapon_settings."stock.grenade"]
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."stock.holy_grenade"]
+ammo = 2
+crate_pct = 10.0
+delay = 4
+
+[weapon_settings."stock.kamikaze"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.low_gravity"]
+ammo = 2
+crate_pct = 7.0
+crate_type = "weapon"
+delay = 1
+
+[weapon_settings."stock.mail_strike"]
+ammo = 0
+crate_pct = 0.0
+
+[weapon_settings."stock.mine_strike"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mole_squadron"]
+crate_pct = 0.0
+
+[weapon_settings."stock.mortar"]
+ammo = 2
+crate_pct = 10.0
+delay = 1
+
+[weapon_settings."stock.napalm_strike"]
+ammo = 0
+crate_pct = 0.0
+delay = 0
+
+[weapon_settings."stock.ninja_rope"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."stock.old_woman"]
+delay = 4
+
+[weapon_settings."stock.parachute"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."stock.petrol_bomb"]
+ammo = 4
+crate_pct = 10.0
+delay = 3
+
+[weapon_settings."stock.pneumatic_drill"]
+after_use = "retreat"
+ammo = -1
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."stock.prod"]
+after_use = "continue"
+crate_pct = 0.0
+delay = 1
+
+[weapon_settings."stock.select_worm"]
+crate_pct = 3.0
+
+[weapon_settings."stock.suicide_bomber"]
+crate_pct = 0.0
+
+[weapon_settings."stock.teleport"]
+ammo = -1
+crate_pct = 0.0
+
+[weapon_settings."utilities.bullet_time"]
+crate_pct = 5.0
+crate_type = "weapon"
+
+[weapons."px.3_girder_pack"]
+column = 5
+row = "F7"
+
+[weapons."px.antifire_suit"]
+column = 3
+row = "F11"
+
+[weapons."px.armor_vest"]
+column = 4
+row = "F11"
+
+[weapons."px.barrel_launcher"]
+column = 5
+row = "F1"
+
+[weapons."px.bible_launcher"]
+column = 4
+row = "F9"
+
+[weapons."px.burning_sheep_launcher"]
+column = 3
+row = "F1"
+
+[weapons."px.chilli_bomb"]
+column = 5
+row = "F2"
+
+[weapons."px.dice_of_doom"]
+column = 5
+row = "F5"
+
+[weapons."px.double_bazooka"]
+column = 1
+row = "F9"
+
+[weapons."px.electric_grenade"]
+column = 3
+row = "F3"
+
+[weapons."px.electromagnet"]
+column = 3
+row = "F5"
+
+[weapons."px.extra_weapons.ether_balloon"]
+column = 3
+row = "F10"
+
+[weapons."px.extra_weapons.fiery_grenade"]
+column = 4
+row = "F2"
+
+[weapons."px.fan"]
+column = 4
+row = "F5"
+
+[weapons."px.health_zone"]
+column = 1
+row = "F11"
+
+[weapons."px.hellish_hand_grenade"]
+column = 5
+row = "F10"
+
+[weapons."px.ice_arrow"]
+column = 4
+row = "F12"
+
+[weapons."px.igniter"]
+column = 4
+row = "F10"
+
+[weapons."px.javelin"]
+column = 2
+row = "F4"
+
+[weapons."px.magnetic_missile"]
+column = 2
+row = "F5"
+
+[weapons."px.medkit"]
+column = 2
+row = "F11"
+
+[weapons."px.mind_control"]
+column = 5
+row = "F11"
+
+[weapons."px.mine_launcher"]
+column = 4
+row = "F1"
+
+[weapons."px.multi_bolt"]
+column = 2
+row = "F9"
+
+[weapons."px.personal_invisibility"]
+column = 5
+row = "F8"
+
+[weapons."px.poison_grenade"]
+column = 5
+row = "F3"
+
+[weapons."px.security_grenade"]
+column = 2
+row = "F3"
+
+[weapons."px.sticky_bomb"]
+column = 1
+row = "F3"
+
+[weapons."px.tetris_builder"]
+column = 4
+row = "F7"
+
+[weapons."px.thrown_dynamite"]
+column = 1
+row = "F5"
+
+[weapons."px.thrown_ming_vase"]
+column = 5
+row = "F9"
+
+[weapons."px.toxic_grenade"]
+column = 4
+row = "F3"
+
+[weapons."px.trampoline"]
+column = 4
+row = "utility"
+
+[weapons."px.valyrian_fire"]
+column = 2
+row = "F10"
+
+[weapons."px.weapon_crate"]
+column = 5
+row = "F12"
+
+[weapons."px.windy_cluster"]
+column = 3
+row = "F2"
+
+[weapons."stock.air_strike"]
+column = 1
+row = "F6"
+
+[weapons."stock.armageddon"]
+column = 9
+row = "F11"
+
+[weapons."stock.baseball_bat"]
+column = 7
+row = "F7"
+
+[weapons."stock.bazooka"]
+column = 1
+row = "F1"
+
+[weapons."stock.blow_torch"]
+column = 1
+row = "F7"
+
+[weapons."stock.bungee"]
+column = 2
+row = "F8"
+
+[weapons."stock.cluster_bomb"]
+column = 2
+row = "F2"
+
+[weapons."stock.crate_shower"]
+column = 9
+row = "utility"
+
+[weapons."stock.crate_spy"]
+column = 7
+row = "utility"
+
+[weapons."stock.damage_x2"]
+column = 6
+row = "utility"
+
+[weapons."stock.double_turn_time"]
+column = 8
+row = "utility"
+
+[weapons."stock.fast_walk"]
+column = 3
+row = "utility"
+
+[weapons."stock.fire_punch"]
+column = 1
+row = "F4"
+
+[weapons."stock.girder"]
+column = 3
+row = "F7"
+
+[weapons."stock.grenade"]
+column = 1
+row = "F2"
+
+[weapons."stock.holy_grenade"]
+column = 3
+row = "F9"
+
+[weapons."stock.jet_pack"]
+column = 1
+row = "utility"
+
+[weapons."stock.kamikaze"]
+column = 7
+row = "F4"
+
+[weapons."stock.low_gravity"]
+column = 2
+row = "utility"
+
+[weapons."stock.mail_strike"]
+column = 7
+row = "F6"
+
+[weapons."stock.mine_strike"]
+column = 4
+row = "F6"
+
+[weapons."stock.mole_bomb"]
+column = 7
+row = "F5"
+
+[weapons."stock.mole_squadron"]
+column = 5
+row = "F6"
+
+[weapons."stock.mortar"]
+column = 2
+row = "F1"
+
+[weapons."stock.napalm_strike"]
+column = 2
+row = "F6"
+
+[weapons."stock.ninja_rope"]
+column = 1
+row = "F8"
+
+[weapons."stock.nuclear_test"]
+column = 8
+row = "F11"
+
+[weapons."stock.old_woman"]
+column = 7
+row = "F11"
+
+[weapons."stock.parachute"]
+column = 3
+row = "F8"
+
+[weapons."stock.petrol_bomb"]
+column = 1
+row = "F10"
+
+[weapons."stock.pneumatic_drill"]
+column = 2
+row = "F7"
+
+[weapons."stock.prod"]
+column = 5
+row = "F4"
+
+[weapons."stock.select_worm"]
+column = 3
+row = "F12"
+
+[weapons."stock.skip_go"]
+column = 1
+row = "F12"
+
+[weapons."stock.suicide_bomber"]
+column = 8
+row = "F4"
+
+[weapons."stock.surrender"]
+column = 2
+row = "F12"
+
+[weapons."stock.teleport"]
+column = 4
+row = "F8"
+
+[weapons."utilities.bullet_time"]
+column = 5
+row = "utility"

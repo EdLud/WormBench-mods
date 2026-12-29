@@ -1358,7 +1358,9 @@ Forbidden Fruit.
 
 `px.tetris_builder` is PX's Tetris Builder (`utility_map_builder_tetris`, by
 0rang3) from the 28.09.2026 build. PX has it as two weapons, four and five
-pieces a use; the port is one with four, and a profile's Shots changes it.
+pieces a use; the port is one with four, and a profile's Shots changes it. A
+rule set can set the pieces and keep a worm to its own half of the map
+(`lib/builder_rules.lua`: BYO Fort).
 
 - **The use.** PX's record is a click weapon (type 3) with four shots that
   ends the turn. WA counts the clicks itself: it shows "N shots remaining",
@@ -1367,10 +1369,13 @@ pieces a use; the port is one with four, and a profile's Shots changes it.
   worm leaves the firing state (0x50F35A). `click_finish = false` leaves that
   to WA; the engine's own finish would end the use at the first click.
 - **The turn clock** is set to 10 seconds at every piece, as PX does.
-- **Keys** 1 to 0 choose a piece (`wa.keys`, after 1.0.0; the 1.0.0 DLL places
-  only the I). The choice lasts for the turn. PX's messages call the piece on
-  7 "S" and the one on 0 "Z"; the shapes are the other way round, and the
-  port's hint names them by shape.
+- **Keys** 1 to 7 choose a piece and Shift turns it clockwise (`wa.keys`, after
+  1.0.0; the 1.0.0 DLL places only the I). PX has ten fixed pieces on 1 to 0,
+  J, L and T twice; 0rang3 wanted seven that turn. The choice and its way round
+  last until another piece is chosen or the turn ends. `tools/make_tetris_art.py`
+  makes the 19 sheets from PX's blocks, the light always at the top left.
+  WA fires a while after the click it counts, so the port keeps the piece as it
+  was at the click: a player can choose the next one straight away.
 - **The cursor.** PX moves WA's cursor back so the piece stays on the map. The
   port moves the piece instead, both the one shown and the one placed.
 - **Rope, bungee, parachute and jet pack** are refused with WA's can't-fire
@@ -1379,6 +1384,33 @@ pieces a use; the port is one with four, and a profile's Shots changes it.
   touches gets the Super Tele's shaft (24 pixels wide, 46 high), and a covered
   mine, crate or oil drum gets PX's four holes. PX cuts the four holes round
   worms too. Sentries and other scripted actors get no room.
+
+## BYO Fort
+
+`px/profiles/BYO Fort.toml` is 0rang3's WormBench profile (2026-11-30) with what
+it lacked from PX's `FORTS - Build Your Own.pxs`: Tetris Builder, Dice of Doom,
+Medkit, Armor Vest and Mind Control, at PX's ammo, delay and crate chance. The
+Snow Ball is left out, and the Super Girder is the stock Girder that keeps the
+turn. `byo_fort.rules` (`scheme/byo_fort.lua`) is the scheme's own scripts:
+
+- **preturn_weapons**: 2 Tetris Builders of five pieces for each ammo row with up
+  to four teams, 3 of four pieces with more.
+- **map_builder_restriction**: a worm builds only on the half it stands on.
+- **line_crossing**: the turn's worm on the line, 2 pixels either side of the
+  middle, goes back to where it last stood and loses its turn. PX tests the
+  worm's place alone, so a fast rope skips the line; the port tests the path. A
+  move over 60 pixels in a frame is a teleport and passes, as in PX. A worm that
+  has lost control passes too.
+- **center_line** is drawn in the world behind the land, not on the HUD.
+
+`px.armor_vest` is PX's vests (`utility_armor_vest`) as one weapon with the
+reduction as an option. It lowers the damage in `wa.on.hurt`, before WA counts
+it; PX gave health back afterwards. A fall's damage and poison aren't hits, so
+they stay whole. Halves of a point carry over to the next hit.
+
+`px.dice_of_doom` rolls PX's faces redrawn by 0rang3: 1 to 4 kills, 5 and 6 win
+(PX's killed on 5 too). Its record is WA's Double Damage. The first Space only
+rolls; a win fires the weapon again, and that use is WA's.
 
 ## Weap/Util Crate and Die
 

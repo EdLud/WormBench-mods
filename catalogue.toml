@@ -20,6 +20,8 @@ packs = [
 
 # Exact source paths: a profile is published only when listed here.
 profiles = [
+  "px/profiles/BYO Fort.toml",
+  "px/profiles/CTF 1.0.toml",
   "px/profiles/Full Wormforage.toml",
   "px/profiles/Highlander Orange.toml",
   "px/profiles/Holy War.toml",

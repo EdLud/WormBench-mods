@@ -120,5 +120,7 @@ return {
   ["px.mind_control"] = "weapons/mind_control",
   ["px.climb"] = "weapons/climb",
   ["px.siege_ladder"] = "weapons/siege_ladder",
+  ["px.armor_vest"] = "weapons/armor_vest",
+  ["px.dice_of_doom"] = "weapons/dice_of_doom",
   ["px.medkit"] = "weapons/medkit",
 }

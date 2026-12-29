@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.148"
+version = "0.20.149"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -281,7 +281,10 @@ play = "loop"
 fps = 15
 play = "loop"
 
-[sprites."sprites/tetris_builder/i.png"]
+[sprites."sprites/tetris_builder/i_0.png"]
+frames = 1
+
+[sprites."sprites/tetris_builder/i_1.png"]
 frames = 1
 
 [sprites."sprites/spot_hider/pulse.png"]
@@ -1114,6 +1117,14 @@ name = "KTK rules"
 authors = ["Genia", "0rang3"]
 description = "Each turn starts with one Crate Collector until the attackers have 30 seconds left. Shows the KTK rules at the first turn and with Shift + T."
 entry = "components/ktk_rules.lua"
+
+[[components]]
+id = "byo_fort.rules"
+type = "feature"
+name = "BYO Fort rules"
+authors = ["0rang3"]
+description = "Each side builds a fort on its own half of the map with the Tetris Builder. The turn's worm can't cross the middle: it goes back to where it last stood and loses its turn. Shows the rules at the first turn and with Shift + T."
+entry = "components/byo_fort.lua"
 
 [[components]]
 id = "ctf.control"
@@ -2503,7 +2514,7 @@ id = "px.tetris_builder"
 type = "weapon"
 name = "Tetris Builder"
 authors = ["0rang3"]
-description = "Build the map from Tetris pieces: 1 to 0 choose one, a click places it. Four pieces per use."
+description = "Build the map from Tetris pieces: 1 to 7 choose one, Shift turns it, a click places it. Four pieces per use."
 entry = "components/weapon.lua"
 icon = "sprites/tetris_builder/icon.png"
 default_position = { row = "F7", column = 8 }
@@ -3866,6 +3877,36 @@ max = 1000
 default = 25
 label = "Health"
 description = "How much health it gives."
+
+[[components]]
+id = "px.armor_vest"
+type = "weapon"
+name = "Armor Vest"
+description = "Cuts the damage the worm takes from hits and explosions for the rest of the round. Its wearer glows blue."
+entry = "components/weapon.lua"
+icon = "sprites/armor_vest/icon.png"
+default_position = { row = "utility", column = 2 }
+
+[[components.options]]
+key = "reduction"
+type = "int"
+min = 5
+max = 95
+default = 50
+label = "Damage reduction (%)"
+description = "How much of the damage the vest takes. Project X's vests: 25 light, 50 medium, 75 heavy."
+
+[[components]]
+id = "px.dice_of_doom"
+type = "weapon"
+name = "Dice of Doom"
+description = "Roll for your worm's life: 1 to 4 kills it, 5 or 6 switches Double Damage on for the turn."
+entry = "components/weapon.lua"
+icon = "sprites/dice_of_doom/icon.png"
+default_position = { row = "utility", column = 3 }
+
+[sprites."sprites/dice_of_doom/faces.png"]
+frames = 6
 
 [[components]]
 id = "px.bible_launcher"

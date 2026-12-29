@@ -100,6 +100,8 @@ local ORDER = {
   "weapons/climb",
   "weapons/siege_ladder",
   "weapons/medkit",
+  "weapons/armor_vest",
+  "weapons/dice_of_doom",
   "weapons/tetris_builder",
 }
 
