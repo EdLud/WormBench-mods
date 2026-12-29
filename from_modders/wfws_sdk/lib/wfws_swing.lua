@@ -75,11 +75,13 @@ function M.clip_pose(clip, t)
   local first, last = keys[1], keys[#keys]
   if t <= first.t then
     return { angle = first.angle or 0, dx = first.dx or 0, dy = first.dy or 0,
-      scale = first.scale or 1, frame = first.frame, alpha = first.alpha or 1 }
+      scale = first.scale or 1, frame = first.frame, alpha = first.alpha or 1,
+      mirror = first.mirror == true }
   end
   if t >= last.t then
     return { angle = last.angle or 0, dx = last.dx or 0, dy = last.dy or 0,
-      scale = last.scale or 1, frame = last.frame, alpha = last.alpha or 1 }
+      scale = last.scale or 1, frame = last.frame, alpha = last.alpha or 1,
+      mirror = last.mirror == true }
   end
   local i = 1
   while i < #keys and keys[i + 1].t <= t do i = i + 1 end
@@ -101,6 +103,7 @@ function M.clip_pose(clip, t)
     -- previous value for the segment, then land on this key's. A snap-back (the
     -- art returning to the worm after a cut) must not fade on the way.
     alpha = b.fade == false and a_alpha or clip_lerp(a_alpha, b_alpha, f),
+    mirror = ((raw >= 1) and b.mirror or a.mirror) == true,
   }
 end
 
@@ -524,9 +527,13 @@ function M.ensure(hold_entries, clamp_aim)
     -- a stock gun) and logging those would fill the game log of anyone who
     -- installs one WFWS weapon.
     local ours = false
+    local has_clip = false
     for i = 1, #hold_entries do
       local entry = hold_entries[i]
-      if w and w.weapon == entry.weapon then ours = true end
+      if w and w.weapon == entry.weapon then
+        ours = true
+        if entry.clip then has_clip = true end
+      end
       if entry.clip then
         local st = swing_of[entry]
         if not st then
@@ -600,7 +607,7 @@ function M.ensure(hold_entries, clamp_aim)
     -- swing can't log for itself, and it is the case that looks like "Space
     -- does nothing" (a layer with no `swing`/`clip`, or an older installed copy
     -- of this library that has no clip support).
-    if pressed and not started and ours then
+    if pressed and not started and ours and not has_clip then
       wa.log(("[wfws] Space pressed at tick %d while holding %s, but no swing started: " ..
         "that weapon's layer has no `swing`/`clip` (or an older wfws.sdk is installed)")
         :format(now, tostring(w.weapon)))

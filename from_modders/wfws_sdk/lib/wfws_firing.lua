@@ -1037,6 +1037,29 @@ end
 -- ---------------------------------------------------------------------------
 
 local MAX_BEAMS = 64
+M.MAX_BEAMS = MAX_BEAMS
+M.ARMAGEDDON_MAX_BEAMS = 24
+
+function M.active_beam_count()
+  local count = 0
+  for i = #BEAM_ORDER, 1, -1 do
+    local b = BEAMS[BEAM_ORDER[i]]
+    if b and not b.done then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+function M.clear_detached(weapon_id)
+  for i = #BEAM_ORDER, 1, -1 do
+    local b = BEAMS[BEAM_ORDER[i]]
+    if b and b.detached and (weapon_id == nil or b.weapon == weapon_id) then
+      beam_release_guard(b)
+      beam_remove_entry(b)
+    end
+  end
+end
 local BEAM_SAMPLE_STEP = 20
 local NEXT_BEAM = 0
 local BEAM_DRAW_INSTALLED = false
@@ -1150,8 +1173,11 @@ local BEAM_KEYS = {
   sound = true,
   charge_sound = true,
   impact_sound = true,
+  impact_sound_damp = true,
   look = true,
   visibility = true,
+  detached = true,
+  ignore_actor_id = true,
   end_sprite = true,
   orb_sprite = true,
   on_hit = true,
@@ -1233,10 +1259,11 @@ local function actor_hittable(a)
   return false
 end
 
-local function beam_target_allowed(body, targets_mode, mines_enabled)
+local function beam_target_allowed(body, targets_mode, mines_enabled, ignore_actor_id)
   if not body or body.id == nil then return false end
   local k = body.kind
   if k == "grave" then return false end
+  if k == "actor" and ignore_actor_id ~= nil and body.id == ignore_actor_id then return false end
   if targets_mode == "worms" then
     return k == "worm" and (body.hp == nil or body.hp > 0)
   end
@@ -1414,6 +1441,37 @@ beam_remove_entry = function(b)
   end
 end
 
+local function play_point_sound(x, y, snd, prio, damp)
+  if not snd or snd == 0 or snd == "" then return end
+  local target = type(snd) == "table" and snd.path or snd
+  if not target or target == 0 or target == "" then return end
+  local base_prio = (type(snd) == "table" and tonumber(snd.priority)) or prio or 8
+  local d = math.max(0, math.min(0.5, tonumber(damp) or 0))
+  local eff_prio = math.max(2, math.floor(base_prio * (1 - d * 0.5) + 0.5))
+  -- Positional falloff offsets sound slightly further downward when crowded,
+  -- capped at 50% dampening while keeping the sample audible on every impact.
+  local py = y + d * 440
+  if wa and wa.sound and wa.sound.play then
+    pcall(wa.sound.play, { x = x, y = py }, target, eff_prio)
+  elseif wa and wa.sound and wa.sound.play_at then
+    pcall(wa.sound.play_at, x, py, target, eff_prio)
+  end
+end
+
+local function beam_play_impact_sound(b, x, y)
+  if not b or not b.impact_sound or b.impact_played then return end
+  local isnd = b.impact_sound
+  local imp_target = (type(isnd) == "table" and isnd.path) or (type(isnd) == "string" and isnd ~= "" and isnd) or (type(isnd) == "number" and isnd > 0 and isnd) or nil
+  if not imp_target then return end
+  b.impact_played = true
+  local prio = (type(isnd) == "table" and tonumber(isnd.priority)) or 10
+  if b.detached or not b.owner_handle then
+    play_point_sound(x, y, isnd, prio, b.impact_sound_damp)
+  else
+    pcall(wa.sound.play, b.owner_handle, imp_target, prio)
+  end
+end
+
 local function beam_spawn_spark(b, x, y)
   if not b.sparks or not (wa.draw and wa.draw.trail) then return end
   local ok, tr = pcall(wa.draw.trail, {
@@ -1576,17 +1634,7 @@ local function beam_damage_body(b, body, along)
     if t < 0 then t = 0 elseif t > 1 then t = 1 end
     b.hits_list[#b.hits_list + 1] = { x = body.x, y = body.y, t = t }
     beam_spawn_spark(b, body.x, body.y)
-    if b.impact_sound and not b.impact_played then
-      local isnd = b.impact_sound
-      local imp_target = (type(isnd) == "table" and isnd.path) or (type(isnd) == "string" and isnd ~= "" and isnd) or (type(isnd) == "number" and isnd > 0 and isnd) or nil
-      if imp_target then
-        b.impact_played = true
-        local prio = (type(isnd) == "table" and tonumber(isnd.priority)) or 10
-        if b.owner_handle then
-          pcall(wa.sound.play, b.owner_handle, imp_target, prio)
-        end
-      end
-    end
+    beam_play_impact_sound(b, body.x, body.y)
     if b.on_hit then
       pcall(b.on_hit, body, amount, dx, dy, b)
     end
@@ -1726,7 +1774,7 @@ local function beam_update_live_aim(b, owner)
 end
 
 local function beam_add_candidate(list, seen, b, body)
-  if not beam_target_allowed(body, b.targets, beam_mines_enabled(b)) then return end
+  if not beam_target_allowed(body, b.targets, beam_mines_enabled(b), b.ignore_actor_id) then return end
   if b.spare_shooter and body.kind == "worm" and body.id == b.owner_id then return end
   local key = beam_body_key(body)
   if seen[key] or b.hit_ignore[key] then return end
@@ -1855,7 +1903,7 @@ local function beam_find_overlap_target(b)
       ignore = ignore_list,
     })
     if ok_c and hit_c and ov_obj ~= nil and ov_obj.id ~= nil then
-      if beam_target_allowed(ov_obj, b.targets, mines_enabled)
+      if beam_target_allowed(ov_obj, b.targets, mines_enabled, b.ignore_actor_id)
           and not (b.spare_shooter and ov_obj.kind == "worm" and ov_obj.id == b.owner_id) then
         return ov_obj
       end
@@ -1878,9 +1926,9 @@ local function beam_find_overlap_target(b)
   return best
 end
 
-local function beam_run_hits(b, frame)
+local function beam_run_hits(b, frame, force)
   if b.hits == "none" then return end
-  if b.phase == "end" then return end
+  if not force and b.phase == "end" then return end
 
   local is_arc = (b.path == "arc" and b.bulge ~= 0 and b.len > 0)
   local anx, any = 0, 0
@@ -1920,7 +1968,7 @@ local function beam_run_hits(b, frame)
     if not b.first_target then return end
     if b.reach == "progressive" and b.head + 4 < b.first_dist then return end
     local obj = b.first_target
-    if not beam_target_allowed(obj, b.targets, beam_mines_enabled(b)) then
+    if not beam_target_allowed(obj, b.targets, beam_mines_enabled(b), b.ignore_actor_id) then
       b.first_done = true
       return
     end
@@ -1960,6 +2008,9 @@ local function beam_run_hits(b, frame)
 end
 
 local function beam_safe_muzzle(b, x0, y0, stop_on_terrain)
+  if b.detached then
+    return false, x0, y0
+  end
   if not stop_on_terrain then
     return false, x0, y0
   end
@@ -2811,6 +2862,7 @@ function M.beam(ev, spec)
   local dissipate = spec.dissipate or "fade"
 
   local owner = spec.owner or ev.worm
+  local detached = spec.detached == true
   local weapon_id = spec.weapon or ev.weapon or ""
   if look == "trail" then
     -- `wa.draw.trail` is a projectile trail: its width ramps with a point's
@@ -2824,17 +2876,20 @@ function M.beam(ev, spec)
     end
     look = "ribbon"
   end
-  if not worm_alive(owner) then
+  local owner_alive = worm_alive(owner)
+  if not detached and not owner_alive then
     if not BEAM_DEAD_LOGGED[weapon_id] then
       BEAM_DEAD_LOGGED[weapon_id] = true
       beam_log("skipped beam: owner missing or dead (" .. tostring(weapon_id) .. ")")
     end
     return nil
   end
-  local owner_id = owner.id
-  local owned_by_seq = owner_id ~= nil and seq_running[owner_id] == true
+  local owner_handle = owner_alive and owner or nil
+  local owner_id = owner_handle and owner_handle.id or nil
+  local spawn_owner = owner_handle or (ev and ev.owner_actor) or "none"
+  local owned_by_seq = (not detached) and owner_id ~= nil and seq_running[owner_id] == true
   -- Re-fire guard: swallows WA repeat-fire frames while a beam holds the worm or drains.
-  if not owned_by_seq and owner_id ~= nil and beam_guard[owner_id] then
+  if (not detached) and (not owned_by_seq) and owner_id ~= nil and beam_guard[owner_id] then
     return nil
   end
 
@@ -2906,10 +2961,10 @@ function M.beam(ev, spec)
   local off_y = tonumber(spec.offset_y or (spec.offset and spec.offset.y)) or 0
   local standoff = tonumber(spec.standoff) or 0
 
-  local dx, dy = unit_dir_from_ev(ev, spec.aim_clamp)
+  local dx, dy = unit_dir_from_ev(ev, detached and nil or spec.aim_clamp)
   local spread_rad = tonumber(ev and ev.spread_rad) or 0
-  if spread_rad == 0 and ev and (ev.vx ~= nil or ev.vy ~= nil) and worm_alive(owner) then
-    local adx, ady = aim_dir(owner, spec.aim_clamp)
+  if (not detached) and spread_rad == 0 and ev and (ev.vx ~= nil or ev.vy ~= nil) and owner_alive then
+    local adx, ady = aim_dir(owner_handle, spec.aim_clamp)
     local delta = wa.math.atan(adx * dy - ady * dx, adx * dx + ady * dy)
     if math.abs(delta) > 1e-4 then
       spread_rad = delta
@@ -2918,8 +2973,10 @@ function M.beam(ev, spec)
   local x0, y0 = ev.x, ev.y
   local base_standoff = (x0 == nil or y0 == nil) and (standoff > 0 and standoff or 4) or standoff
   if x0 == nil or y0 == nil then
-    x0 = (owner.x or 0) + off_x + base_standoff * dx
-    y0 = (owner.y or 0) + off_y + base_standoff * dy
+    local ox = (owner_handle and owner_handle.x) or 0
+    local oy = (owner_handle and owner_handle.y) or 0
+    x0 = ox + off_x + base_standoff * dx
+    y0 = oy + off_y + base_standoff * dy
   else
     x0 = x0 + off_x + base_standoff * dx
     y0 = y0 + off_y + base_standoff * dy
@@ -2930,13 +2987,26 @@ function M.beam(ev, spec)
     depth = (wa.depth and wa.depth.FRONT) or 0x10000
   end
 
+  local det_facing
+  if detached then
+    if math.abs(dx) < 0.001 then
+      det_facing = wa.random(0, 1) == 0 and -1 or 1
+    else
+      det_facing = dx < 0 and -1 or 1
+    end
+  else
+    det_facing = (owner_handle and owner_handle.facing) or (dx < 0 and -1 or 1)
+  end
+
   NEXT_BEAM = NEXT_BEAM + 1
   local start_frame = now_frame()
   local b = {
     id = NEXT_BEAM,
-    owner_handle = owner,
-    owner_id = owner.id,
-    facing = (owner and owner.facing) or (dx < 0 and -1 or 1),
+    owner_handle = owner_handle,
+    owner_id = owner_id,
+    ignore_actor_id = spec.ignore_actor_id or (ev and ev.ignore_actor_id) or nil,
+    detached = detached,
+    facing = det_facing,
     weapon = weapon_id,
     frame = start_frame,
     raw_x0 = x0,
@@ -2956,7 +3026,7 @@ function M.beam(ev, spec)
     reach = reach,
     buffer = buffer,
     pre_buffer = parse_pre_buffer(spec.pre_buffer, r_c, g_c, b_c, range, stop_on_terrain),
-    live_aim = spec.live_aim ~= false,
+    live_aim = (not detached) and (spec.live_aim ~= false),
     aim_clamp = spec.aim_clamp,
     off_x = off_x,
     off_y = off_y,
@@ -2985,8 +3055,8 @@ function M.beam(ev, spec)
     flicker = math.max(0, math.min(1, tonumber(spec.flicker) or 0)),
     depth = depth,
     visibility = spec.visibility,
-    sprite = spec.sprite or "beam.png",
-    glow_sprite = spec.glow_sprite or spec.sprite or "beam_glow.png",
+    sprite = spec.sprite or "wf-lib/wfws/sprites/beam.png",
+    glow_sprite = spec.glow_sprite or spec.sprite or "wf-lib/wfws/sprites/beam_glow.png",
     end_sprite = spec.end_sprite,
     orb_sprite = spec.orb_sprite,
     hits = hits,
@@ -3023,6 +3093,7 @@ function M.beam(ev, spec)
     sound = spec.sound,
     charge_sound = spec.charge_sound,
     impact_sound = spec.impact_sound,
+    impact_sound_damp = math.max(0, math.min(0.5, tonumber(spec.impact_sound_damp) or 0)),
     impact_played = false,
     on_hit = type(spec.on_hit) == "function" and spec.on_hit or nil,
     on_before_hit = type(spec.on_before_hit) == "function" and spec.on_before_hit or nil,
@@ -3030,7 +3101,7 @@ function M.beam(ev, spec)
     on_discharge = type(spec.on_discharge) == "function" and spec.on_discharge or nil,
     on_impact = type(spec.on_impact) == "function" and spec.on_impact or nil,
     on_end = type(spec.on_end) == "function" and spec.on_end or nil,
-    holds_worm = (not owned_by_seq) and owner_id ~= nil and (buffer + grow + hold > 0),
+    holds_worm = (not detached) and (not owned_by_seq) and owner_id ~= nil and (buffer + grow + hold > 0),
     last_cut_frame = nil,
     last_cut_x = nil,
     last_cut_y = nil,
@@ -3069,6 +3140,9 @@ function M.beam(ev, spec)
   local function beam_fire_impact(b_ent)
     if b_ent.impact_fired then return end
     b_ent.impact_fired = true
+    if b_ent.detached then
+      beam_play_impact_sound(b_ent, b_ent.ex, b_ent.ey)
+    end
     if b_ent.fire and (b_ent.fire.mode == "impact" or b_ent.fire.mode == "both") then
       beam_spawn_fire_at(b_ent, b_ent.ex, b_ent.ey, b_ent.fire.count or 8, -3)
     end
@@ -3081,11 +3155,11 @@ function M.beam(ev, spec)
     if b._worm_released then return end
     b._worm_released = true
     b._release_frame = now_frame()
-    if b.holds_worm and owner and owner.shots_to_fire ~= nil then
-      owner.shots_fired = owner.shots_to_fire
+    if b.holds_worm and owner_handle and owner_handle.shots_to_fire ~= nil then
+      owner_handle.shots_fired = owner_handle.shots_to_fire
     end
     if b.on_end then
-      pcall(b.on_end, owner, b, interrupted == true)
+      pcall(b.on_end, owner_handle, b, interrupted == true)
     end
   end
 
@@ -3096,10 +3170,16 @@ function M.beam(ev, spec)
       release_worm_hold(false)
     end
     beam_resolve_endpoint(b)
-    bump_shot_counter(owner, 60)
-    play_shot_sound(owner, b.sound, 1)
+    if not b.detached then
+      bump_shot_counter(owner_handle, 60)
+    end
+    if b.detached or not owner_handle then
+      play_point_sound(b.x0, b.y0, b.sound, 8, 0)
+    else
+      play_shot_sound(owner_handle, b.sound, 1)
+    end
     if b.on_discharge then
-      b.on_discharge(owner, b)
+      b.on_discharge(owner_handle, b)
     end
     if b.log then
       beam_log(
@@ -3112,7 +3192,7 @@ function M.beam(ev, spec)
     end
     if b.reach == "instant" then
       b.head = b.len
-      beam_run_hits(b, cur_frame)
+      beam_run_hits(b, cur_frame, true)
       beam_step_trajectory_fire(b)
       if b.cut_enabled and (b.hit_terrain or not b.stop_on_terrain) then
         beam_apply_cut(b, cur_frame)
@@ -3140,13 +3220,17 @@ function M.beam(ev, spec)
   if buffer > 0 then
     beam_resolve_buffer_len(b)
     if b.on_buffer then
-      b.on_buffer(owner, buffer)
+      b.on_buffer(owner_handle, buffer)
     end
     if b.charge_sound then
-      if type(b.charge_sound) == "table" and b.charge_sound.path then
-        pcall(wa.sound.play, owner, b.charge_sound.path, tonumber(b.charge_sound.priority) or 10)
-      elseif type(b.charge_sound) == "string" or type(b.charge_sound) == "number" then
-        pcall(wa.sound.play, owner, b.charge_sound, 10)
+      if b.detached or not owner_handle then
+        play_point_sound(b.x0, b.y0, b.charge_sound, 10, 0)
+      else
+        local cs_path = type(b.charge_sound) == "table" and b.charge_sound.path or b.charge_sound
+        local cs_prio = (type(b.charge_sound) == "table" and tonumber(b.charge_sound.priority)) or 10
+        if cs_path and cs_path ~= "" and wa.sound and wa.sound.play then
+          pcall(wa.sound.play, owner_handle, cs_path, cs_prio)
+        end
       end
     end
   else
@@ -3173,8 +3257,8 @@ function M.beam(ev, spec)
     sprite = false,
     x = b.x0,
     y = b.y0,
-    persist = true,
-    owner = owner,
+    persist = not detached,
+    owner = spawn_owner,
     visibility = b.visibility,
     on = function(a)
       local cur = now_frame()
@@ -3184,9 +3268,9 @@ function M.beam(ev, spec)
 
       if b.done then
         if b._guard and b._release_frame ~= nil and (cur - b._release_frame) < DRAIN_DEFAULT
-            and worm_alive(owner) and owner.turn ~= false
-            and (b.weapon == "" or owner.weapon == b.weapon)
-            and not (owner.state and NOT_FIRING[owner.state] == true) then
+            and worm_alive(owner_handle) and owner_handle.turn ~= false
+            and (b.weapon == "" or owner_handle.weapon == b.weapon)
+            and not (owner_handle.state and NOT_FIRING[owner_handle.state] == true) then
           return
         end
         beam_release_guard(b)
@@ -3198,9 +3282,9 @@ function M.beam(ev, spec)
         release_worm_hold(false)
         beam_remove_entry(b)
         if b._guard and b._release_frame ~= nil and (cur - b._release_frame) < DRAIN_DEFAULT
-            and worm_alive(owner) and owner.turn ~= false
-            and (b.weapon == "" or owner.weapon == b.weapon)
-            and not (owner.state and NOT_FIRING[owner.state] == true) then
+            and worm_alive(owner_handle) and owner_handle.turn ~= false
+            and (b.weapon == "" or owner_handle.weapon == b.weapon)
+            and not (owner_handle.state and NOT_FIRING[owner_handle.state] == true) then
           return
         end
         beam_release_guard(b)
@@ -3209,10 +3293,11 @@ function M.beam(ev, spec)
       end
 
       local function beam_interrupted()
-        return not worm_alive(owner)
-          or owner.turn == false
-          or (b.weapon ~= "" and owner.weapon ~= b.weapon)
-          or (owner.state and NOT_FIRING[owner.state] == true)
+        if b.detached then return false end
+        return not worm_alive(owner_handle)
+          or owner_handle.turn == false
+          or (b.weapon ~= "" and owner_handle.weapon ~= b.weapon)
+          or (owner_handle.state and NOT_FIRING[owner_handle.state] == true)
       end
 
       -- Buffer / charge windup phase
@@ -3225,16 +3310,16 @@ function M.beam(ev, spec)
           a:remove()
           return
         end
-        if b.holds_worm and owner.shots_to_fire ~= nil then
-          owner.shots_fired = 0
-          owner.shots_to_fire = 1
+        if b.holds_worm and owner_handle and owner_handle.shots_to_fire ~= nil then
+          owner_handle.shots_fired = 0
+          owner_handle.shots_to_fire = 1
         end
         if b.live_aim then
-          beam_update_live_aim(b, owner)
-        else
+          beam_update_live_aim(b, owner_handle)
+        elseif not b.detached then
           local so = b.base_standoff ~= nil and b.base_standoff or (b.standoff > 0 and b.standoff or 4)
-          local mx = (owner.x or b.raw_x0 or b.x0) + b.off_x + so * b.dx
-          local my = (owner.y or b.raw_y0 or b.y0) + b.off_y + so * b.dy
+          local mx = ((owner_handle and owner_handle.x) or b.raw_x0 or b.x0) + b.off_x + so * b.dx
+          local my = ((owner_handle and owner_handle.y) or b.raw_y0 or b.y0) + b.off_y + so * b.dy
           b.raw_x0, b.raw_y0 = mx, my
           b.x0, b.y0 = mx, my
         end
@@ -3257,14 +3342,14 @@ function M.beam(ev, spec)
             a:remove()
             return
           end
-          if owner.shots_to_fire ~= nil then
-            owner.shots_fired = 0
-            owner.shots_to_fire = 1
+          if owner_handle and owner_handle.shots_to_fire ~= nil then
+            owner_handle.shots_fired = 0
+            owner_handle.shots_to_fire = 1
           end
         end
 
         if b.live_aim then
-          beam_update_live_aim(b, owner)
+          beam_update_live_aim(b, owner_handle)
           beam_resolve_endpoint(b)
           if b.hits == "first" then
             b.first_done = false

@@ -696,6 +696,39 @@ Deterministic 50 Hz `wa.draw.brush` particle runtime for projectile trails and b
 - **Direct trigger**: `trail.trigger(target, worm, opts)` calls `M.burst` for a pool or `target(mx, my, deg, worm, facing)` for a callback function (for example `fx.burst` from `wf.sdk` `wf-lib/effects/px_effects`).
 - **Passive shot listeners**: `trail.on_fire(target, { weapon, msg = "fire" | "release" | "space", count, forward, side, lift, spread, speed, angle_offset, aim_clamp })` observes `FIRE_WEAPON`, `WEAPON_RELEASED`, or rising-edge `keys().space` without claiming `on_fire`. `trail.off_fire(handle)` detaches a listener.
 
+## `wf-lib/wfws_actor` (1.5.0+)
+
+Shared WormBench API 5 runtime for persistent and projectile actors (`sentry`,
+`walker`, `drone`, `mine_deployable`, `prop`, `missile`, `grenade`, `mine`,
+`burning_sheep`, `dud_mine`):
+
+- **Spawning & state**: `actor.spawn(cfg, ev)` creates the entity, initializes lockstep AI, and stores state readable via `actor.state(a_or_id)`. Dead actors are pruned deterministically on `wa.on.turn_start` rather than inside `wa.on.draw`, preventing online desyncs.
+- **State-driven art & head/turret**: Supports pack sprite sheets and native WA stock sprites via `actor.register_assets(spec)` (`wa.assets.load{ wa_sprites }`), per-state offsets/`rotation_deg`, smooth `turn_rate`, and an articulated `head` / turret layer with independent `team_tint`.
+- **Firing integration**: Optional `cfg.firing` delegates target selection, ballistic solving, bursts, and cooldowns to `wf-lib/wfws_actor_firing`.
+
+## `wf-lib/map_actor` (1.6.0+)
+
+Shared map placement lifecycle for WFWS actor add-ons: reads `wa.map.objects(kind)`
+once at install, filters object clearers through `wf-lib/map_clear`, resolves the
+standard `health`, `team` and `facing` fields (a missing colour team logs once and
+falls back to Neutral), and spawns each placed object exactly at its map coordinate
+at the first turn start through the caller's `spawn(inst)` factory.
+
+## `wf-lib/wfws_armageddon` (1.6.0+)
+
+Lockstep Armageddon takeover scheduler supporting custom counts, launch angle cones,
+up to 3 weighted payloads (missiles, Minegeddon, and orbital sky beams queued at 24
+concurrent beams), sim-safe camera shaking anchored to the owner worm or map center,
+and `starts_solid`-safe terrain traces.
+
+## `wf-lib/wfws_actor_firing` (1.6.0+)
+
+Lockstep turret/gun firing runtime for `wfws_actor`: supports Armageddon-style
+payload references (bundle missiles, detached beams, stock projectiles, mines, and
+flames), discrete ballistic solving with wind/gravity and terrain arc clearance,
+sequential bursts, cooldowns, turn-based ammo resets, nested `missile` launch
+patches, fractional payload weights, `empty_sound`, and mid-burst target validation.
+
 ## 1.2.1 Notes
 
 - `wfws_airstrike`, `wfws_firing` (charging orbs, orbiting motes, and tip flares), and `wfws_sprite_builder` (held art and batched swing echoes) now draw through `wa.draw.brush` (`:box` / `:boxes`).

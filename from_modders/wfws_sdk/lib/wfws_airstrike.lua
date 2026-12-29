@@ -40,9 +40,24 @@ local HALF_PI = math.pi / 2
 local BOX_BUF = {}
 local OPAQUE = 0xFFFFFFFF
 
-local function make_brush(sheet, depth)
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa and wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
+local function make_brush(sheet, depth, tint)
   if not sheet then return nil end
-  return wa.draw.brush{ sprite = sheet, blend = "alpha", depth = depth }
+  local spec = { sprite = sheet, blend = "alpha", depth = depth }
+  if tint and supports_tint() then
+    spec.tint = true
+    local ok, brush = pcall(wa.draw.brush, spec)
+    if ok then return brush end
+    spec.tint = nil
+  end
+  return wa.draw.brush(spec)
 end
 
 -- Preallocated spawner request tables reused on release ticks.
@@ -623,7 +638,7 @@ local function ensure_hooks()
           local fidx = math.floor(strip_frame(s.tick, s.plane_cfg.frames, s.plane_cfg.fps, s.plane_cfg.play))
           if s.spec._fade_brush then
             local sz = 64 * s.plane_cfg.scale
-            s.spec._fade_brush:box(s.x, s.y, sz * flip, sz, rot, fidx, col)
+            s.spec._fade_brush:box(s.x, s.y, sz * flip, sz, rot, fidx, col, supports_tint() and s.hull or nil)
           end
         end
       end
@@ -1721,7 +1736,7 @@ function M.install(ctx, spec)
   end
   if norm.plane.fade_out_frames > 0 and type(norm.plane.sprite) == "string"
     and (string.find(norm.plane.sprite, "/", 1, true) or string.find(norm.plane.sprite, ".", 1, true)) then
-    norm._fade_brush = make_brush(norm.plane.sprite, opt(norm.plane.depth, depth_obj + 2))
+    norm._fade_brush = make_brush(norm.plane.sprite, opt(norm.plane.depth, depth_obj + 2), true)
   end
   registry[weapon_id] = norm
   if sole_weapon_id == nil then

@@ -332,7 +332,8 @@ end
 --                  the side, so a sheet whose pivot is off-centre stays correct
 --                  at every heading. A role's own `offset` replaces it.
 --
--- There is no glow here on purpose: a pack sheet has no glow copy.
+-- There is no glow here on purpose: WA only glows its own whitelisted sprites
+-- (`wa.assets.load{ wa_sprites }`), and a pack sheet has no glow copy.
 -- ---------------------------------------------------------------------------
 -- Heading of the round, normalized; the last one when it is at rest.
 local function heading_of(m, last)
@@ -434,14 +435,17 @@ local function key_held(keys, name)
   return keys[name] and true or false
 end
 
--- Homing: timed from the 50 Hz `arm`/`time` window (WormBench 1.0 exposes no
--- native `m.homing` field on `wa.on.missile_frame`). A frame is 20 ms on every
--- machine.
+-- Homing: prefer the engine's read-only `m.homing` flag on
+-- `wa.on.missile_frame` when present, and fall back to the 50 Hz `arm`/`time`
+-- timer on older DLLs. A frame is 20 ms on every machine.
 local MS_PER_FRAME = 20
 
-local function homing_art(cfg, ms)
+local function homing_art(cfg, ms, m)
   local h = cfg and cfg.homing
   if not h then return cfg end
+  if m and m.homing ~= nil then
+    return m.homing and h or cfg
+  end
   local arm = h.arm or 0
   if ms < arm then return cfg end
   if (h.time or 0) > 0 and ms >= arm + h.time then return cfg end
@@ -763,11 +767,11 @@ function M.flight(ctx, opts)
     end
   end
 
-  -- Identity: first sight. The order is: an author's own matcher, an explicit
-  -- `opts.is_bit` callback (airstrike takeover), the engine's `m.is_bit`, then
-  -- the 1.0 burst timing heuristic above. Returns nil for the one ambiguous frame (a missile at a
-  -- round seen this frame), and the caller asks again next frame with `forced`,
-  -- when the round has either survived or gone.
+  -- Identity: first sight. The order is: an author's own matcher, the engine's
+  -- pellet flag when a build exposes it, then the burst timing above. Returns
+  -- nil for the one ambiguous frame (a missile at a round seen this frame),
+  -- and the caller asks again next frame with `forced`, when the round has
+  -- either survived or gone.
   local function classify(m, forced)
     for i = 1, #extra do
       if extra[i].match and extra[i].match(m) then
@@ -780,7 +784,7 @@ function M.flight(ctx, opts)
       is_bit = opts.is_bit(m) and true or false
     elseif m.is_bit ~= nil then
       -- The engine's own answer (MissileEntity+0x150, `shoot_desc.pellet`),
-      -- when a build exposes it (DLLs after 1.0.0).
+      -- when a build exposes it.
       is_bit = m.is_bit and true or false
     elseif bit_art then
       if dead_main_near(m, now) then
@@ -981,21 +985,25 @@ function M.flight(ctx, opts)
     if ent.ident == "main" then note_main(id, frame_cur, m.x, m.y) end
 
     if m.phase == "pre" then
-      if roam and ent.ident == "main" and not flying[id] then
-        -- The Space press that takes off is the turn player's, so the turn's
-        -- worm has to exist. `armed` needs to have seen Space released since
-        -- the animal appeared, so a key already held at launch can't skip the
-        -- ground phase.
-        local keys = wa.world.keys and wa.world.keys() or nil
-        local held = keys and keys.space and true or false
-        if not held then
-          armed[id] = true
-        elseif armed[id] and current_worm() then
-          flying[id] = true
+      if roam and ent.ident == "main" then
+        if m.action == "roam" then
+          flying[id] = (m.state == "flying" or m.state == "swimming")
+        elseif m.action == nil and not flying[id] then
+          -- The Space press that takes off is the turn player's, so the turn's
+          -- worm has to exist. `armed` needs to have seen Space released since
+          -- the animal appeared, so a key already held at launch can't skip the
+          -- ground phase.
+          local keys = wa.world.keys and wa.world.keys() or nil
+          local held = keys and keys.space and true or false
+          if not held then
+            armed[id] = true
+          elseif armed[id] and current_worm() then
+            flying[id] = true
+          end
+          -- WA moves its flown sprite in at the takeoff; if that lands in the
+          -- render slot, it is an exact signal that beats the key.
+          if fly_pose and m.sprite == fly_pose then flying[id] = true end
         end
-        -- WA moves its flown sprite in at the takeoff; if that lands in the
-        -- render slot, it is an exact signal that beats the key.
-        if fly_pose and m.sprite == fly_pose then flying[id] = true end
       end
       -- A stock walk pose is WA art: leave the ground to WA until the
       -- animal is airborne. Without one nothing draws the walk, so the builder
@@ -1059,14 +1067,22 @@ function M.flight(ctx, opts)
     age[id] = (age[id] or 0) + 1
     local ms_now = age[id] * MS_PER_FRAME
     local now_frame = frame_now()
-    local cfg = swap_art(homing_art(base, ms_now), id, ms_now, now_frame)
+    local cfg = swap_art(homing_art(base, ms_now, m), id, ms_now, now_frame)
 
-    -- Digging: terrain probes around the nose (WormBench 1.0 exposes no native
-    -- `m.action`/`m.state`). When `dig = true`, it locks to `track` and cycles
-    -- the owning sheet; any `anim`, `spin`, `anim_speed`, `cyclical`, `scale`,
-    -- `mirror`, `z`, or `sheet` in `dig = { ... }` overrides the owning role
-    -- while in the dirt and reverts smoothly in open air.
-    local digging = dig ~= nil and update_dig(m, dig, dig_dir, dig_hold) or false
+    -- Digging: prefer `m.action == "dig"` / `m.state == "digging"` when the
+    -- engine exposes missile state, and fall back to terrain probes around the
+    -- nose when `m.action == nil`. When `dig = true`, it locks to `track` and
+    -- cycles the owning sheet; any `anim`, `spin`, `anim_speed`, `cyclical`,
+    -- `scale`, `mirror`, `z`, or `sheet` in `dig = { ... }` overrides the
+    -- owning role while in the dirt and reverts smoothly in open air.
+    local digging = false
+    if dig then
+      if m.action == "dig" then
+        digging = (m.state == "digging")
+      elseif m.action == nil then
+        digging = update_dig(m, dig, dig_dir, dig_hold)
+      end
+    end
     local dig_swapped = false
     if digging and dig_swap_holder then
       local sw_cfg = swap_art(dig_swap_holder, id, ms_now, now_frame, dig)
@@ -1132,6 +1148,31 @@ function M.flight(ctx, opts)
     f.seen = true
     local b = f.actor
     b.x, b.y, b.vx, b.vy = m.x, m.y, 0, 0
+    -- Mirror missile.tint onto the follower actor when present.
+    if wa.missiles and wa.missiles.all then
+      local ms = f.missile
+      if not ms then
+        local ok, list = pcall(wa.missiles.all)
+        if ok and type(list) == "table" then
+          for _, cand in ipairs(list) do
+            if cand.id == id then ms = cand; break end
+          end
+          f.missile = ms
+        end
+      end
+      if ms then
+        local ok, mt = pcall(function() return ms.tint end)
+        if ok then
+          if mt ~= nil then
+            pcall(function() b.tint = mt end)
+            f.tinted = true
+          elseif f.tinted then
+            pcall(function() b.tint = nil end)
+            f.tinted = false
+          end
+        end
+      end
+    end
 
     local active_anim = cfg.anim
     local active_anim_type = cfg.anim_type
@@ -1185,7 +1226,12 @@ function M.flight(ctx, opts)
       -- (`hx`) and the mirror supplies the side. Super sheep flight is drawn
       -- from `roam = { sheet = ..., anim = ... }`, a different config with its
       -- own anim, so it never reaches this branch.
-      local grounded = roam and ent.ident == "main" and not flying[id]
+      local grounded
+      if m.action == "roam" then
+        grounded = (m.state == "walking")
+      else
+        grounded = roam and ent.ident == "main" and not flying[id]
+      end
       local vx = m.vx or 0
       if active_mirror then
         if vx < 0 then roam_side[id] = true
@@ -1361,7 +1407,14 @@ local HOLD_OPAQUE = 0xFFFFFFFF
 
 local function hold_make_brush(sheet, blend)
   if not sheet then return nil end
-  return wa.draw.brush{ sprite = sheet, blend = blend or "alpha", depth = HOLD_DEPTH }
+  local spec = { sprite = sheet, blend = blend or "alpha", depth = HOLD_DEPTH }
+  if spec.blend ~= "add" then
+    spec.tint = true
+    local ok, brush = pcall(wa.draw.brush, spec)
+    if ok then return brush end
+    spec.tint = nil
+  end
+  return wa.draw.brush(spec)
 end
 
 -- `hold_quad` colours the box from an alpha, because `brush:box` takes
@@ -1518,7 +1571,8 @@ local function hold_draw_aim(entry, w, ws, pose, firing_hold, alpha_mul, blend, 
   local cx, cy, ang, half_w, half_h, facing, frame, alpha, base, rot, a, static =
     hold_weapon_pose(entry, w, ws, pose, firing_hold, alpha_mul, aim_ov, facing_ov, full_size)
   local sheet_brush = (blend == "add") and entry.echo_brush or entry.sheet_brush
-  hold_quad(entry.sheet, cx, cy, ang, half_w, half_h, facing, frame, w, alpha, blend, sheet_brush)
+  local weap_facing = (pose and pose.mirror) and -facing or facing
+  hold_quad(entry.sheet, cx, cy, ang, half_w, half_h, weap_facing, frame, w, alpha, blend, sheet_brush)
 
   if not weapon_only and entry.hand and entry.draw_hand ~= false then
     local rot_h = rot - pi * entry.hand_radial_rotation
@@ -1949,10 +2003,11 @@ local function hold_ensure_hook()
                       if ghost then
                         local gcx, gcy, gang, ghw, ghh, gf, gframe, galpha =
                           hold_weapon_pose(entry, w, ws, ghost, false, echo.fade ^ k, aim_ov, face_ov, true)
+                        local ghost_facing = (ghost and ghost.mirror) and -gf or gf
                         local o = echo_out * 7
                         HOLD_ECHO_BUF[o + 1] = gcx
                         HOLD_ECHO_BUF[o + 2] = gcy
-                        HOLD_ECHO_BUF[o + 3] = ghw * 2 * (gf < 0 and -1 or 1)
+                        HOLD_ECHO_BUF[o + 3] = ghw * 2 * (ghost_facing < 0 and -1 or 1)
                         HOLD_ECHO_BUF[o + 4] = ghh * 2
                         HOLD_ECHO_BUF[o + 5] = gang
                         HOLD_ECHO_BUF[o + 6] = math.floor(gframe or 0)
