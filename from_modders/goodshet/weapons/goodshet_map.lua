@@ -1,5 +1,6 @@
 local ACTORS = {
   require("lib/goodshet_map/battering_ram_actor"),
+  require("lib/goodshet_map/green_shell"),
 }
 
 return {

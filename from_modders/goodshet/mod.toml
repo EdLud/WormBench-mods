@@ -161,6 +161,58 @@ params = [
 [components.map_objects.preview]
 layers = [{ sprite = "sprites/battering_ram/body.png" }]
 
+[[components.map_objects]]
+id = "goodshet.green_shell.map"
+label = "Green Shell"
+category = "Actors"
+description = "Persistent Mario-style green shell: stops after bounces or a timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+icon = "sprites/green_shell/icon.png"
+params = [
+  { key = "max_bounces", type = "int", label = "Max bounces", min = 1, max = 50, default = 6, description = "Wall bounces before a spinning shell stops." },
+  { key = "spin_seconds", type = "int", label = "Spin timer (seconds)", min = 1, max = 60, default = 15, description = "Seconds a shell spins before stopping." },
+]
+
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/green_shell/grenn_shell.png", frame = 0 }]
+
+[[components]]
+id = "goodshet.green_shell"
+type = "weapon"
+name = "Green Shell"
+description = "Persistent Mario-style green shell: stops after bounces or a 15s timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+entry = "weapons/green_shell.lua"
+icon = "sprites/green_shell/icon.png"
+default_position = { row = "F3", column = 1 }
+authors = ["Carlos", "reddaz"]
+
+[[components.options]]
+key = "max_bounces"
+type = "int"
+default = 6
+min = 1
+max = 50
+label = "Max bounces"
+description = "Wall bounces before a spinning shell stops."
+
+[[components.options]]
+key = "spin_seconds"
+type = "int"
+default = 15
+min = 1
+max = 60
+label = "Spin timer (seconds)"
+description = "Seconds a shell spins before stopping."
+
+[sprites."sprites/green_shell/grenn_shell.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[sprites."sprites/green_shell/hold.png"]
+frames = 6
+fps = 15
+play = "loop"
+
 [[components]]
 id = "goodshet.beamgeddon"
 type = "weapon"
