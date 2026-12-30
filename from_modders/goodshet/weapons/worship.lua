@@ -73,7 +73,12 @@ function M.install(ctx)
   end
 
   wa.on.frame(function()
-    for _, s in ipairs(statues) do track(s) end
+    local live = {}
+    for _, s in ipairs(statues) do
+      track(s)
+      if s.actor.alive then live[#live + 1] = s end
+    end
+    statues = live
     local keep = {}
     for _, g in ipairs(ghosts) do
       if wa.world.frame() - g.start < FADE_TICKS then keep[#keep + 1] = g end
@@ -106,11 +111,17 @@ function M.install(ctx)
     local live = {}
     for _, s in ipairs(statues) do
       track(s)
-      pay(s) -- the statue that took 40 this turn still pays once before it falls
       if s.actor.alive then live[#live + 1] = s end
     end
     statues = live
-    if DEBUG_WORSHIP then wa.log("worship: paid " .. #live .. " statue(s)") end
+    local paid = 0
+    for _, s in ipairs(statues) do
+      if s.actor.alive then
+        pay(s)
+        paid = paid + 1
+      end
+    end
+    if DEBUG_WORSHIP then wa.log("worship: paid " .. paid .. " statue(s)") end
   end)
 
   wa.weapons.replace{
