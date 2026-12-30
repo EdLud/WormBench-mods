@@ -1,6 +1,7 @@
 -- Buffalo of Lies: a charging buffalo that explodes on impact, three per shot.
 -- Keys 1-3 choose where the next buffalo goes after a collision: straight on,
--- the opposite way or a random way. Each worm keeps its own choice.
+-- the opposite way or a random way. Each worm starts straight on, as in PX, and
+-- keeps its own choice.
 
 local sb = require("lib/px_sprite_builder")
 
@@ -33,6 +34,7 @@ local FACE_LOCK = 100 -- frames (2 s) a new buffalo keeps its sprite side
 local FACE_FRAMES = 6 -- frames a new walking direction must hold
 local HALF_PI = math.pi / 2
 local SELECT_SOUND = 92
+local DEFAULT_MODE = 1 -- PX starts every worm on STRAIGHT
 local MODES = {
   { key = "straight", name = "Straight direction" },
   { key = "opposite", name = "Opposite direction" },
@@ -44,7 +46,6 @@ local shots = {}
 local shot_seq = 0
 local launching
 local installed = false
-local first_mode = 1
 local modes = {} -- worm id -> index in MODES, as PX keeps it on the worm
 
 local function placed(ctx)
@@ -73,7 +74,7 @@ end
 local function sign(n) return n > 0 and 1 or -1 end
 
 local function mode_of(worm)
-  return worm and modes[worm.id] or first_mode
+  return (worm and modes[worm.id]) or DEFAULT_MODE
 end
 
 local function isGrounded(m)
@@ -121,10 +122,6 @@ end
 function M.install(ctx)
   if installed or not placed(ctx) then return end
   installed = true
-  local start = ctx.option("direction") or "straight"
-  for i, m in ipairs(MODES) do
-    if m.key == start then first_mode = i end
-  end
 
   local function chain(t, x, y)
     local shot = shots[t.shot_id]
