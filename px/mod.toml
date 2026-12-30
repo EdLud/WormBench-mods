@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.151"
+version = "0.20.152"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -1604,11 +1604,11 @@ params = [
   { key = "exit_only", type = "bool", label = "Exit only", default = false, description = "Worms come out of it but never go in." },
   { key = "missiles", type = "bool", label = "Sends missiles", default = true },
   { key = "any_worm", type = "bool", label = "Sends any worm", default = false, description = "Every worm that comes in goes through, not only the worm whose turn it is." },
-  { key = "shine", type = "bool", label = "Shine", default = true, description = "A glow on the land behind it, opposite the side it opens to, if there's land within 40 pixels of its middle." },
+  { key = "shine", type = "bool", label = "Shine", default = true, description = "A glow on the land behind it, opposite the side it opens to, or on its own edge if there's no land within 40 pixels of its middle." },
   { key = "colour", type = "colour", label = "Shine colour", default = 0x40A0FF, when = { shine = true } },
 ]
 
-# The Map Editor draws the shine on the area's edge; the game draws it on the land beyond that edge.
+# The Map Editor draws the shine on the area's edge; the game draws it on the land beyond that edge, or on the edge without any.
 [components.map_objects.preview]
 layers = [
   { fill = 0x2840A0FF, colour = "colour", behind = true },

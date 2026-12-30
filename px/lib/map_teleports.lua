@@ -11,7 +11,8 @@
 -- A teleport sends to the one its `link` names; one that names none sends back to the last teleport on the map
 -- that names it, and an exit-only one sends nowhere. A linked teleport shines on the land behind it, opposite
 -- the side it opens to (within 40 px of its middle), along that side of it: its colour fading out 20 px away
--- from the land, flickering. A line shows the worm whose turn it is where a teleport that shines sends it, as it comes
+-- from the land, flickering. With no land there it shines on its own edge on that side, as the Map Editor draws
+-- it, and the log names it. A line shows the worm whose turn it is where a teleport that shines sends it, as it comes
 -- near one (lib/portal_line.lua), from the middle of its shine.
 
 local crossing = require("lib/portals").crossing
@@ -44,7 +45,7 @@ local function teleport(o)
     draw_x = draw_x, draw_y = draw_y, nx = axis == "x" and way or 0, ny = axis == "y" and way or 0,
     index = o.index, named_as = o.name, name = o.name ~= "" and o.name or "a teleport", link = p.link or "",
     x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2, w = a.w, h = a.h, x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2,
-    axis = axis, side = way, exit_x = exit_x, exit_y = exit_y,
+    axis = axis, side = way, opens = OPENS[p.side] and p.side or "up", exit_x = exit_x, exit_y = exit_y,
     surface = axis == "x" and { -way, 0 } or { 0, -way }, -- toward the land behind it
     exit_only = p.exit_only == true, missiles = p.missiles ~= false, any_worm = p.any_worm == true,
     shine = p.shine ~= false and (p.colour or 0) & 0xFFFFFF or nil,
@@ -215,22 +216,27 @@ function M.install(objects)
       for _, t in ipairs(shining) do
         local dx, dy = t.surface[1], t.surface[2]
         local hit = wa.land.trace(t.x, t.y, t.x + dx * FLOOR_REACH, t.y + dy * FLOOR_REACH)
+        -- Where the shine starts: 2 px into the land, or the teleport's own edge without any.
+        local into = 2
         if hit and hit.hit then
-          -- The band, clockwise from its top left, 2 px into the land and SHINE_HEIGHT out from it.
-          local x1, y1, x2, y2 = t.x1, t.y1, t.x2, t.y2
-          if dx == 0 then
-            t.draw_y = hit.y
-            local y = hit.y + 2 * dy
-            y1, y2 = math.min(y, y - SHINE_HEIGHT * dy), math.max(y, y - SHINE_HEIGHT * dy)
-          else
-            t.draw_x = hit.x
-            local x = hit.x + 2 * dx
-            x1, x2 = math.min(x, x - SHINE_HEIGHT * dx), math.max(x, x - SHINE_HEIGHT * dx)
-          end
-          t.band = { { x1, y1 }, { x2, y1 }, { x2, y2 }, { x1, y2 } }
-          -- Which corners sit on the land.
-          t.lit = { dx < 0 or dy < 0, dx > 0 or dy < 0, dx > 0 or dy > 0, dx < 0 or dy > 0 }
+          if dx == 0 then t.draw_y = hit.y else t.draw_x = hit.x end
+        else
+          into = 0
+          wa.log("Map teleports: " .. t.name .. " opens " .. t.opens .. " and has no land within " .. FLOOR_REACH
+            .. " px of its middle on the other side; it shines on its own edge")
         end
+        -- The band, clockwise from its top left, SHINE_HEIGHT out from where it starts.
+        local x1, y1, x2, y2 = t.x1, t.y1, t.x2, t.y2
+        if dx == 0 then
+          local y = t.draw_y + into * dy
+          y1, y2 = math.min(y, y - SHINE_HEIGHT * dy), math.max(y, y - SHINE_HEIGHT * dy)
+        else
+          local x = t.draw_x + into * dx
+          x1, x2 = math.min(x, x - SHINE_HEIGHT * dx), math.max(x, x - SHINE_HEIGHT * dx)
+        end
+        t.band = { { x1, y1 }, { x2, y1 }, { x2, y2 }, { x1, y2 } }
+        -- Which corners sit on the land.
+        t.lit = { dx < 0 or dy < 0, dx > 0 or dy < 0, dx > 0 or dy > 0, dx < 0 or dy > 0 }
       end
     end)
     wa.on.draw(function()

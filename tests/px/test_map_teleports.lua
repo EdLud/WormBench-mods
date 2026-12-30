@@ -196,7 +196,7 @@ for _, f in ipairs(hooks.frame) do f() end
 for _, f in ipairs(hooks.draw) do f() end
 check("the ding and the shine's sheet load", #loads == 2 and loads[1].sounds[1] == "sounds/personal_invisibility/ding.wav"
   and loads[2].sprites[1] == "sprites/map_teleports/shine.png")
-check("every linked teleport shines but B (opening right, no wall on its left); F and I don't", #quads == 6, #quads)
+check("every linked teleport shines, B (opening right, no wall on its left) on its own edge; F and I don't", #quads == 7, #quads)
 local q = quads[1]
 check("A's shine is its width, 20 px tall, its bottom 2 px into the floor",
   q.points[1][1] == 85 and q.points[2][1] == 115 and q.points[3][2] == 1002 and q.points[1][2] == 982,
@@ -204,12 +204,18 @@ check("A's shine is its width, 20 px tall, its bottom 2 px into the floor",
 check("the top fades out, the bottom is its colour at 0xA0 plus the flicker",
   q.colors[1] == 0x0040A0FF and q.colors[3] == ((0xA0 + 12) << 24 | 0x40A0FF), string.format("%08X", q.colors[3]))
 
--- No floor within 40 px: no shine.
+-- No floor within 40 px: the shine is on the teleport's own edge, and logged.
 reset()
 local high = mt.install({ teleport(1, "A", "B", 100, 500, 30, 20), teleport(2, "B", "", 300, 500, 30, 20, { shine = false }) })
 for _, f in ipairs(hooks.frame) do f() end
 for _, f in ipairs(hooks.draw) do f() end
-check("a teleport with no floor under it doesn't shine, nor one with its shine off", #quads == 0, #quads)
+check("a teleport with no floor under it shines on its own bottom edge; one with its shine off doesn't", #quads == 1
+  and quads[1].points[1][1] == 85 and quads[1].points[1][2] == 490 and quads[1].points[3][1] == 115
+  and quads[1].points[3][2] == 510 and quads[1].colors[1] >> 24 == 0 and quads[1].colors[3] >> 24 > 0, #quads)
+local no_land = table.concat(logs, " | ")
+check("the log names it, and not the one with its shine off",
+  no_land:find("A opens up and has no land within 40 px", 1, true) and not no_land:find("B opens", 1, true), no_land)
+check("its line ends on that edge", high[1].draw_x == 100 and high[1].draw_y == 510, high[1].draw_y)
 check("B sends back to A", high[2].target == high[1])
 
 -- The shine on a ceiling or a wall: a cave whose ceiling is y 400 and walls x 100 and 500.
@@ -223,7 +229,7 @@ mt.install({
 })
 for _, f in ipairs(hooks.frame) do f() end
 for _, f in ipairs(hooks.draw) do f() end
-check("a teleport with no wall within 40 px doesn't shine", #quads == 3, #quads)
+check("all four shine", #quads == 4, #quads)
 local lit, faint = (0xA0 + 12) << 24 | 0x40A0FF, 0x0040A0FF
 local function band(q, x1, y1, x2, y2, c1, c2, c3, c4)
   local p, c = q.points, q.colors
@@ -239,6 +245,22 @@ check("opening right, on the left wall: its height, 2 px into the land, fading o
   band(quads[2], 98, 585, 118, 615, lit, faint, faint, lit), show(quads[2]))
 check("opening left, on the right wall: fading out 20 px left",
   band(quads[3], 482, 585, 502, 615, faint, lit, lit, faint), show(quads[3]))
+check("opening right with no wall within 40 px: on its own left edge, fading out 20 px right",
+  band(quads[4], 285, 590, 305, 610, lit, faint, faint, lit), show(quads[4]))
+
+-- The other two sides without land: the top edge and the right edge.
+solid = function() return false end
+reset()
+mt.install({
+  teleport(1, "Down", "Out", 300, 420, 30, 20, { side = "down" }),
+  teleport(2, "Out", "Down", 480, 600, 20, 30, { side = "left" }),
+})
+for _, f in ipairs(hooks.frame) do f() end
+for _, f in ipairs(hooks.draw) do f() end
+check("opening down with no ceiling: on its own top edge, fading out 20 px down",
+  band(quads[1], 285, 410, 315, 430, lit, lit, faint, faint), show(quads[1]))
+check("opening left with no wall: on its own right edge, fading out 20 px left",
+  band(quads[2], 470, 585, 490, 615, faint, lit, lit, faint), show(quads[2]))
 solid = function(x, y) return y >= floor_y end
 
 -- Opening up or down: out a third of its height from the middle, at mid-width.
