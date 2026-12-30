@@ -1,4 +1,4 @@
--- Tetris Builder: draws Tetris pieces into the land, one a click: 1 to 7 choose one, Shift turns it.
+-- Tetris Builder: draws Tetris pieces into the land, one a click: 1 to 7 choose one, Up and Down turn it.
 
 local room = require("lib/make_room")
 local rules = require("lib/builder_rules")
@@ -17,7 +17,6 @@ local PIECES = {
   { name = "T", w = 180, h = 120, ways = 4 },
   { name = "Z", w = 180, h = 120, ways = 2 },
 }
-local TURN = "shift"
 
 -- Each piece's ways round, clockwise: { sheet, w, h }.
 local sheets = {}
@@ -37,18 +36,19 @@ local LANDED = { SOUNDS .. "landed_1.wav", SOUNDS .. "landed_2.wav" }
 local THEME = SOUNDS .. "theme.wav"
 local PICK = 92 -- a stock sound
 local PIECE_MS = 10000 -- the turn clock after each piece
+local CANT_FIRE = 120 -- the stock sound for a refused shot
+local ON_TOOL = { roping = true, bungee = true, parachuting = true, jetpacking = true }
 local GHOST = 0xFF505050 -- the piece at the cursor, added to what's behind it
 
 -- This turn's: the piece chosen, the way round it is, and whether the theme has played.
 local piece, way, theme_played = PIECES[1], 1, false
 local aim -- { x, y, left, right }: the cursor and the piece's room, nil while the weapon isn't out
--- WA fires a while after the click it counts: `clicked` is the piece as it was at that click, so choosing
--- the next one meanwhile doesn't change it.
-local clicked, clicks = nil, 0
+local placed = 0 -- the last shot of this use that has its piece
+local up_held, down_held = true, true -- a key held as the weapon comes out is no press
 
 local function reset()
   piece, way, theme_played, aim = PIECES[1], 1, false, nil
-  clicked, clicks = nil, 0
+  placed, up_held, down_held = 0, true, true
 end
 
 -- Where a worm may build: the whole map, or its own half (lib/builder_rules).
@@ -68,8 +68,7 @@ local function on_map(p, x, y, left, right)
 end
 
 local function place(ev)
-  local p, worm = clicked or piece[way], ev.worm
-  clicked = nil
+  local p, worm = piece[way], ev.worm
   local x, y = on_map(p, ev.x, ev.y, room_of(worm))
   local covered = room.covered(x, y, p.w // 2, p.h // 2, true)
   wa.land.stamp{ sprite = p.sheet, frame = 0, x = x, y = y, true_colour = true }
@@ -80,6 +79,19 @@ local function place(ev)
     wa.sound.play(worm, THEME)
   end
   wa.world.set_turn_clock(PIECE_MS)
+end
+
+-- The click never reaches WA (eat_fire), which hides its cursor. The piece lands at once; the shot goes on
+-- to WA without its wind-up, so WA still counts the shots, takes the ammo and ends the turn.
+local function click(ev)
+  local worm = ev.worm
+  if not worm.turn or worm.hp <= 0 or worm.weapon ~= ID then return end
+  if ON_TOOL[worm.state] then wa.sound.play(worm, CANT_FIRE) return end
+  if worm.state ~= "ready" then return end
+  worm:input{ click = { x = ev.x // 1, y = ev.y // 1 }, fire = "press" }
+  if worm.state ~= "prefiring" then return end
+  worm.windup, placed = 0, worm.shots_used
+  place(ev)
 end
 
 weapon.definition = {
@@ -96,8 +108,8 @@ weapon.definition = {
   sounds = { LANDED[1], LANDED[2], THEME },
   params = { gpu_prefix = ART },
   on_select = { cursor = true },
-  on_click = place,
-  click_finish = false, -- WA ends the use itself after its last shot
+  eat_fire = true,
+  on_click = click,
 }
 
 weapon.defaults = {
@@ -110,17 +122,21 @@ function weapon.setup()
   local keys = wa.keys
   if keys then
     for _, p in ipairs(PIECES) do keys.watch(p.key) end
-    keys.watch(TURN)
   end
 
   local function out(worm) return worm.turn and worm.hp > 0 and worm.weapon == ID end
 
   wa.on.worm_message(function(worm)
     if not worm.turn then return end
-    if not out(worm) then aim = nil; return end
-    local used = worm.shots_used or 0
-    if used > clicks then clicked = piece[way] end
-    clicks = used
+    if not out(worm) then aim, up_held, down_held = nil, true, true; return end
+    if worm.state == "ready" then
+      placed = 0
+    elseif worm.state == "prefiring" and worm.shots_used ~= placed then
+      -- Another add-on's shot (CPU teams), sent to the worm past the click.
+      worm.windup, placed = 0, worm.shots_used
+      local at = worm.target
+      if at then place{ worm = worm, x = at.x, y = at.y } end
+    end
     if keys then
       for _, p in ipairs(PIECES) do
         if keys.pressed_now(p.key) then
@@ -129,10 +145,13 @@ function weapon.setup()
           break
         end
       end
-      if keys.pressed_now(TURN) and piece.ways > 1 then
-        way = way % piece.ways + 1
-        wa.sound.play(worm, PICK)
-      end
+    end
+    local held = wa.world.keys()
+    local turn = (held.up and not up_held and 1 or 0) - (held.down and not down_held and 1 or 0)
+    up_held, down_held = held.up, held.down
+    if turn ~= 0 and piece.ways > 1 then
+      way = (way - 1 + turn) % piece.ways + 1
+      wa.sound.play(worm, PICK)
     end
     -- A rule set's own number of pieces, before the use's first click.
     if rules.pieces and worm.shots_used == 0 and worm.shots ~= rules.pieces then worm.shots = rules.pieces end
@@ -144,7 +163,7 @@ function weapon.setup()
   wa.on.turn_end(reset)
 
   require("lib/weapon_hint").register(ID, function()
-    return "Piece: " .. piece.name .. (keys and "\n1 to 7: choose a piece\nShift: turn it" or "")
+    return "Piece: " .. piece.name .. (keys and "\n1 to 7: choose a piece" or "") .. "\nUp and Down: turn it"
   end)
 
   local brushes = {}

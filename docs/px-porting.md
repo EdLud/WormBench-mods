@@ -1366,16 +1366,21 @@ rule set can set the pieces and keep a worm to its own half of the map
   ends the turn. WA counts the clicks itself: it shows "N shots remaining",
   keeps the cursor and the weapon until the last one (0x5584E9 clears the
   cursor only when shots used and shots are equal), and ends the use as the
-  worm leaves the firing state (0x50F35A). `click_finish = false` leaves that
-  to WA; the engine's own finish would end the use at the first click.
+  worm leaves the firing state (0x50F35A).
+- **The click** goes to the pack first (`eat_fire`), which also hides WA's
+  cursor: the piece itself shows the place. The piece lands on that frame, then
+  the pack sends the worm the click and fire messages (`worm:input`) with
+  `worm.windup = 0`, so WA counts the shot without its 21-frame wind-up. WA
+  still holds the turn clock for about 60 frames after every piece but the last
+  (its pause between two shots, 0x55E2BA). The worm is ready again after two,
+  so the next piece can go down meanwhile.
 - **The turn clock** is set to 10 seconds at every piece, as PX does.
-- **Keys** 1 to 7 choose a piece and Shift turns it clockwise (`wa.keys`, after
-  1.0.0; the 1.0.0 DLL places only the I). PX has ten fixed pieces on 1 to 0,
-  J, L and T twice; 0rang3 wanted seven that turn. The choice and its way round
-  last until another piece is chosen or the turn ends. `tools/make_tetris_art.py`
-  makes the 19 sheets from PX's blocks, the light always at the top left.
-  WA fires a while after the click it counts, so the port keeps the piece as it
-  was at the click: a player can choose the next one straight away.
+- **Keys** 1 to 7 choose a piece (`wa.keys`, after 1.0.0; the 1.0.0 DLL places
+  only the I), Up turns it clockwise and Down counterclockwise. PX has ten fixed
+  pieces on 1 to 0, J, L and T twice; 0rang3 wanted seven that turn. The choice
+  and its way round last until another piece is chosen or the turn ends.
+  `tools/make_tetris_art.py` makes the 19 sheets from PX's blocks, the light
+  always at the top left.
 - **The cursor.** PX moves WA's cursor back so the piece stays on the map. The
   port moves the piece instead, both the one shown and the one placed.
 - **Rope, bungee, parachute and jet pack** are refused with WA's can't-fire

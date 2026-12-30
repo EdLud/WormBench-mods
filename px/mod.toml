@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.149"
+version = "0.20.150"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -2514,7 +2514,7 @@ id = "px.tetris_builder"
 type = "weapon"
 name = "Tetris Builder"
 authors = ["0rang3"]
-description = "Build the map from Tetris pieces: 1 to 7 choose one, Shift turns it, a click places it. Four pieces per use."
+description = "Build the map from Tetris pieces: 1 to 7 choose one, Up and Down turn it, a click places it. Four pieces per use."
 entry = "components/weapon.lua"
 icon = "sprites/tetris_builder/icon.png"
 default_position = { row = "F7", column = 8 }

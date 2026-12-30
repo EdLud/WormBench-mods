@@ -11,7 +11,7 @@ end
 
 local ID = "px.tetris_builder"
 local LEVEL = { w = 1920, h = 696 }
-local handlers, drawn, hint, down, watched, sounds, clock, worms, mines, crates, oil, land, cuts, stamps, cursor
+local handlers, drawn, hint, down, watched, sounds, clock, arrows, sent, worms, mines, crates, oil, land, cuts, stamps, cursor
 
 local function key(x, y) return x * 10000 + y end
 
@@ -43,6 +43,7 @@ local function new_match(without_keys)
   handlers = { turn_start = {}, turn_end = {}, message = {} }
   down, watched, sounds, cuts, stamps, land, clock = {}, {}, {}, {}, {}, {}, nil
   worms, mines, crates, oil, cursor = {}, {}, {}, {}, { x = 900, y = 300 }
+  arrows, sent = {}, {}
   wa = {
     depth = { FRONT = 0x10000 },
     msg = { FRAME_FINISH = 2 },
@@ -60,6 +61,7 @@ local function new_match(without_keys)
     world = {
       size = function() return LEVEL end,
       pointer = function() return cursor end,
+      keys = function() return { up = arrows.up == true, down = arrows.down == true } end,
       set_turn_clock = function(ms) clock = ms end,
     },
     worms = { all = near(worms) }, mines = { all = near(mines) },
@@ -93,13 +95,24 @@ local function new_match(without_keys)
   }
   local weapon = dofile(root .. "weapons/tetris_builder.lua")
   weapon.setup()
-  local w = { id = 17, x = 100, y = 600, hp = 100, turn = true, weapon = ID, alliance = 0 }
+  local w = { id = 17, x = 100, y = 600, hp = 100, turn = true, weapon = ID, alliance = 0, state = "ready" }
+  -- WA's fire: refused in a jump, else the wind-up, over by the next click.
+  function w:input(spec)
+    sent[#sent + 1] = spec
+    if self.state == "ready" then self.state, self.shots_used = "prefiring", (self.shots_used or 0) + 1 end
+  end
+  local on_click = weapon.definition.on_click
+  weapon.definition.on_click = function(ev)
+    on_click(ev)
+    if ev.worm.state == "prefiring" then ev.worm.state = "ready" end
+  end
   worms[1] = w
   return weapon, w
 end
 
 local function frame(w) for _, f in ipairs(handlers.message) do f(w, wa.msg.FRAME_FINISH) end end
 local function press(w, k) down[k] = true; frame(w); down[k] = nil end
+local function arrow(w, k) arrows[k] = true; frame(w); arrows[k] = nil; frame(w) end
 local function count(sound)
   local n = 0
   for _, s in ipairs(sounds) do if s == sound then n = n + 1 end end
@@ -111,7 +124,7 @@ do
   local weapon = new_match()
   local d = weapon.definition
   check("four pieces a use, then the turn ends", d.handling.shots == 4 and d.handling.ends_turn and d.handling.retreat == 5000)
-  check("WA counts the clicks and ends the use, not the engine at the first one", d.click_finish == false)
+  check("the click comes to the pack, WA's cursor hidden", d.eat_fire == true and d.on_select.cursor == true)
   check("refused on the rope, bungee, parachute and jet pack", weapon.defaults.mid_air == false)
   local f = assert(io.open(root .. d.wep, "rb")); local bytes = f:read("a"); f:close()
   check("Project X's record: a click weapon (type 3), four shots",
@@ -121,7 +134,7 @@ end
 print("tetris builder: pieces, keys and the ghost")
 do
   local _, w = new_match()
-  check("1 to 7 and Shift are watched", table.concat(watched) == "1234567shift", table.concat(watched))
+  check("1 to 7 are watched", table.concat(watched) == "1234567", table.concat(watched))
   check("nothing drawn before the weapon is out", #drawn() == 0)
   frame(w)
   local manifest = assert(io.open(root .. "mod.toml", "rb")); local toml = manifest:read("a"); manifest:close()
@@ -150,7 +163,7 @@ do
   check("and the keys choose nothing", hint():match("Piece: (%u)") == "Z" and count(92) == 7)
 end
 
-print("tetris builder: Shift turns the piece")
+print("tetris builder: Up and Down turn the piece")
 do
   local weapon, w = new_match()
   frame(w)
@@ -162,7 +175,7 @@ do
     local fw, fh = png_size(first.sprite)
     local seen = { [first.sprite] = true }
     for turn = 1, WAYS[name] - 1 do
-      press(w, "shift")
+      arrow(w, "up")
       local q = drawn()[1]
       local pw, ph = png_size(q.sprite)
       assert(not seen[q.sprite], name .. ": a new way round")
@@ -170,11 +183,19 @@ do
       assert(turn % 2 == 0 and pw == fw and ph == fh or turn % 2 == 1 and pw == fh and ph == fw, name .. ": turned")
       assert(q.points[2][1] - q.points[1][1] == pw and q.points[3][2] - q.points[2][2] == ph, name .. ": at its own size")
     end
-    press(w, "shift")
+    arrow(w, "up")
     assert(drawn()[1].sprite == first.sprite, name .. ": back round to the first")
   end
-  check("each piece goes round and comes back", true)
-  press(w, "2"); press(w, "shift")
+  check("each piece goes round clockwise and comes back", true)
+  press(w, "2"); arrow(w, "down")
+  check("Down turns it the other way", drawn()[1].sprite:find("/j_3.png", 1, true) ~= nil, drawn()[1].sprite)
+  arrow(w, "up")
+  check("and Up back", drawn()[1].sprite:find("/j_0.png", 1, true) ~= nil)
+  arrows.up = true; frame(w); frame(w); frame(w); arrows.up = nil; frame(w)
+  check("a held key turns it once", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil, drawn()[1].sprite)
+  w.weapon = "stock.bazooka"; arrows.up = true; frame(w); w.weapon = ID; frame(w); arrows.up = nil; frame(w)
+  check("a key held as the weapon comes out doesn't", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil)
+  press(w, "2"); arrow(w, "up")
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
   check("a turned piece is placed as shown", stamps[1].sprite:find("/j_1.png", 1, true) ~= nil, stamps[1].sprite)
   frame(w)
@@ -232,24 +253,26 @@ do
   check("and the theme again", count("sounds/tetris_builder/theme.wav") == 2)
 end
 
-print("tetris builder: WA fires a while after the click")
+print("tetris builder: the shot goes on to WA")
 do
   local weapon, w = new_match()
-  w.shots, w.shots_used = 5, 0
-  frame(w); press(w, "2"); press(w, "shift")
-  w.shots_used = 1; frame(w) -- the click counts
-  press(w, "5")
-  check("the next piece is up at once", drawn()[1].sprite:find("/s_0.png", 1, true) ~= nil)
+  frame(w)
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
-  check("the piece lands as it was at the click", stamps[1].sprite:find("/j_1.png", 1, true) ~= nil, stamps[1].sprite)
-  w.shots_used = 2; frame(w); press(w, "shift")
-  weapon.definition.on_click{ worm = w, x = 700, y = 300 }
-  check("the next one too", stamps[2].sprite:find("/s_0.png", 1, true) ~= nil, stamps[2].sprite)
-  w.shots_used = 3; frame(w); press(w, "7")
-  for _, f in ipairs(handlers.turn_end) do f() end
-  w.shots_used = 0; frame(w); w.shots_used = 1; frame(w)
+  check("the click and the fire, without a wind-up",
+    #sent == 1 and sent[1].fire == "press" and sent[1].click.x == 500 and sent[1].click.y == 300 and w.windup == 0)
+  check("the piece lands on the click", #stamps == 1)
+  w.windup, w.state, clock = nil, "firing", nil
   weapon.definition.on_click{ worm = w, x = 500, y = 500 }
-  check("a click from the last turn is forgotten", stamps[3].sprite:find("/i_0.png", 1, true) ~= nil, stamps[3].sprite)
+  check("a click during the shot does nothing", #sent == 1 and #stamps == 1)
+  w.state = "roping"
+  weapon.definition.on_click{ worm = w, x = 500, y = 500 }
+  check("on the rope: refused with a sound, Space isn't sent", #sent == 1 and #stamps == 1 and count(120) == 1)
+  w.state, w.input = "ready", function() end
+  weapon.definition.on_click{ worm = w, x = 500, y = 500 }
+  check("a shot WA refuses places nothing", #stamps == 1 and clock == nil and w.windup == nil)
+  w.state, w.shots_used, w.target = "prefiring", w.shots_used + 1, { x = 900, y = 400 }; frame(w); frame(w)
+  check("a shot sent straight to the worm places one piece at its target",
+    #stamps == 2 and stamps[2].x == 900 and stamps[2].y == 400 and w.windup == 0)
 end
 
 print("tetris builder: room for what it covers")
@@ -300,7 +323,7 @@ print("tetris builder: the 1.0.0 DLL")
 do
   local weapon, w = new_match(true)
   frame(w)
-  check("without key watching it places the first piece", hint() == "Piece: I")
+  check("without key watching it places the first piece", hint() == "Piece: I\nUp and Down: turn it", hint())
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
   check("and still works", stamps[1].sprite:find("/i_0.png", 1, true) ~= nil)
 end
