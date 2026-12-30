@@ -11,7 +11,7 @@ mod_icon = "mod_icon.png"
 id = "goodshet.banana_z"
 type = "weapon"
 name = "Banana Zook"
-description = "Banana Rocket"
+description = "Fearsome Banana Rocket"
 entry = "weapons/banana_z.lua"
 icon = "sprites/banana_z/icon.png"
 default_position = { row = "F1", column = 5 }
@@ -28,7 +28,7 @@ frames = 32
 id = "goodshet.battering_ram"
 type = "weapon"
 name = "Battering Ram"
-description = "Project X port of Battering Ram for WormBench."
+description = "Ram batters the worms."
 entry = "weapons/battering_ram.lua"
 icon = "sprites/battering_ram/icon.png"
 default_position = { row = "F2", column = 2 }
@@ -64,7 +64,7 @@ authors = ["reddaz"]
 id = "goodshet.cloned_sheep"
 type = "weapon"
 name = "Cloned Sheep"
-description = "Project X port of Cloned Sheep for WormBench."
+description = "Cloned Sheep; Sheep with Herding."
 entry = "weapons/cloned_sheep.lua"
 icon = "sprites/cloned_sheep/icon.png"
 default_position = { row = "F2", column = 1 }
@@ -108,17 +108,17 @@ play = "loop"
 id = "goodshet.crowbar_combo"
 type = "weapon"
 name = "Crowbar Combo"
-description = "The melee strike: Space swings the held art, and on the hit frame the scan box the panel draws in red is tested against the living worms in front of the striker. The swing takes the worm (`worm:take{ turn = \"freeze\" }`), so the clip is the clock rather than WA`s worm states."
+description = "Beats up the enemy with a crowbar"
 entry = "weapons/crowbar_combo.lua"
 icon = "sprites/crowbar_combo/icon.png"
 default_position = { row = "F1", column = 5 }
-authors = ["antlion/reddaz"]
+authors = ["AGStudio/reddaz"]
 
 [[components]]
 id = "goodshet.machinebeam"
 type = "weapon"
 name = "Machine Beam"
-description = "Neat"
+description = "Neat. Assets by terraria and sonic the hedgedog."
 entry = "weapons/machinebeam.lua"
 icon = "sprites/machinebeam/icon.png"
 default_position = { row = "F3", column = 2 }
@@ -128,11 +128,11 @@ authors = ["reddaz/terraria"]
 id = "goodshet.trollface"
 type = "weapon"
 name = "Trollface"
-description = "Project X port of Trollface for WormForge."
+description = "Erratic projectile that explodes on collission."
 entry = "weapons/trollface.lua"
 icon = "sprites/trollface/icon.png"
 default_position = { row = "F1", column = 3 }
-authors = ["PX Author"]
+authors = ["StepS"]
 
 [sprites."sprites/trollface/body.png"]
 frames = 50
@@ -165,7 +165,7 @@ layers = [{ sprite = "sprites/battering_ram/body.png" }]
 id = "goodshet.green_shell.map"
 label = "Green Shell"
 category = "Actors"
-description = "Persistent Mario-style green shell: stops after bounces or a timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+description = "Green shell: stops after bounces or a timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
 icon = "sprites/green_shell/icon.png"
 params = [
   { key = "max_bounces", type = "int", label = "Max bounces", min = 1, max = 50, default = 6, description = "Wall bounces before a spinning shell stops." },
@@ -179,7 +179,7 @@ layers = [{ sprite = "sprites/green_shell/grenn_shell.png", frame = 0 }]
 id = "goodshet.green_shell"
 type = "weapon"
 name = "Green Shell"
-description = "Persistent Mario-style green shell: stops after bounces or a 15s timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+description = "Green shell: hits enemy worms and bounces off objects. Stops after bounce limit or a timer. Can be hopped on."
 entry = "weapons/green_shell.lua"
 icon = "sprites/green_shell/icon.png"
 default_position = { row = "F3", column = 1 }
