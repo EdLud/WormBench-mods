@@ -1,6 +1,6 @@
 -- Shared Green Shell actor runtime for GoodShet (weapon + map object).
--- Slides along terrain, climbs small steps, bounces off walls, oil drums, and mines,
--- ignores crates, never explodes, and stops spinning after a bounce limit or spin timer.
+-- Slides along terrain, climbs small steps, bounces off walls and oil drums,
+-- knocks mines up and away like worms, ignores crates, never explodes, and stops spinning after a bounce limit or spin timer.
 -- Can be woken by hits/blasts or worms stepping on or touching it; the worm that wakes
 -- it takes no damage, and jumping on top bounces the worm with a small hop while giving
 -- the shell a little hop.
@@ -43,14 +43,14 @@ local SOUND_SPLASH = 57
 local EDGE = 32000
 local MOVE_EPS = 1 / 1024
 
-local SOLID = { "terrain", "oil", "mines" }
+local SOLID = { "terrain", "oil" }
 local TERRAIN_ONLY = { "terrain" }
 local DEAD_STATES = { dying = true, drowning = true, dead = true }
 local AIRBORNE_HOP_STATES = { jumping = true, jump_falling = true }
 local HIT_STATES = { hit = true, blasted = true, tumbling = true }
 local SHELL_HIT_BY = {
   worms = false,
-  mines = true,
+  mines = false,
   missiles = true,
   arrows = true,
   actors = true,
@@ -212,7 +212,7 @@ local function step_horizontal(s, a)
     s.x = res.x
   end
 
-  -- Real wall, oil drum, or mine: reverse direction, play sound, and count bounce.
+  -- Real wall or oil drum: reverse direction, play sound, and count bounce.
   s.dir = -s.dir
   s.vx = s.dir * SHELL_SPEED
   s.bounces = s.bounces + 1
@@ -325,6 +325,28 @@ local function handle_worms(s, a)
   end
 end
 
+local function handle_mines(s, a)
+  if not s.spinning then return end
+  local mines = wa.mines.all({ near = { s.x, s.y, WORM_QUERY_R } })
+  for _, mine in ipairs(mines) do
+    if mine.alive ~= false then
+      local adx = math.abs(mine.x - s.x)
+      local ady = math.abs(mine.y - s.y)
+      if adx < WORM_HIT_X and ady < WORM_HIT_Y then
+        local id = mine.id or 0
+        local cd_ok = (id == 0) or (s.tick >= (s.cooldown_until[id] or 0))
+        if cd_ok then
+          if id ~= 0 then
+            s.cooldown_until[id] = s.tick + HIT_COOLDOWN
+          end
+          mine:impulse(s.dir * HIT_PUSH_X, HIT_PUSH_Y)
+          play_sound(a, M.SOUND_HIT)
+        end
+      end
+    end
+  end
+end
+
 function M.spawn(opts)
   local owner = opts.owner
   local vx = opts.vx or 0
@@ -425,6 +447,7 @@ function M.spawn(opts)
 
         step_vertical(s)
         handle_worms(s, actor)
+        handle_mines(s, actor)
 
         if s.spinning then
           s.anim_frame = (s.anim_frame + ANIM_STEP) % SHELL_FRAMES

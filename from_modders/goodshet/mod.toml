@@ -165,7 +165,7 @@ layers = [{ sprite = "sprites/battering_ram/body.png" }]
 id = "goodshet.green_shell.map"
 label = "Green Shell"
 category = "Actors"
-description = "Green shell: stops after bounces or a timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+description = "Green shell: stops after bounces or a timer, never explodes, bounces off oil drums, knocks mines up like worms, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
 icon = "sprites/green_shell/icon.png"
 params = [
   { key = "max_bounces", type = "int", label = "Max bounces", min = 1, max = 50, default = 6, description = "Wall bounces before a spinning shell stops." },
