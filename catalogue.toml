@@ -18,6 +18,7 @@ packs = [
   "from_modders/wfws_sdk",
   "from_modders/gas_pump",
   "from_modders/px_extra_weapons",
+  "from_modders/goodshet",
 ]
 
 # Exact source paths: a profile is published only when listed here.
