@@ -1054,7 +1054,7 @@ end
 function M.clear_detached(weapon_id)
   for i = #BEAM_ORDER, 1, -1 do
     local b = BEAMS[BEAM_ORDER[i]]
-    if b and b.detached and (weapon_id == nil or b.weapon == weapon_id) then
+    if b and b.detached and (weapon_id == nil or b.weapon == weapon_id or b.rain_weapon == weapon_id) then
       beam_release_guard(b)
       beam_remove_entry(b)
     end
@@ -1177,6 +1177,7 @@ local BEAM_KEYS = {
   look = true,
   visibility = true,
   detached = true,
+  rain_weapon = true,
   ignore_actor_id = true,
   end_sprite = true,
   orb_sprite = true,
@@ -3006,6 +3007,7 @@ function M.beam(ev, spec)
     owner_id = owner_id,
     ignore_actor_id = spec.ignore_actor_id or (ev and ev.ignore_actor_id) or nil,
     detached = detached,
+    rain_weapon = spec.rain_weapon,
     facing = det_facing,
     weapon = weapon_id,
     frame = start_frame,
@@ -3258,6 +3260,7 @@ function M.beam(ev, spec)
     x = b.x0,
     y = b.y0,
     persist = not detached,
+    holds_turn = true,
     owner = spawn_owner,
     visibility = b.visibility,
     on = function(a)

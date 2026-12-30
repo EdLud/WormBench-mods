@@ -93,6 +93,7 @@ local trail_lib = require("wf-lib/wfws_trail")
 local M = {}
 M.clip_pose = swing.clip_pose
 M.swing = swing
+M.swing_fire = swing.fire
 
 local ANIM_TYPE = {
   track = 2,
@@ -2295,7 +2296,10 @@ function M.hold(ctx, spec)
   hold_entries[#hold_entries + 1] = entry
   hold_ensure_hook()
   hold_install_aim_clamp(entry)
-  if clip then swing.ensure(hold_entries, hold_clamp_aim) end
+  if clip then
+    swing.bind(hold_entries, hold_clamp_aim)
+    swing.ensure(hold_entries, hold_clamp_aim)
+  end
   return rust
 end
 

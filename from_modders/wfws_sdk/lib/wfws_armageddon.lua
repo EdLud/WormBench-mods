@@ -340,6 +340,7 @@ local function enqueue_beam_drop(st, payload, map_w, map_h, now)
 
     local sky_spec = shallow_copy(beam_cfg)
     sky_spec.weapon = payload.weapon or st.weapon
+    sky_spec.rain_weapon = st.weapon
     sky_spec.detached = true
     sky_spec.live_aim = false
     sky_spec.spare_shooter = false
@@ -548,6 +549,7 @@ function M.fire(ev)
     vy = 0,
     gravity = 0,
     persist = false,
+    holds_turn = true,
     grab = false,
     owner = spawn_owner,
     on = function() step_rain(st) end,

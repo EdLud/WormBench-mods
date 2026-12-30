@@ -199,7 +199,7 @@ local function normalize_spec(weapon_id, raw)
     direction = opt(r.direction, "arrows"),
     default_dir = opt(r.default_dir, 1) < 0 and -1 or 1,
     zero_vx_uses_facing = opt(r.zero_vx_uses_facing, false),
-    stop_on_turn_end = opt(r.stop_on_turn_end, true),
+    stop_on_turn_end = opt(r.stop_on_turn_end, false) == true,
 
     entry = {
       mode = entry_mode,
@@ -1911,6 +1911,7 @@ function M.strike(ev, explicit_weapon_id)
       vx = 0,
       vy = 0,
       gravity = 0,
+      holds_turn = true,
       owner = ev.worm,
       on = function() step_direct_payload(s) end,
     })
@@ -1925,6 +1926,7 @@ function M.strike(ev, explicit_weapon_id)
     vx = 0,
     vy = 0,
     gravity = 0,
+    holds_turn = true,
     owner = ev.worm,
   }
   if pc.collide or pc.as_object then

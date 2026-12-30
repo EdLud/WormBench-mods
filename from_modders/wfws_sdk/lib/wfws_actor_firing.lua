@@ -43,6 +43,9 @@ local function ensure_turn_hook()
       else
         st.turn_shots_used = 0
         st.fire_empty_played = false
+        st.turn_disabled = false
+        st.fire_had_target = false
+        st.fire_detect_until = nil
       end
     end
   end)
@@ -420,8 +423,78 @@ local function rotate_vec(vx, vy, rad)
   return vx * c - vy * s, vx * s + vy * c
 end
 
+local DEFAULT_FUSE_MS = {
+  ["stock.grenade"] = 3000,
+  ["stock.cluster_bomb"] = 3000,
+  ["stock.banana_bomb"] = 3000,
+  ["stock.holy_hand_grenade"] = 3000,
+}
+
+-- Compute radial hitbox clearance from the actor's center so launched
+-- projectiles and mines spawn outside the actor's own collision body.
+function M.hitbox_clearance(a, st)
+  local fcfg = st and st.spec and st.spec.firing
+  if type(fcfg) == "table" and tonumber(fcfg.muzzle_clearance) ~= nil and tonumber(fcfg.muzzle_clearance) >= 0 then
+    return tonumber(fcfg.muzzle_clearance)
+  end
+  local body = st and st.spec and st.spec.body
+  if type(body) ~= "table" or body.shape == nil or body.shape == "none" or body.shape == false then
+    return 0
+  end
+  if body.shape == "missile" then
+    return 12
+  end
+  if body.shape == "worm" then
+    return 22
+  end
+  local cw = tonumber(st.spec.cell_w) or 32
+  local ch = tonumber(st.spec.cell_h) or 32
+  local sc = tonumber(st.spec.scale) or 1
+  return clamp(math.max(cw, ch) * sc * 0.5 + 10, 18, 64)
+end
+
+-- Start at M.muzzle_pos and push forward along (dx, dy) to clear the actor's
+-- own collision circle, stopping 2 px before solid terrain if a wall blocks it.
+function M.launch_pos(a, st, dx, dy)
+  local mx, my, ang_rad = M.muzzle_pos(a, st)
+  local clearance = M.hitbox_clearance(a, st)
+  if clearance <= 0 or dx == nil or dy == nil then
+    return mx, my, ang_rad
+  end
+  local ax, ay = a.x or 0, a.y or 0
+  local ox, oy = mx - ax, my - ay
+  local c = ox * ox + oy * oy - clearance * clearance
+  if c >= 0 then
+    return mx, my, ang_rad
+  end
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len < 0.0001 then
+    return mx, my, ang_rad
+  end
+  local ndx, ndy = dx / len, dy / len
+  local b = ox * ndx + oy * ndy
+  local disc = b * b - c
+  local push = -b + math.sqrt(disc > 0 and disc or 0)
+  if push <= 0 then
+    return mx, my, ang_rad
+  end
+  local cx = mx + ndx * push
+  local cy = my + ndy * push
+  if wa and wa.land and wa.land.trace then
+    local hit = wa.land.trace(mx, my, cx, cy)
+    if hit ~= nil and hit.x ~= nil and hit.y ~= nil then
+      local hx, hy = hit.x - mx, hit.y - my
+      local hd = math.sqrt(hx * hx + hy * hy)
+      if hd > 2 then
+        return mx + ndx * (hd - 2), my + ndy * (hd - 2), ang_rad
+      end
+      return mx, my, ang_rad
+    end
+  end
+  return cx, cy, ang_rad
+end
+
 local function fire_one_shot(a, st, slot, fcfg, sol)
-  local mx, my = M.muzzle_pos(a, st)
   local owner = M.resolve_launch_owner(st)
   local pellets = math.max(1, math.floor(tonumber(fcfg.pellets) or 1))
   local spread_deg = math.max(0, tonumber(fcfg.spread_deg) or 0)
@@ -438,6 +511,7 @@ local function fire_one_shot(a, st, slot, fcfg, sol)
     local sdx, sdy = rotate_vec(sol.dx, sol.dy, jitter_rad)
 
     if kind == "beam" and type(slot.beam_spec) == "table" then
+      local mx, my = M.muzzle_pos(a, st)
       local ok_req, firing_mod = pcall(require, "wf-lib/wfws_firing")
       if ok_req and firing_mod and firing_mod.beam then
         local bspec = {}
@@ -456,10 +530,11 @@ local function fire_one_shot(a, st, slot, fcfg, sol)
         if ok_b then launched_any = true end
       end
     elseif kind == "mine" and wa and wa.mines and wa.mines.spawn then
+      local mx, my = M.launch_pos(a, st, sdx, sdy)
       local mr = type(slot.mine_rules) == "table" and slot.mine_rules or {}
       local fuse_ms = tonumber(slot.override_fuse or mr.fuse)
       if slot.auto_fuse and sol.T then
-        fuse_ms = math.max(100, math.floor(sol.T * 20 + (tonumber(slot.fuse_pad_ms) or 100)))
+        fuse_ms = math.max(200, math.floor(sol.T * 20 + (tonumber(slot.fuse_pad_ms) or 100)))
       end
       local spec = {
         x = mx,
@@ -478,6 +553,7 @@ local function fire_one_shot(a, st, slot, fcfg, sol)
       local ok_m = pcall(wa.mines.spawn, spec)
       if ok_m then launched_any = true end
     elseif kind == "flame" and wa and wa.fire and wa.fire.spawn then
+      local mx, my = M.launch_pos(a, st, sdx, sdy)
       local ok_f = pcall(wa.fire.spawn, {
         owner = owner or a,
         x = mx,
@@ -490,9 +566,12 @@ local function fire_one_shot(a, st, slot, fcfg, sol)
       })
       if ok_f then launched_any = true end
     elseif wa and wa.weapons and wa.weapons.launch and owner ~= nil and slot.weapon ~= nil and slot.weapon ~= "" then
+      local mx, my = M.launch_pos(a, st, sdx, sdy)
       local fuse_ms = tonumber(slot.override_fuse)
       if slot.auto_fuse and sol.T then
-        fuse_ms = math.max(100, math.floor(sol.T * 20 + (tonumber(slot.fuse_pad_ms) or 100)))
+        fuse_ms = math.max(200, math.floor(sol.T * 20 + (tonumber(slot.fuse_pad_ms) or 100)))
+      elseif fuse_ms == nil and DEFAULT_FUSE_MS[slot.weapon] ~= nil then
+        fuse_ms = DEFAULT_FUSE_MS[slot.weapon]
       end
       local launch_spec = {
         weapon = slot.weapon,
@@ -519,23 +598,45 @@ local function fire_one_shot(a, st, slot, fcfg, sol)
 end
 
 local function solve_for_slot(a, st, target, slot, fcfg)
-  local mx, my = M.muzzle_pos(a, st)
+  local ax, ay = a.x or 0, a.y or 0
   local tx, ty = target.x or 0, target.y or 0
   local tvx, tvy = target.vx or 0, target.vy or 0
   local head = st.spec and st.spec.head
   if slot.kind == "beam" or fcfg.aim_mode == "direct" then
+    local mx, my
+    if slot.kind == "beam" then
+      mx, my = M.muzzle_pos(a, st)
+    else
+      mx, my = M.launch_pos(a, st, tx - ax, ty - ay)
+    end
     return M.solve_direct(mx, my, tx, ty, tvx, tvy, slot, fcfg, head)
   end
+  local mx, my = M.launch_pos(a, st, tx - ax, ty - ay)
   return M.solve_ballistic(mx, my, tx, ty, tvx, tvy, slot, fcfg, head)
 end
 
 -- Run one 50 Hz lockstep firing tick. Returns `pause_move` boolean telling
 -- `wfws_actor.lua` whether locomotion should pause during windup/burst.
-function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, actor_die_fn)
+function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, actor_die_fn, on_detect_fn)
   local fcfg = st.spec and st.spec.firing
   if type(fcfg) ~= "table" or fcfg.enabled == false then
     return false
   end
+  -- Keep head pointed toward idle rest angle when inactive.
+  local head = st.spec and st.spec.head
+  local rest_deg = (type(head) == "table" and tonumber(head.rest_angle_deg)) or 0
+  local facing = (st.facing or 1) < 0 and -1 or 1
+  local rest_world = facing < 0 and normalize_deg(180 - rest_deg) or rest_deg
+
+  if st.turn_disabled == true then
+    st.fire_phase = "idle"
+    st.firing_busy = false
+    st.fire_detect_until = nil
+    st.fire_had_target = false
+    st.aim_target_deg = rest_world
+    return false
+  end
+
   local ax, ay = a.x or 0, a.y or 0
   local is_fly_actor = (tonumber(st.spec.gravity) or 1) == 0
     or (st.ai and (st.ai.mode == "fly" or (st.ai.mode == "walk_fly" and st.aggro_flying)))
@@ -548,15 +649,11 @@ function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, acto
 
   local phase = st.fire_phase or "idle"
 
-  -- Keep head pointed toward idle rest angle when inactive.
-  local head = st.spec and st.spec.head
-  local rest_deg = (type(head) == "table" and tonumber(head.rest_angle_deg)) or 0
-  local facing = (st.facing or 1) < 0 and -1 or 1
-  local rest_world = facing < 0 and normalize_deg(180 - rest_deg) or rest_deg
-
   if not active_on_ok(st, fcfg) then
     st.fire_phase = "idle"
     st.firing_busy = false
+    st.fire_detect_until = nil
+    st.fire_had_target = false
     st.aim_target_deg = rest_world
     return false
   end
@@ -593,6 +690,8 @@ function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, acto
         play_sound_fn(a, fcfg.empty_sound, 8)
         st.fire_empty_played = true
       end
+      st.fire_had_target = false
+      st.fire_detect_until = nil
       st.aim_target_deg = rest_world
       return false
     end
@@ -601,8 +700,29 @@ function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, acto
     end
     local target = pick_target(a, st, fcfg, now)
     if not target then
+      st.fire_had_target = false
+      st.fire_detect_until = nil
       st.aim_target_deg = rest_world
       return false
+    end
+    if not st.fire_had_target then
+      st.fire_had_target = true
+      if on_detect_fn then on_detect_fn(a, st, now) end
+      local detect_ticks = math.max(0, math.floor((tonumber(fcfg.detect_delay_ms) or 0) / 20 + 0.5))
+      if detect_ticks > 0 then
+        local tx = target.x or 0
+        if math.abs(tx - ax) > 1 then
+          st.facing = tx >= ax and 1 or -1
+          a.facing = st.facing
+        end
+        local mx, my = M.muzzle_pos(a, st)
+        st.fire_target_id = target.id
+        st.aim_target_deg = wa.math.atan((target.y or 0) - my, tx - mx) * RAD_TO_DEG
+        st.fire_phase = "detect_delay"
+        st.fire_detect_until = now + detect_ticks
+        st.firing_busy = true
+        return fcfg.move_while_firing ~= "continue"
+      end
     end
     local slot = select_payload_slot(st, fcfg)
     if not slot then return false end
@@ -636,6 +756,70 @@ function M.step(a, st, now, is_grounded_fn, play_sound_fn, set_ai_state_fn, acto
     st.fire_phase = "burst"
     st.fire_next_shot_frame = now
     st.firing_busy = true
+    return fcfg.move_while_firing ~= "continue"
+  end
+
+  if phase == "detect_delay" then
+    st.firing_busy = true
+    if fcfg.require_grounded and not grounded then
+      st.fire_phase = "idle"
+      st.fire_detect_until = nil
+      st.fire_had_target = false
+      st.firing_busy = false
+      return false
+    end
+    local target = worm_by_id(st.fire_target_id)
+    if not (target and valid_target(target, ax, ay, st, fcfg)) then
+      target = pick_target(a, st, fcfg, now)
+    end
+    if not target then
+      st.fire_phase = "idle"
+      st.fire_detect_until = nil
+      st.fire_had_target = false
+      st.firing_busy = false
+      st.aim_target_deg = rest_world
+      return false
+    end
+    local tx = target.x or 0
+    if math.abs(tx - ax) > 1 then
+      st.facing = tx >= ax and 1 or -1
+      a.facing = st.facing
+    end
+    st.fire_target_id = target.id
+    local mx, my = M.muzzle_pos(a, st)
+    st.aim_target_deg = wa.math.atan((target.y or 0) - my, tx - mx) * RAD_TO_DEG
+    if now >= (st.fire_detect_until or 0) then
+      st.fire_detect_until = nil
+      local slot = select_payload_slot(st, fcfg)
+      if not slot then
+        st.fire_phase = "idle"
+        st.firing_busy = false
+        return false
+      end
+      local sol = solve_for_slot(a, st, target, slot, fcfg)
+      if not sol then
+        st.fire_phase = "idle"
+        st.firing_busy = false
+        return false
+      end
+      st.fire_slot = slot
+      st.fire_solution = sol
+      st.aim_target_deg = sol.angle_deg
+      st.burst_shots_left = math.max(1, math.floor(tonumber(fcfg.burst_count) or 1))
+      local windup = math.max(0, math.floor(tonumber(fcfg.windup_ticks) or 0))
+      if windup > 0 then
+        st.fire_phase = "windup"
+        st.fire_windup_until = now + windup
+        if play_sound_fn then play_sound_fn(a, fcfg.charge_sound, 8) end
+        if set_ai_state_fn and st.draw_art and st.draw_art.states and st.draw_art.states.fire then
+          set_ai_state_fn(st, "fire", now)
+        end
+        return fcfg.move_while_firing ~= "continue"
+      end
+      st.fire_phase = "burst"
+      st.fire_next_shot_frame = now
+      return fcfg.move_while_firing ~= "continue"
+    end
     return fcfg.move_while_firing ~= "continue"
   end
 

@@ -15,6 +15,14 @@ local swing_of = {}
 local swing_hooked = false
 local swing_tick = -1
 local swing_space = false
+local bound_entries = nil
+local bound_clamp_aim = nil
+local DRAIN_DEFAULT = 10
+
+function M.bind(hold_entries, clamp_aim)
+  bound_entries = hold_entries
+  bound_clamp_aim = clamp_aim
+end
 
 function M.state(entry)
   return swing_of[entry]
@@ -123,6 +131,7 @@ function M.prepare_clip(clip)
   return {
     keys = keys,
     ticks = math.max(1, math.floor(clip.ticks or keys[#keys].t or 1)),
+    on_fire = clip.on_fire == true,
     -- The trail behind a swing: the same clip evaluated at earlier ticks, each
     -- ghost fainter than the last. Nothing is recorded, because the pose is a
     -- pure function of the tick, so a ghost costs one `clip_pose` and one quad.
@@ -487,12 +496,127 @@ local NO_SWING_STATE = {
   getting_up = true,
 }
 
+-- Incapacitating or movement-override states that interrupt even legacy
+-- Space-polled swings (while allowing normal standing/ready/firing states).
+local INTERRUPT_SWING_STATE = {
+  hit = true,
+  blasted = true,
+  tumbling = true,
+  dying = true,
+  drowning = true,
+  dead = true,
+  frozen = true,
+  roping = true,
+  bungee = true,
+  jetpacking = true,
+  parachuting = true,
+}
+
+local function find_worm_by_id(worms, id)
+  if not worms or id == nil then return nil end
+  for i = 1, #worms do
+    if worms[i].id == id then return worms[i] end
+  end
+  return nil
+end
+
+local function finish_driven(st, sw, now)
+  if st.holds_worm and sw and sw.shots_to_fire ~= nil then
+    sw.shots_fired = sw.shots_to_fire
+  end
+  st.release_frame = now
+  st.release_worm_id = st.worm_id
+  st.start, st.worm, st.worm_id = nil, nil, nil
+  st.driven, st.holds_worm = nil, nil
+end
+
+-- Artificial gun firing entry point (`on_fire = function(ev) sb.swing_fire(ev) end`).
+-- Holds WA's gun firing counter (`shots_fired = 0, shots_to_fire = 1`) across the
+-- swing clip so `w.weapon` stays locked, mid-swing weapon swaps are blocked, and
+-- WA handles ammo deduction, retreat, and SDET cleanly with zero projectiles.
+function M.fire(ev)
+  local w = ev and ev.worm or nil
+  if not w and wa.worms and wa.worms.all then
+    local worms = wa.worms.all()
+    for i = 1, #worms do
+      if worms[i].turn and worms[i].hp and worms[i].hp > 0 then
+        w = worms[i]
+        break
+      end
+    end
+  end
+  if not (w and (w.hp or 0) > 0) then return false end
+  local weapon = (ev and ev.weapon) or w.weapon
+  local entries = bound_entries
+  if not entries then return false end
+  local entry = nil
+  for i = 1, #entries do
+    if entries[i].clip and entries[i].weapon == weapon then
+      entry = entries[i]
+      break
+    end
+  end
+  if not entry then return false end
+  local st = swing_of[entry]
+  if not st then
+    st = {}
+    swing_of[entry] = st
+  end
+  local now = (wa.world and wa.world.frame and wa.world.frame()) or 0
+  if st.start ~= nil and st.worm_id == w.id then
+    -- Swallow WA repeat `on_fire` ticks while `shot_interval_ms = 0`.
+    if w.shots_to_fire ~= nil then
+      w.shots_fired = 0
+      w.shots_to_fire = 1
+    end
+    return false
+  end
+  if st.release_frame ~= nil and st.release_worm_id == w.id and (now - st.release_frame) < DRAIN_DEFAULT then
+    -- Post-swing drain window: keep shots exhausted so WA completes the shot once.
+    if w.shots_to_fire ~= nil then
+      w.shots_fired = w.shots_to_fire
+    end
+    return false
+  end
+  st.worm = w
+  st.worm_id = w.id
+  st.start = now
+  st.driven = true
+  st.holds_worm = true
+  st.release_frame = nil
+  st.release_worm_id = nil
+  st.aim = bound_clamp_aim and bound_clamp_aim(entry, w.aim) or (w.aim or 0.5)
+  st.facing = w.facing
+  st.hit = {}
+  st.hits = 0
+  st.struck = nil
+  st.tazed_mines = nil
+  if w.shots_to_fire ~= nil then
+    w.shots_fired = 0
+    w.shots_to_fire = 1
+  end
+  if entry.melee and entry.melee.log then
+    wa.log(("[melee] swing at tick %d: started at %.0f,%.0f (weapon %s, on_fire), " ..
+      "aim %.3f (FireAngle %.1f deg) facing %d, hit frame(s) %s")
+      :format(now, w.x or 0, w.y or 0,
+        tostring(weapon), w.aim or -1, w.aim_target or 0, w.facing or 1,
+        entry.melee.frames_text))
+    if st.aim ~= (w.aim or 0.5) then
+      wa.log(("[melee] aim clamped %.3f -> %.3f by the layer's aim_clamp")
+        :format(w.aim or 0.5, st.aim))
+    end
+  end
+  if entry.melee then M.melee_step(entry, w, st, 0) end
+  return true
+end
+
 -- The simulation half of the swing: one handler for every layer, run per worm
 -- message, gated to the first call of each 50 Hz frame so the entries and the
 -- worm list are walked once. `wa.world.keys().space` is the turn player's
 -- synchronised keyboard, so the edge lands on the same frame on every peer;
 -- `wa.on.draw` must never decide a swing, because its rate is the renderer's.
 function M.ensure(hold_entries, clamp_aim)
+  M.bind(hold_entries, clamp_aim)
   if swing_hooked then return end
   if not (wa.on and wa.on.worm_message and wa.world and wa.world.frame) then return end
   -- `wa.msg` is built with `wa` in this engine, but the filter is a table read at
@@ -541,32 +665,54 @@ function M.ensure(hold_entries, clamp_aim)
           swing_of[entry] = st
         end
         local holds = w and w.weapon == entry.weapon
-        local sw = st.worm
-        -- Once the swing owns a frame window, that worm dying or losing the turn
-        -- ends it early so a swing never strikes on the next turn.
-        local live = sw and sw.turn and (sw.hp or 0) > 0
+        local sw = st.start and ((w and w.id == st.worm_id and w) or find_worm_by_id(worms, st.worm_id) or st.worm) or st.worm
+        -- Once the swing owns a frame window, losing turn/HP, swapping weapons,
+        -- or getting knocked/interrupted ends it cleanly. Legacy Space-polled
+        -- swings allow `sw.weapon == nil` because older ghost-missile claims drop
+        -- the weapon slot right after launch.
+        local live
+        if st.driven then
+          live = sw and sw.turn and (sw.hp or 0) > 0
+            and sw.weapon == entry.weapon
+            and not NO_SWING_STATE[sw.state]
+        else
+          -- Legacy Space-polled swings (eat_fire or older ghost-missile claims)
+          -- must survive selection drift/nil right after launch, stopping only
+          -- on turn loss, death, or incapacitation.
+          live = sw and sw.turn and (sw.hp or 0) > 0
+            and not INTERRUPT_SWING_STATE[sw.state]
+        end
         if st.start and not live then
-          st.start, st.worm, st.worm_id = nil, nil, nil
+          if st.driven then
+            finish_driven(st, sw, now)
+          else
+            st.start, st.worm, st.worm_id = nil, nil, nil
+          end
         end
         if st.start then
-          -- The clip is its own clock: WA's worm states can't end it, so a
-          -- swing of any length plays in full.
+          -- The clip is its own clock: WA's worm states can't end it early on
+          -- benign firing transitions, so a swing of any length plays in full.
           local tick = now - st.start
+          if st.driven and st.holds_worm and sw.shots_to_fire ~= nil then
+            sw.shots_fired = 0
+            sw.shots_to_fire = 1
+          end
           if entry.melee then M.melee_step(entry, sw, st, tick) end
           if tick >= entry.clip.ticks then
-            st.start = nil
-            st.worm, st.worm_id = nil, nil
+            if st.driven then
+              finish_driven(st, sw, now)
+            else
+              st.start, st.worm, st.worm_id = nil, nil, nil
+            end
             if entry.melee and entry.melee.log then
               wa.log(("[melee] swing done: %d ticks, %d hit(s)")
                 :format(entry.clip.ticks, st.hits or 0))
             end
-            -- The clip ends here without calling `worm:take` / `worm:release`.
-            -- In WormBench, `worm:release` unconditionally calls
-            -- `WORM_SET_STATE(handle, 0x7E)` (falling) and `thaw_turn()`, which
-            -- ends the turn on clip finish even for `eat_fire = true` clips and
-            -- under SDET/LDET schemes.
+            -- Driven gun swings finish by setting `shots_fired = shots_to_fire`
+            -- in `finish_driven`, never calling `worm:take` / `worm:release`
+            -- (which forces state 0x7E falling and thaws the turn clock).
           end
-        elseif holds and space and not st.space and not NO_SWING_STATE[w.state] then
+        elseif not entry.clip.on_fire and holds and space and not st.space and not NO_SWING_STATE[w.state] then
           -- One press, one swing: the edge is the turn player's synchronised
           -- keyboard, so every peer starts on the same frame. Run purely on
           -- `wa.world.frame() - st.start` without `worm:take` so the clip never

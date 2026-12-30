@@ -227,6 +227,8 @@ local function ensure_cleanup_hook()
         ACTORS[id] = nil
         ACTOR_IDS[i] = ACTOR_IDS[#ACTOR_IDS]
         ACTOR_IDS[#ACTOR_IDS] = nil
+      else
+        st.turn_disabled = false
       end
     end
   end)
@@ -1195,7 +1197,7 @@ local function set_aggro_flight(a, st, active)
   end
 end
 
-local function step_ai(a, st, now)
+local function step_ai(a, st, now, on_detect_fn)
   local ai = st.ai
   if not ai or not ai_active(st) then
     if st.aggro_flying then set_aggro_flight(a, st, false) end
@@ -1306,7 +1308,11 @@ local function step_ai(a, st, now)
       st.orbit_ticks = 0
       st.alert_left = math.max(0, math.floor(tonumber(aggro.alert_ticks) or 0))
       target = best
-      play_sound(a, sounds.detect, 9)
+      if on_detect_fn then
+        on_detect_fn(a, st, now)
+      else
+        play_sound(a, sounds.detect, 9)
+      end
     end
   end
 
@@ -1830,6 +1836,21 @@ function M.spawn(spec, ev)
   }
 
   local sounds = cfg.sounds or {}
+  local function trigger_enemy_detect_sounds(a, st_cur, cur)
+    if st_cur.aggro_sound_frame == cur or st_cur.aggro_sound_at ~= nil then return end
+    st_cur.aggro_sound_frame = cur
+    local has_enemy_detect = sounds.enemy_detect ~= nil and sounds.enemy_detect ~= 0 and sounds.enemy_detect ~= "" and sounds.enemy_detect ~= false
+    local has_detect = sounds.detect ~= nil and sounds.detect ~= 0 and sounds.detect ~= "" and sounds.detect ~= false
+    if not st_cur.enemy_detect_played and has_enemy_detect then
+      st_cur.enemy_detect_played = true
+      play_sound(a, sounds.enemy_detect, 9)
+      if has_detect then
+        st_cur.aggro_sound_at = cur + 25
+      end
+    elseif has_detect then
+      play_sound(a, sounds.detect, 9)
+    end
+  end
   local ignore_ticks = cfg.planter_ignore == false
     and 0
     or math.max(0, math.floor(tonumber(cfg.planter_ignore_ticks) or (cfg.planter_ignore and 20 or 0)))
@@ -1874,6 +1895,20 @@ function M.spawn(spec, ev)
     elseif hit and (tonumber(hit.damage) or 0) > 0 then
       st.hurt_start = cur
       st.hurt_until = cur + 15
+    end
+    if not st.done and cfg.stop_on_damage == true and hit and (tonumber(hit.damage) or 0) > 0 then
+      st.turn_disabled = true
+      st.target_id = nil
+      st.chase_ticks = 0
+      st.orbit_ticks = 0
+      st.alert_left = 0
+      st.aggro_sound_at = nil
+      st.fire_phase = "idle"
+      st.firing_busy = false
+      st.fire_detect_until = nil
+      st.fire_target_id = nil
+      st.fire_had_target = false
+      if st.aggro_flying then set_aggro_flight(a, st, false) end
     end
     if type(cfg.on_hit) == "function" and not st.done then
       cfg.on_hit(a, hit, st)
@@ -1997,29 +2032,39 @@ function M.spawn(spec, ev)
         return
       end
     end
-    local firing_pause = false
-    if type(cfg.firing) == "table" and cfg.firing.enabled ~= false then
-      local fm = get_firing_mod()
-      if fm and fm.step then
-        firing_pause = fm.step(a, st, cur, is_grounded, play_sound, set_ai_state, actor_die) == true
-      end
+    if not st.done and not st.turn_disabled and st.aggro_sound_at ~= nil and cur >= st.aggro_sound_at then
+      st.aggro_sound_at = nil
+      play_sound(a, sounds.detect, 9)
     end
-    if st.done then return end
-    if firing_pause then
-      local is_fly = st.ai and (st.ai.mode == "fly" or (st.ai.mode == "walk_fly" and st.aggro_flying))
-      if is_fly then
-        a.vx = (a.vx or 0) * 0.82
-        a.vy = (a.vy or 0) * 0.82
-      elseif is_grounded(a, a.x or 0, a.y or 0, st, cur) then
-        a.vx = 0
-      end
-    elseif st.ai then
-      step_ai(a, st, cur)
-    else
+    local firing_pause = false
+    if st.turn_disabled == true then
+      st.firing_busy = false
+      st.aim_target_deg = nil
       sync_motion_state(a, st, cur)
-      if cfg.sleep_idle and not st.ignore_until and a.sleep then
-        if math.abs(a.vx or 0) < 0.05 and math.abs(a.vy or 0) < 0.05 then
-          a:sleep(25, { near = 360 })
+    else
+      if type(cfg.firing) == "table" and cfg.firing.enabled ~= false then
+        local fm = get_firing_mod()
+        if fm and fm.step then
+          firing_pause = fm.step(a, st, cur, is_grounded, play_sound, set_ai_state, actor_die, trigger_enemy_detect_sounds) == true
+        end
+      end
+      if st.done then return end
+      if firing_pause then
+        local is_fly = st.ai and (st.ai.mode == "fly" or (st.ai.mode == "walk_fly" and st.aggro_flying))
+        if is_fly then
+          a.vx = (a.vx or 0) * 0.82
+          a.vy = (a.vy or 0) * 0.82
+        elseif is_grounded(a, a.x or 0, a.y or 0, st, cur) then
+          a.vx = 0
+        end
+      elseif st.ai then
+        step_ai(a, st, cur, trigger_enemy_detect_sounds)
+      else
+        sync_motion_state(a, st, cur)
+        if cfg.sleep_idle and not st.ignore_until and a.sleep then
+          if math.abs(a.vx or 0) < 0.05 and math.abs(a.vy or 0) < 0.05 then
+            a:sleep(25, { near = 360 })
+          end
         end
       end
     end
