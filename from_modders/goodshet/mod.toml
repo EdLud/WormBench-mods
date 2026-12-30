@@ -1,4 +1,4 @@
-id = "goodshet"
+id = "neat.goodshet"
 name = "GoodShet"
 version = "1.0.0"
 author = "reddaz & contributors"
@@ -8,7 +8,7 @@ dependencies = ["wfws.sdk", "wf.sdk", "px.electric"]
 mod_icon = "mod_icon.png"
 
 [[components]]
-id = "goodshet.banana_z"
+id = "neat.goodshet.banana_z"
 type = "weapon"
 name = "Banana Zook"
 description = "Fearsome Banana Rocket"
@@ -25,7 +25,7 @@ play = "loop"
 frames = 32
 
 [[components]]
-id = "goodshet.battering_ram"
+id = "neat.goodshet.battering_ram"
 type = "weapon"
 name = "Battering Ram"
 description = "Ram batters the worms."
@@ -49,7 +49,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "goodshet.battering_ram_actor"
+id = "neat.goodshet.battering_ram_actor"
 type = "weapon"
 name = "Battering Ram Actor"
 description = "Persistent Battering Ram"
@@ -61,7 +61,7 @@ authors = ["reddaz"]
 [sprites."sprites/battering_ram_actor/actor_idle.png"]
 
 [[components]]
-id = "goodshet.cloned_sheep"
+id = "neat.goodshet.cloned_sheep"
 type = "weapon"
 name = "Cloned Sheep"
 description = "Cloned Sheep; Sheep with Herding."
@@ -105,7 +105,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "goodshet.crowbar_combo"
+id = "neat.goodshet.crowbar_combo"
 type = "weapon"
 name = "Crowbar Combo"
 description = "Beats up the enemy with a crowbar"
@@ -115,20 +115,20 @@ default_position = { row = "F1", column = 5 }
 authors = ["AGStudio/reddaz"]
 
 [[components]]
-id = "goodshet.machinebeam"
+id = "neat.goodshet.machinebeam"
 type = "weapon"
 name = "Machine Beam"
-description = "Neat. Assets by terraria and sonic the hedgedog."
+description = "Neat. Assets by terraria and sonic the hedgehog."
 entry = "weapons/machinebeam.lua"
 icon = "sprites/machinebeam/icon.png"
 default_position = { row = "F3", column = 2 }
 authors = ["reddaz/terraria"]
 
 [[components]]
-id = "goodshet.trollface"
+id = "neat.goodshet.trollface"
 type = "weapon"
 name = "Trollface"
-description = "Erratic projectile that explodes on collission."
+description = "Erratic projectile that explodes on collision."
 entry = "weapons/trollface.lua"
 icon = "sprites/trollface/icon.png"
 default_position = { row = "F1", column = 3 }
@@ -140,14 +140,14 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "goodshet.map"
+id = "neat.goodshet.map"
 type = "feature"
 name = "Map actors"
 description = "Places this bundle's actors on maps that use them, at the first turn start."
 entry = "weapons/goodshet_map.lua"
 
 [[components.map_objects]]
-id = "goodshet.battering_ram_actor.map"
+id = "neat.goodshet.battering_ram_actor.map"
 label = "Battering Ram Actor"
 category = "Actors"
 description = "Persistent Battering Ram"
@@ -162,7 +162,7 @@ params = [
 layers = [{ sprite = "sprites/battering_ram/body.png" }]
 
 [[components.map_objects]]
-id = "goodshet.green_shell.map"
+id = "neat.goodshet.green_shell.map"
 label = "Green Shell"
 category = "Actors"
 description = "Green shell: stops after bounces or a timer, never explodes, bounces off oil drums, knocks mines up like worms, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
@@ -176,7 +176,7 @@ params = [
 layers = [{ sprite = "sprites/green_shell/grenn_shell.png", frame = 0 }]
 
 [[components]]
-id = "goodshet.green_shell"
+id = "neat.goodshet.green_shell"
 type = "weapon"
 name = "Green Shell"
 description = "Green shell: hits enemy worms and bounces off objects. Stops after bounce limit or a timer. Can be hopped on."
@@ -214,7 +214,7 @@ fps = 15
 play = "loop"
 
 [[components]]
-id = "goodshet.beamgeddon"
+id = "neat.goodshet.beamgeddon"
 type = "weapon"
 name = "BeamGeddon"
 authors = ["reddaz"]
@@ -224,7 +224,7 @@ icon = "sprites/beamgeddon/icon.png"
 default_position = { row = "F11", column = 5 }
 
 [[components]]
-id = "goodshet.object_phaser"
+id = "neat.goodshet.object_phaser"
 type = "weapon"
 name = "Object Phaser"
 authors = ["reddaz"]
@@ -239,7 +239,7 @@ fps = 16
 play = "loop"
 
 [[components]]
-id = "goodshet.worship"
+id = "neat.goodshet.worship"
 type = "weapon"
 name = "Worship"
 authors = ["Team 17/AGStudio/reddaz"]

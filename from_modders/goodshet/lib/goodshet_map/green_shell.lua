@@ -1,7 +1,7 @@
 local map_actor = require("wf-lib/map_actor")
 local shell = require("lib/green_shell")
 
-local KIND = "goodshet.green_shell.map"
+local KIND = "neat.goodshet.green_shell.map"
 
 return {
   install = function()

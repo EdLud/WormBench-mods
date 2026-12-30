@@ -78,7 +78,7 @@ return {
     }
 
     map_actor.install{
-      kind = "goodshet.battering_ram_actor.map",
+      kind = "neat.goodshet.battering_ram_actor.map",
       label = "Battering Ram Actor",
       default_health = 50,
       default_team = "Neutral",

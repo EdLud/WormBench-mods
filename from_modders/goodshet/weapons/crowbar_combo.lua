@@ -69,7 +69,6 @@ return {
         },
         hit_priority = 10,
         miss_sound = 96,
-        log = true,
         hit = function(victim, vx, vy, hit) victim:hit{ amount = hit and hit.damage or 3, vx = vx, vy = vy } end,
       },
     })

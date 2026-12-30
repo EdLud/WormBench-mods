@@ -12,7 +12,6 @@ local ENEMY_HP = 2
 local FADE_TICKS = 25 -- the vanish effect: 500 ms at 50 Hz
 local ECHOES = 4 -- small copies that drift up out of a vanishing statue
 local ECHO_RISE = 9 -- px per echo of upward spacing, widening as the effect plays
-local DEBUG_WORSHIP = true -- wa.log a line per statue drop and per turn-end payout; wkluaerror.txt
 
 -- One grey statue per beast, tinted in code by worm.alliance (as px.sentry_gun tints its grey head):
 -- even alliances raise a donkey, odd ones a buffalo. Both share one collision mask.
@@ -114,14 +113,11 @@ function M.install(ctx)
       if s.actor.alive then live[#live + 1] = s end
     end
     statues = live
-    local paid = 0
     for _, s in ipairs(statues) do
       if s.actor.alive then
         pay(s)
-        paid = paid + 1
       end
     end
-    if DEBUG_WORSHIP then wa.log("worship: paid " .. paid .. " statue(s)") end
   end)
 
   wa.weapons.replace{
@@ -181,7 +177,6 @@ function M.install(ctx)
           end
         end
         statues[#statues + 1] = s
-        if DEBUG_WORSHIP then wa.log("worship: statue #" .. #statues .. " dropped for worm " .. worm.id) end
       end
     end,
   }
