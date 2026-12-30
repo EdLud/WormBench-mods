@@ -1,0 +1,265 @@
+id = "goodshet"
+name = "GoodShet"
+version = "1.0.0"
+author = "reddaz & contributors"
+api_version = 5
+format_version = 2
+dependencies = ["wfws.sdk", "wf.sdk", "px.electric"]
+mod_icon = "mod_icon.png"
+
+[[components]]
+id = "goodshet.banana_z"
+type = "weapon"
+name = "Banana Zook"
+description = "Banana Rocket"
+entry = "weapons/banana_z.lua"
+icon = "sprites/banana_z/icon.png"
+default_position = { row = "F1", column = 5 }
+authors = ["reddaz"]
+
+[sprites."sprites/banana_z/missile.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/banana_z/stamp.png"]
+frames = 32
+
+[[components]]
+id = "goodshet.battering_ram"
+type = "weapon"
+name = "Battering Ram"
+description = "Project X port of Battering Ram for WormBench."
+entry = "weapons/battering_ram.lua"
+icon = "sprites/battering_ram/icon.png"
+default_position = { row = "F2", column = 2 }
+
+[sprites."sprites/battering_ram/hold.png"]
+frames = 8
+fps = 17
+play = "loop"
+
+[sprites."sprites/battering_ram/body.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/battering_ram/bit.png"]
+frames = 12
+fps = 15
+play = "loop"
+
+[[components]]
+id = "goodshet.battering_ram_actor"
+type = "weapon"
+name = "Battering Ram Actor"
+description = "Persistent Battering Ram"
+entry = "weapons/battering_ram_actor.lua"
+icon = "sprites/battering_ram_actor/icon.png"
+default_position = { row = "F2", column = 2 }
+authors = ["reddaz"]
+
+[sprites."sprites/battering_ram_actor/actor_idle.png"]
+
+[[components]]
+id = "goodshet.cloned_sheep"
+type = "weapon"
+name = "Cloned Sheep"
+description = "Project X port of Cloned Sheep for WormBench."
+entry = "weapons/cloned_sheep.lua"
+icon = "sprites/cloned_sheep/icon.png"
+default_position = { row = "F2", column = 1 }
+
+[sprites."sprites/cloned_sheep/body.png"]
+frames = 8
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_weaponlnk.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_weaponlnku.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_weaponlnkd.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_wthrow.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_wthrowu.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[sprites."sprites/cloned_sheep/worm_wthrowd.png"]
+frames = 10
+fps = 15
+play = "loop"
+
+[[components]]
+id = "goodshet.crowbar_combo"
+type = "weapon"
+name = "Crowbar Combo"
+description = "The melee strike: Space swings the held art, and on the hit frame the scan box the panel draws in red is tested against the living worms in front of the striker. The swing takes the worm (`worm:take{ turn = \"freeze\" }`), so the clip is the clock rather than WA`s worm states."
+entry = "weapons/crowbar_combo.lua"
+icon = "sprites/crowbar_combo/icon.png"
+default_position = { row = "F1", column = 5 }
+authors = ["antlion/reddaz"]
+
+[[components]]
+id = "goodshet.machinebeam"
+type = "weapon"
+name = "Machine Beam"
+description = "Neat"
+entry = "weapons/machinebeam.lua"
+icon = "sprites/machinebeam/icon.png"
+default_position = { row = "F3", column = 2 }
+authors = ["reddaz/terraria"]
+
+[[components]]
+id = "goodshet.trollface"
+type = "weapon"
+name = "Trollface"
+description = "Project X port of Trollface for WormForge."
+entry = "weapons/trollface.lua"
+icon = "sprites/trollface/icon.png"
+default_position = { row = "F1", column = 3 }
+authors = ["PX Author"]
+
+[sprites."sprites/trollface/body.png"]
+frames = 50
+fps = 15
+play = "loop"
+
+[[components]]
+id = "goodshet.map"
+type = "feature"
+name = "Map actors"
+description = "Places this bundle's actors on maps that use them, at the first turn start."
+entry = "weapons/goodshet_map.lua"
+
+[[components.map_objects]]
+id = "goodshet.battering_ram_actor.map"
+label = "Battering Ram Actor"
+category = "Actors"
+description = "Persistent Battering Ram"
+icon = "sprites/battering_ram/body.png"
+params = [
+  { key = "health", type = "int", label = "Health", min = 0, max = 10000, default = 50, description = "How much damage it takes before it dies. 0 disables its health." },
+  { key = "team", type = "choice", label = "Team", choices = ["Neutral", "Red", "Blue", "Green", "Yellow", "Purple", "Cyan"], default = "Neutral", description = "The team it belongs to. Neutral is ownerless and has no team tint." },
+  { key = "facing", type = "choice", label = "Facing", choices = ["auto", "left", "right"], default = "auto", description = "Which way it starts facing. Auto looks toward the middle of the map." },
+]
+
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/battering_ram/body.png" }]
+
+[[components.map_objects]]
+id = "goodshet.green_shell.map"
+label = "Green Shell"
+category = "Actors"
+description = "Persistent Mario-style green shell: stops after bounces or a timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+icon = "sprites/green_shell/icon.png"
+params = [
+  { key = "max_bounces", type = "int", label = "Max bounces", min = 1, max = 50, default = 6, description = "Wall bounces before a spinning shell stops." },
+  { key = "spin_seconds", type = "int", label = "Spin timer (seconds)", min = 1, max = 60, default = 15, description = "Seconds a shell spins before stopping." },
+]
+
+[components.map_objects.preview]
+layers = [{ sprite = "sprites/green_shell/grenn_shell.png", frame = 0 }]
+
+[[components]]
+id = "goodshet.green_shell"
+type = "weapon"
+name = "Green Shell"
+description = "Persistent Mario-style green shell: stops after bounces or a 15s timer, never explodes, bounces off oil drums and mines, ignores crates, wakes when hit or stepped on, and bounces worms that jump on top."
+entry = "weapons/green_shell.lua"
+icon = "sprites/green_shell/icon.png"
+default_position = { row = "F3", column = 1 }
+authors = ["Carlos", "reddaz"]
+
+[[components.options]]
+key = "max_bounces"
+type = "int"
+default = 6
+min = 1
+max = 50
+label = "Max bounces"
+description = "Wall bounces before a spinning shell stops."
+
+[[components.options]]
+key = "spin_seconds"
+type = "int"
+default = 15
+min = 1
+max = 60
+label = "Spin timer (seconds)"
+description = "Seconds a shell spins before stopping."
+
+[sprites."sprites/green_shell/grenn_shell.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[sprites."sprites/green_shell/hold.png"]
+frames = 6
+fps = 15
+play = "loop"
+
+[[components]]
+id = "goodshet.beamgeddon"
+type = "weapon"
+name = "BeamGeddon"
+authors = ["reddaz"]
+description = "Calls down a storm of electric and fiery sky beams."
+entry = "weapons/beamgeddon.lua"
+icon = "sprites/beamgeddon/icon.png"
+default_position = { row = "F11", column = 5 }
+
+[[components]]
+id = "goodshet.object_phaser"
+type = "weapon"
+name = "Object Phaser"
+authors = ["reddaz"]
+description = "Throws a void orb that grabs an actor, oil drum, or mine and phases it through the ground into the first gap it fits, or straight into the water."
+entry = "weapons/object_phaser.lua"
+icon = "sprites/object_phaser/icon.png"
+default_position = { row = "F4", column = 5 }
+
+[sprites."sprites/object_phaser/orb.png"]
+frames = 8
+fps = 16
+play = "loop"
+
+[[components]]
+id = "goodshet.worship"
+type = "weapon"
+name = "Worship"
+authors = ["Team 17/AGStudio/reddaz"]
+description = "Worms Reloaded's Worship"
+entry = "weapons/worship.lua"
+icon = "sprites/worship/icon.png"
+default_position = { row = "F5", column = 2 }
+
+[sprites."sprites/worship/icon.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/worship/worship_donkey.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/worship/worship_buffalo.png"]
+fps = 15
+play = "loop"
+
+[sprites."sprites/worship/worship_mask.png"]
+fps = 15
+play = "loop"

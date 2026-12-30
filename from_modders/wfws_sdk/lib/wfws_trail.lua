@@ -123,6 +123,42 @@ local function step_all(now)
       end
     end
     pool.n = n
+    -- Periodic stale-id GC for callers that omit M.forget / M.forget_all.
+    if (now - (pool.last_sweep or 0)) >= 128 then
+      pool.last_sweep = now
+      local sids = pool.seen_ids
+      local seen = pool.seen
+      if sids and seen then
+        local head = pool.seen_head or 1
+        local total = #sids
+        local w = head
+        for k = head, total do
+          local id = sids[k]
+          local last = id ~= nil and seen[id] or nil
+          if last == nil then
+            -- already forgotten
+          elseif (now - last) > 300 then
+            seen[id] = nil
+            if pool.acc then pool.acc[id] = nil end
+            if pool.last_x then pool.last_x[id] = nil end
+            if pool.last_y then pool.last_y[id] = nil end
+          else
+            sids[w] = id
+            w = w + 1
+          end
+        end
+        for k = w, total do sids[k] = nil end
+        if head > 32 then
+          local m = 0
+          for k = head, w - 1 do
+            m = m + 1
+            sids[m] = sids[k]
+          end
+          for k = m + 1, w - 1 do sids[k] = nil end
+          pool.seen_head = 1
+        end
+      end
+    end
   end
 end
 
@@ -489,6 +525,10 @@ function M.create(spec)
     acc = {},
     last_x = {},
     last_y = {},
+    seen = {},
+    seen_ids = {},
+    seen_head = 1,
+    last_sweep = 0,
     buf = {},
     -- Flat SoA arrays. The constructor below fills them; a nil array here
     -- would make the first spawn (and every draw) fail at run time.
@@ -524,7 +564,14 @@ end
 --- Emit this frame's particles and advance every live pool exactly once.
 function M.emit(pool, id, x, y, vx, vy, drawn_deg, facing, now)
   if not pool or type(pool.acc) ~= "table" then return end
-  step_all(now or frame_now())
+  local cur = now or frame_now()
+  step_all(cur)
+  if pool.seen then
+    if pool.seen[id] == nil then
+      pool.seen_ids[#pool.seen_ids + 1] = id
+    end
+    pool.seen[id] = cur
+  end
   local px, py = pool.last_x[id], pool.last_y[id]
   pool.last_x[id] = x
   pool.last_y[id] = y
@@ -706,6 +753,7 @@ function M.forget(pool, id)
   if pool.acc then pool.acc[id] = nil end
   if pool.last_x then pool.last_x[id] = nil end
   if pool.last_y then pool.last_y[id] = nil end
+  if pool.seen then pool.seen[id] = nil end
 end
 
 function M.forget_all(id)
@@ -714,6 +762,7 @@ function M.forget_all(id)
     if pool.acc then pool.acc[id] = nil end
     if pool.last_x then pool.last_x[id] = nil end
     if pool.last_y then pool.last_y[id] = nil end
+    if pool.seen then pool.seen[id] = nil end
   end
 end
 

@@ -256,6 +256,7 @@ function M.contact_aura(spec)
   local hit_oil = spec.oil ~= false
   local hit_actors = spec.actors ~= false
   local spare_shooter = spec.spare_shooter ~= false
+  local only_when_moving = spec.only_when_moving == true
   local hit_kind = (type(spec.kind) == "string" and spec.kind ~= "") and spec.kind or nil
   local on_before_hit = is_callable(spec.on_before_hit) and spec.on_before_hit or nil
   local mine_only = spec.mine_only == true
@@ -383,9 +384,9 @@ function M.contact_aura(spec)
             local rc, gc, bc = b_r, b_g, b_b
             if b_rainbow then
               local rad = (((now * 0.03 + bi * 0.13) % 1) + 1) % 1 * (2 * PI)
-              rc = math.floor(180 + 75 * math.sin(rad))
-              gc = math.floor(180 + 75 * math.sin(rad + 2.0943951))
-              bc = math.floor(180 + 75 * math.sin(rad + 4.1887902))
+              rc = math.floor(180 + 75 * wa.math.sin(rad))
+              gc = math.floor(180 + 75 * wa.math.sin(rad + 2.0943951))
+              bc = math.floor(180 + 75 * wa.math.sin(rad + 4.1887902))
             end
 
             local dx = b.x1 - b.x0
@@ -414,7 +415,7 @@ function M.contact_aura(spec)
               local py = b.y0 + (hy - b.y0) * t
               local off = 0
               if b_path == "arc" then
-                off = math.sin(t * PI) * b_bulge * head
+                off = wa.math.sin(t * PI) * b_bulge * head
               elseif b_path == "jagged" then
                 off = (kink_buf[i] or 0) * b_noise
               end
@@ -469,6 +470,7 @@ function M.contact_aura(spec)
   local last_tick_frame = {}
   local last_seen = {}
   local hit_stamp = {}
+  local prev_pos = {}
   local claimed_mines = {}
   local allow_missile, forget_role = make_missile_role_filter(target_mode, role_fn)
 
@@ -477,6 +479,7 @@ function M.contact_aura(spec)
     last_tick_frame[key] = nil
     last_seen[key] = nil
     hit_stamp[key] = nil
+    prev_pos[key] = nil
     forget_role(key)
   end
 
@@ -542,9 +545,38 @@ function M.contact_aura(spec)
     end
   end
 
-  local function scan_aura(source_id, mx, my, owner_worm, self_mine_id, now, self_actor_id)
+  local function scan_aura(source_id, mx, my, owner_worm, self_mine_id, now, self_actor_id, svx, svy)
     last_seen[source_id] = now
     gc_stale(now)
+
+    if only_when_moving then
+      local prev = prev_pos[source_id]
+      local is_moving = false
+      if prev ~= nil and prev.frame ~= now then
+        local dx = mx - prev.x
+        local dy = my - prev.y
+        if (dx * dx + dy * dy) > 0.01 then
+          is_moving = true
+        end
+      end
+      if not is_moving then
+        local vx = tonumber(svx) or 0
+        local vy = tonumber(svy) or 0
+        if (vx * vx + vy * vy) > 0.01 then
+          is_moving = true
+        end
+      end
+      if prev == nil then
+        prev_pos[source_id] = { x = mx, y = my, frame = now }
+      elseif prev.frame ~= now then
+        prev.x = mx
+        prev.y = my
+        prev.frame = now
+      end
+      if not is_moving then
+        return
+      end
+    end
 
     if first_frame[source_id] == nil then
       first_frame[source_id] = now
@@ -704,7 +736,7 @@ function M.contact_aura(spec)
       if mid == nil or m.x == nil or m.y == nil then return end
       local now = frame_now()
       if not is_missile_allowed(m, now) then return end
-      scan_aura(mid, m.x, m.y, nil, nil, now)
+      scan_aura(mid, m.x, m.y, nil, nil, now, nil, m.vx, m.vy)
     end, { weapons = { weapon_id }, phase = "pre" })
   end
 
@@ -767,7 +799,7 @@ function M.contact_aura(spec)
             return
           end
         end
-        scan_aura("mine:" .. tostring(mine_id), found.x, found.y, real_owner, mine_id, frame_now(), a.id)
+        scan_aura("mine:" .. tostring(mine_id), found.x, found.y, real_owner, mine_id, frame_now(), a.id, found.vx, found.vy)
       end,
     })
   end
@@ -793,7 +825,7 @@ function M.contact_aura(spec)
           a:remove()
           return
         end
-        scan_aura(src_key, target_actor.x, target_actor.y, real_owner, nil, frame_now(), aid)
+        scan_aura(src_key, target_actor.x, target_actor.y, real_owner, nil, frame_now(), aid, target_actor.vx, target_actor.vy)
       end,
     })
   end
@@ -879,6 +911,7 @@ function M.owner_ride(opts)
   local inherit_velocity = opts.inherit_velocity == true
   local dismount_key = type(opts.dismount_key) == "string" and opts.dismount_key ~= "" and opts.dismount_key
     or (opts.dismount_on_space == true and "space" or nil)
+  local role_fn = type(opts.role_fn) == "function" and opts.role_fn or nil
   local is_bit = type(opts.is_bit) == "function" and opts.is_bit or nil
   local DISMOUNT_JUMP_VY = -4.0
 
@@ -955,20 +988,38 @@ function M.owner_ride(opts)
 
       if not ride then
         if saw_missiles[mid] then return end
-        saw_missiles[mid] = true
-        if is_bit then
-          if is_bit(mid) then return end
-        elseif last_end ~= nil then
+        if role_fn then
+          local r = role_fn(mid)
+          if r == nil then return end
+          if r == "bit" then
+            saw_missiles[mid] = true
+            return
+          end
+        elseif is_bit then
+          local b = is_bit(mid)
+          if b == nil then return end
+          if b == true then
+            saw_missiles[mid] = true
+            return
+          end
+        elseif m.is_bit == true then
+          saw_missiles[mid] = true
+          return
+        elseif m.is_bit == nil and last_end ~= nil then
           local now = frame_now()
           if now - last_end.frame <= 8 then
             local dx = (tonumber(m.x) or 0) - last_end.x
             local dy = (tonumber(m.y) or 0) - last_end.y
-            if dx * dx + dy * dy <= 4096 then return end
+            if dx * dx + dy * dy <= 4096 then
+              saw_missiles[mid] = true
+              return
+            end
           end
         end
         local w = turn_worm()
         if not w or worm_dead(w) then return end
         if not (w.take and w:take({ turn = "run", fire = false })) then return end
+        saw_missiles[mid] = true
         local hidden = false
         if not visible then
           pcall(function() w.visible = false end)
@@ -987,6 +1038,11 @@ function M.owner_ride(opts)
           space_released = false,
           ticks = 0,
         }
+      elseif mid ~= ride.missile_id then
+        if role_fn == nil or role_fn(mid) ~= nil then
+          saw_missiles[mid] = true
+        end
+        return
       end
 
       if not ride or mid ~= ride.missile_id then return end

@@ -1,6 +1,7 @@
--- wfws_actor: shared WormBench 1.0 API 5 runtime for Actor Base entities,
--- projectile/persistent presets, state-driven pack sprite sheets (with smooth
--- turn_rate), sound states, and lockstep patrol / aggro / engagement AI.
+-- wfws_actor: shared WormBench API 5 runtime for Actor Base entities,
+-- projectile/persistent presets, state-driven actor sprites (including native
+-- WA stock sprites via wa_sprites and smooth turn_rate), sound states, and
+-- lockstep patrol / aggro / engagement AI.
 
 local M = {}
 
@@ -212,6 +213,26 @@ local ACTORS = {}
 local ACTOR_IDS = {}
 local BRUSHES = {}
 local DRAW_HOOKED = false
+local CLEANUP_HOOKED = false
+local REGISTERED_STOCK_SPRITES = {}
+
+local function ensure_cleanup_hook()
+  if CLEANUP_HOOKED or not wa or not wa.on or not wa.on.turn_start then return end
+  CLEANUP_HOOKED = true
+  wa.on.turn_start(function()
+    for i = #ACTOR_IDS, 1, -1 do
+      local id = ACTOR_IDS[i]
+      local st = ACTORS[id]
+      if not st or st.done or not st.actor or st.actor.alive == false then
+        ACTORS[id] = nil
+        ACTOR_IDS[i] = ACTOR_IDS[#ACTOR_IDS]
+        ACTOR_IDS[#ACTOR_IDS] = nil
+      else
+        st.turn_disabled = false
+      end
+    end
+  end)
+end
 
 local function clone_val(v)
   if type(v) ~= "table" then return v end
@@ -259,9 +280,39 @@ local function is_stock_sprite_name(s)
   return true
 end
 
--- WormBench 1.0 does not support wa.assets.load{ wa_sprites }; kept as a no-op
--- stub so older generated Lua calls remain harmless.
-function M.register_assets(_spec)
+-- Collect bare Gfx.dir sprite names from spec.art.states and pre-load via wa.assets.load.
+-- Safe inside component install(ctx).
+function M.register_assets(spec)
+  if type(spec) ~= "table" then return end
+  local art = type(spec.art) == "table" and spec.art or nil
+  local head = type(spec.head) == "table" and spec.head.enabled ~= false and spec.head or nil
+  if not art and not head then return end
+  local list = {}
+  local seen = {}
+  local function add_name(s)
+    if is_stock_sprite_name(s) and not seen[s] and not REGISTERED_STOCK_SPRITES[s] then
+      seen[s] = true
+      REGISTERED_STOCK_SPRITES[s] = true
+      list[#list + 1] = s
+    end
+  end
+  if is_stock_sprite_name(spec.sprite) then add_name(spec.sprite) end
+  if art and type(art.states) == "table" then
+    for _, st in next, art.states do
+      if type(st) == "string" then
+        add_name(st)
+      elseif type(st) == "table" then
+        add_name(st.sprite or st.sheet)
+      end
+    end
+  end
+  if head then
+    add_name(head.sprite)
+    add_name(head.fire_sprite)
+  end
+  if #list > 0 and wa and wa.assets and wa.assets.load then
+    wa.assets.load({ wa_sprites = list })
+  end
 end
 
 local function play_sound(target, snd, priority)
@@ -307,8 +358,6 @@ local function normalize_art_state(entry, fallback)
       frames = same and (fallback.frames or 1) or 1,
       fps = same and (fallback.fps or 12) or 12,
       scale = 1,
-      width = same and fallback.cell_w or nil,
-      height = same and fallback.cell_h or nil,
       feet_y = same and fallback.feet_y or nil,
       cell_h = same and fallback.cell_h or nil,
     }
@@ -320,10 +369,11 @@ local function normalize_art_state(entry, fallback)
       frames = math.max(1, math.floor(tonumber(entry.frames) or (same and fallback.frames) or 1)),
       fps = math.max(1, tonumber(entry.fps) or (same and fallback.fps) or 12),
       scale = tonumber(entry.scale) or 1,
-      width = tonumber(entry.width) or tonumber(entry.cell_w) or (same and fallback.cell_w) or nil,
-      height = tonumber(entry.height) or tonumber(entry.cell_h) or (same and fallback.cell_h) or nil,
+      width = tonumber(entry.width),
+      height = tonumber(entry.height),
       offset_x = tonumber(entry.offset_x),
       offset_y = tonumber(entry.offset_y),
+      rotation_deg = tonumber(entry.rotation_deg),
       feet_y = tonumber(entry.feet_y) or (same and fallback.feet_y) or nil,
       cell_h = tonumber(entry.cell_h) or (same and fallback.cell_h) or nil,
       loop = entry.loop,
@@ -333,26 +383,101 @@ local function normalize_art_state(entry, fallback)
 end
 
 local function art_uses_lua_draw(spec)
+  if type(spec.head) == "table" and spec.head.enabled ~= false then return true end
   if type(spec.art) ~= "table" then return false end
   local art = spec.art
   if type(art.states) == "table" and next(art.states) ~= nil then return true end
   if art.rot and art.rot ~= "upright" then return true end
   if art.turn_rate ~= nil and (tonumber(art.turn_rate) or 1.0) < 0.999 then return true end
   if (tonumber(art.offset_x) or 0) ~= 0 or (tonumber(art.offset_y) or 0) ~= 0 then return true end
+  if (tonumber(art.rotation_deg) or 0) ~= 0 then return true end
   return false
+end
+
+local function normalize_deg(d)
+  local r = (d + 180) % 360 - 180
+  if r <= -180 then r = r + 360 end
+  return r
+end
+
+local function clamp_head_deg(world_deg, head, facing)
+  local d = normalize_deg(world_deg)
+  local up_lim = math.abs(tonumber(head.clamp_up_deg) or 90)
+  local dn_lim = math.abs(tonumber(head.clamp_down_deg) or 90)
+  if facing < 0 then
+    local elev = d >= 0 and (180 - d) or (-180 - d)
+    local ce = clamp(elev, -up_lim, dn_lim)
+    return ce >= 0 and normalize_deg(180 - ce) or normalize_deg(-180 - ce)
+  end
+  return clamp(d, -up_lim, dn_lim)
+end
+
+local tint_ok
+local function supports_tint()
+  if tint_ok == nil then
+    tint_ok = wa and wa.draw and wa.draw.brush and pcall(wa.draw.brush, { sprite = "grenade", tint = true }) or false
+  end
+  return tint_ok
+end
+
+local function draw_actor_head(a, st, draw_x, draw_y, now, frac)
+  local head = st.head
+  if not head then return end
+  local is_firing = st.fire_anim_until ~= nil and now < st.fire_anim_until and head.fire_brush ~= nil
+  local brush = is_firing and head.fire_brush or head.brush
+  if not brush then return end
+  local frames = is_firing and math.max(1, head.fire_frames or 1) or math.max(1, head.frames or 1)
+  local fps = is_firing and math.max(1, head.fire_fps or 18) or math.max(1, head.fps or 12)
+  local do_loop = is_firing and (head.fire_loop == true) or (not is_firing and head.loop ~= false)
+  local t0 = is_firing and (st.fire_anim_start or now) or (st.spawn_frame or 0)
+  local elapsed = math.max(0, now - t0)
+  local frame = 0
+  if frames > 1 then
+    local raw = math.floor((elapsed / 50) * fps)
+    frame = not do_loop and math.min(frames - 1, raw) or (raw % frames)
+  end
+  local sc = tonumber(head.scale) or 1
+  local bw = (head.width or (type(brush.width) == "number" and brush.width) or 32) * sc
+  local bh = (head.height or (type(brush.height) == "number" and brush.height) or 32) * sc
+  local facing = (st.facing or 1) < 0 and -1 or 1
+  local base_ox = (st.draw_art and tonumber(st.draw_art.offset_x)) or 0
+  local base_oy = (st.draw_art and tonumber(st.draw_art.offset_y)) or 0
+  local hox = tonumber(head.offset_x) or 0
+  local hoy = tonumber(head.offset_y) or 0
+  if head.mirror_offset ~= false then hox = hox * facing end
+  local cur_deg = st.head_angle_deg or (facing < 0 and 180 or 0)
+  local prev_deg = st.prev_head_angle_deg
+  local aim_deg = prev_deg ~= nil and (prev_deg + short_arc(prev_deg, cur_deg) * frac) or cur_deg
+  local aim_rad = aim_deg * DEG_TO_RAD
+  local pr = tonumber(head.pivot_radius) or 0
+  local hx = draw_x + base_ox + hox + wa.math.cos(aim_rad) * pr
+  local hy = draw_y + base_oy + hoy + wa.math.sin(aim_rad) * pr
+  local flip_y = head.flip_with_facing ~= false and (wa.math.cos(aim_rad) < 0)
+  local art_off_rad = (tonumber(head.rotation_deg) or 0) * DEG_TO_RAD * (flip_y and -1 or 1)
+  local draw_h = flip_y and -bh or bh
+  local col = st.head_tint and (0xFF000000 + st.head_tint) or 0xFFFFFFFF
+  brush:box(hx, hy, bw, draw_h, aim_rad + art_off_rad, frame, col, supports_tint() and a or nil)
 end
 
 -- Resolve a brush under the current running mod so relative sprite paths
 -- belong to the spawning bundle (wa.draw.brush captures running_id).
 local function get_brush(sprite, owner_key)
   if type(sprite) ~= "string" or sprite == "" then return nil end
-  -- WormBench 1.0 cannot bind bare WA stock sprite names to wa.draw.brush.
-  if is_stock_sprite_name(sprite) then return nil end
   local key = (owner_key or (wa and wa._mod) or "") .. "|" .. sprite
   local b = BRUSHES[key]
   if b ~= nil then return b end
   if not wa or not wa.draw or not wa.draw.brush then return nil end
-  local ok, created = pcall(wa.draw.brush, { sprite = sprite })
+  local spec = { sprite = sprite }
+  if supports_tint() then
+    spec.tint = true
+    local ok, created = pcall(wa.draw.brush, spec)
+    if ok and created then
+      BRUSHES[key] = created
+      return created
+    end
+    spec.tint = nil
+  end
+  local ok, created = pcall(wa.draw.brush, spec)
   if ok and created then
     BRUSHES[key] = created
     return created
@@ -369,11 +494,7 @@ local function ensure_draw_hook()
     for i = #ACTOR_IDS, 1, -1 do
       local id = ACTOR_IDS[i]
       local st = ACTORS[id]
-      if not st or st.done or not st.actor or st.actor.alive == false then
-        ACTORS[id] = nil
-        ACTOR_IDS[i] = ACTOR_IDS[#ACTOR_IDS]
-        ACTOR_IDS[#ACTOR_IDS] = nil
-      elseif st.draw_art then
+      if st and not st.done and st.actor and st.actor.alive ~= false and st.draw_art then
         local a = st.actor
         local da = st.draw_art
         local is_hurt = st.hurt_until ~= nil and now < st.hurt_until and da.states.hurt ~= nil
@@ -421,8 +542,8 @@ local function ensure_draw_hook()
               frame = not do_loop and math.min(frames - 1, raw) or (raw % frames)
             end
             local sc = (ast.scale or 1) * (st.spec.scale or 1)
-            local bw = (ast.width or st.spec.cell_w or 60) * sc
-            local bh = (ast.height or st.spec.cell_h or 60) * sc
+            local bw = (ast.width or (type(brush.width) == "number" and brush.width) or st.spec.cell_w or 60) * sc
+            local bh = (ast.height or (type(brush.height) == "number" and brush.height) or st.spec.cell_h or 60) * sc
             local facing = st.facing < 0 and -1 or 1
             local faces_left
             if type(ast.faces_left) == "boolean" then
@@ -430,7 +551,7 @@ local function ensure_draw_hook()
             elseif type(da.faces_left) == "boolean" then
               faces_left = da.faces_left
             else
-              faces_left = false
+              faces_left = is_stock_sprite_name(ast.sprite)
             end
             local draw_sign = faces_left and -facing or facing
             local col = 0xFFFFFFFF
@@ -446,11 +567,13 @@ local function ensure_draw_hook()
             elseif da.rot == "direction" and facing < 0 then
               drawn_deg = 180 - drawn_deg
             end
-            local ox = tonumber(ast.offset_x or da.offset_x) or 0
-            local oy = tonumber(ast.offset_y or da.offset_y) or 0
-            if da.origin == "bottom" then
-              local fy = tonumber(ast.feet_y)
-              local ch = tonumber(ast.cell_h) or tonumber(ast.height) or st.spec.cell_h
+            local base_rot = ast.rotation_deg ~= nil and tonumber(ast.rotation_deg) or (tonumber(da.rotation_deg) or 0)
+            drawn_deg = drawn_deg + (base_rot or 0) * facing
+            local ox = ast.offset_x ~= nil and tonumber(ast.offset_x) or (tonumber(da.offset_x) or 0)
+            local oy = ast.offset_y ~= nil and tonumber(ast.offset_y) or (tonumber(da.offset_y) or 0)
+            if da.origin == "bottom" and not is_stock_sprite_name(ast.sprite) then
+              local fy = tonumber(ast.feet_y) or (brush.feet_y and tonumber(brush.feet_y)) or nil
+              local ch = tonumber(ast.cell_h) or (type(brush.height) == "number" and brush.height) or st.spec.cell_h
               if fy ~= nil and ch ~= nil and ch > 0 then
                 oy = oy - ((fy / ch) - 0.5) * bh
               else
@@ -472,15 +595,40 @@ local function ensure_draw_hook()
               draw_x = px + (raw_x - px) * frac
               draw_y = py + (raw_y - py) * frac
             end
-            brush:box(draw_x + ox, draw_y + oy, bw * draw_sign, bh, drawn_deg * DEG_TO_RAD, frame, col)
+            if st.head and st.head.layer == "back" then
+              draw_actor_head(a, st, draw_x, draw_y, now, frac)
+            end
+            brush:box(draw_x + ox, draw_y + oy, bw * draw_sign, bh, drawn_deg * DEG_TO_RAD, frame, col, supports_tint() and a or nil)
+            if st.head and st.head.layer ~= "back" then
+              draw_actor_head(a, st, draw_x, draw_y, now, frac)
+            end
           end
+        elseif st.head then
+          local ax, ay = a.x or 0, a.y or 0
+          draw_actor_head(a, st, ax, ay, now, frac)
         end
       end
     end
   end)
 end
 
+local FIRING_MOD = nil
+local function get_firing_mod()
+  if FIRING_MOD == false then return nil end
+  if FIRING_MOD ~= nil then return FIRING_MOD end
+  local ok, mod = pcall(require, "wf-lib/wfws_actor_firing")
+  if ok and mod then
+    FIRING_MOD = mod
+    return mod
+  end
+  FIRING_MOD = false
+  return nil
+end
+
 local function unregister_actor(id)
+  if FIRING_MOD and FIRING_MOD.unregister then
+    FIRING_MOD.unregister(id)
+  end
   local st = ACTORS[id]
   if not st then return end
   ACTORS[id] = nil
@@ -1049,7 +1197,7 @@ local function set_aggro_flight(a, st, active)
   end
 end
 
-local function step_ai(a, st, now)
+local function step_ai(a, st, now, on_detect_fn)
   local ai = st.ai
   if not ai or not ai_active(st) then
     if st.aggro_flying then set_aggro_flight(a, st, false) end
@@ -1160,7 +1308,11 @@ local function step_ai(a, st, now)
       st.orbit_ticks = 0
       st.alert_left = math.max(0, math.floor(tonumber(aggro.alert_ticks) or 0))
       target = best
-      play_sound(a, sounds.detect, 9)
+      if on_detect_fn then
+        on_detect_fn(a, st, now)
+      else
+        play_sound(a, sounds.detect, 9)
+      end
     end
   end
 
@@ -1251,10 +1403,19 @@ local function step_ai(a, st, now)
       else
         st.air_stall_ticks = 0
         st.prev_x, st.prev_y = ax, ay
-        local cs = tonumber(ai.chase_speed)
-        local spd = (cs and cs > 0 and cs) or ((tonumber(ai.walk_speed) or 1.2) * (emode == "dive" and 1.55 or 1.35))
         local dir = dx >= 0 and 1 or -1
         st.facing = dir
+        if emode == "standoff" then
+          local smax = tonumber(engage.standoff_max) or 160
+          if dist <= smax then
+            a.vx = 0
+            a.facing = dir
+            set_ai_state(st, st.firing_busy and st.draw_art and st.draw_art.states and st.draw_art.states.fire and "fire" or "idle", now)
+            return
+          end
+        end
+        local cs = tonumber(ai.chase_speed)
+        local spd = (cs and cs > 0 and cs) or ((tonumber(ai.walk_speed) or 1.2) * (emode == "dive" and 1.55 or 1.35))
         if emode == "dive" and dist <= 160 and j_spd > 0 and (st.jump_cd or 0) <= 0 and ceiling_clear(a, ax, ay, 44, st) then
           do_walker_jump(a, st, ai, sounds, dir, false, now, nil, nil, 1.2, "dive")
         elseif dy < -26 and math.abs(dx) <= 140 and j_spd > 0 and (st.jump_cd or 0) <= 0 and ceiling_clear(a, ax, ay, 44, st) then
@@ -1539,23 +1700,24 @@ function M.spawn(spec, ev)
   end
 
   local draw_art = nil
+  local head_state = nil
   if art_uses_lua_draw(cfg) then
+    local art_cfg = type(cfg.art) == "table" and cfg.art or {}
     local base_fb = {
       sprite = cfg.sprite,
       frames = math.max(1, math.floor(tonumber(cfg.frames) or 1)),
       fps = math.max(1, tonumber(cfg.fps) or 12),
       scale = 1,
-      cell_w = tonumber(cfg.cell_w),
-      cell_h = tonumber(cfg.cell_h),
       feet_y = tonumber(cfg.feet_y),
+      cell_h = tonumber(cfg.cell_h),
       loop = cfg.loop ~= false,
     }
     if type(base_fb.sprite) == "string" and base_fb.sprite ~= "" then
       base_fb.brush = get_brush(base_fb.sprite, mod_id)
     end
     local mapped_states = {}
-    if type(cfg.art.states) == "table" then
-      for k, sspec in next, cfg.art.states do
+    if type(art_cfg.states) == "table" then
+      for k, sspec in next, art_cfg.states do
         local norm = normalize_art_state(sspec, base_fb)
         if norm and type(norm.sprite) == "string" and norm.sprite ~= "" then
           norm.brush = get_brush(norm.sprite, mod_id)
@@ -1564,17 +1726,27 @@ function M.spawn(spec, ev)
       end
     end
     draw_art = {
-      rot = cfg.art.rot or "upright",
-      turn_rate = tonumber(cfg.art.turn_rate) or 1.0,
-      tilt_up = tonumber(cfg.art.tilt_up) or 25,
-      tilt_down = tonumber(cfg.art.tilt_down) or 25,
+      rot = art_cfg.rot or "upright",
+      turn_rate = tonumber(art_cfg.turn_rate) or 1.0,
+      tilt_up = tonumber(art_cfg.tilt_up) or 25,
+      tilt_down = tonumber(art_cfg.tilt_down) or 25,
       origin = cfg.origin or "center",
-      faces_left = cfg.art.faces_left,
-      offset_x = tonumber(cfg.art.offset_x),
-      offset_y = tonumber(cfg.art.offset_y),
+      faces_left = art_cfg.faces_left,
+      offset_x = tonumber(art_cfg.offset_x),
+      offset_y = tonumber(art_cfg.offset_y),
+      rotation_deg = tonumber(art_cfg.rotation_deg) or 0,
       states = mapped_states,
       fallback = base_fb,
     }
+    if type(cfg.head) == "table" and cfg.head.enabled ~= false then
+      head_state = clone_val(cfg.head)
+      if type(head_state.sprite) == "string" and head_state.sprite ~= "" then
+        head_state.brush = get_brush(head_state.sprite, mod_id)
+      end
+      if type(head_state.fire_sprite) == "string" and head_state.fire_sprite ~= "" then
+        head_state.fire_brush = get_brush(head_state.fire_sprite, mod_id)
+      end
+    end
     ensure_draw_hook()
   end
 
@@ -1621,13 +1793,22 @@ function M.spawn(spec, ev)
     anim_start = now,
     seen_worms = {},
     draw_art = draw_art,
+    head = head_state,
+    head_tint = nil,
+    head_angle_deg = facing_value < 0 and normalize_deg(180 - ((head_state and tonumber(head_state.rest_angle_deg)) or 0)) or ((head_state and tonumber(head_state.rest_angle_deg)) or 0),
+    prev_head_angle_deg = nil,
+    aim_target_deg = nil,
     tint = nil,
     bounces = 0,
     fuse_deadline = (tonumber(cfg.fuse_ms) or 0) > 0 and (now + math.ceil(tonumber(cfg.fuse_ms) / 20)) or nil,
     life_deadline = (tonumber(cfg.lifetime_ticks) or 0) > 0 and (now + math.floor(tonumber(cfg.lifetime_ticks))) or nil,
   }
+  st.prev_head_angle_deg = st.head_angle_deg
   if cfg.team_tint and st.alliance >= 0 and M.TEAM_TINTS[st.alliance] then
     st.tint = M.TEAM_TINTS[st.alliance]
+  end
+  if head_state and head_state.team_tint == true and st.alliance >= 0 and M.TEAM_TINTS[st.alliance] then
+    st.head_tint = M.TEAM_TINTS[st.alliance]
   end
 
   local spawn_sprite = false
@@ -1655,6 +1836,21 @@ function M.spawn(spec, ev)
   }
 
   local sounds = cfg.sounds or {}
+  local function trigger_enemy_detect_sounds(a, st_cur, cur)
+    if st_cur.aggro_sound_frame == cur or st_cur.aggro_sound_at ~= nil then return end
+    st_cur.aggro_sound_frame = cur
+    local has_enemy_detect = sounds.enemy_detect ~= nil and sounds.enemy_detect ~= 0 and sounds.enemy_detect ~= "" and sounds.enemy_detect ~= false
+    local has_detect = sounds.detect ~= nil and sounds.detect ~= 0 and sounds.detect ~= "" and sounds.detect ~= false
+    if not st_cur.enemy_detect_played and has_enemy_detect then
+      st_cur.enemy_detect_played = true
+      play_sound(a, sounds.enemy_detect, 9)
+      if has_detect then
+        st_cur.aggro_sound_at = cur + 25
+      end
+    elseif has_detect then
+      play_sound(a, sounds.detect, 9)
+    end
+  end
   local ignore_ticks = cfg.planter_ignore == false
     and 0
     or math.max(0, math.floor(tonumber(cfg.planter_ignore_ticks) or (cfg.planter_ignore and 20 or 0)))
@@ -1699,6 +1895,20 @@ function M.spawn(spec, ev)
     elseif hit and (tonumber(hit.damage) or 0) > 0 then
       st.hurt_start = cur
       st.hurt_until = cur + 15
+    end
+    if not st.done and cfg.stop_on_damage == true and hit and (tonumber(hit.damage) or 0) > 0 then
+      st.turn_disabled = true
+      st.target_id = nil
+      st.chase_ticks = 0
+      st.orbit_ticks = 0
+      st.alert_left = 0
+      st.aggro_sound_at = nil
+      st.fire_phase = "idle"
+      st.firing_busy = false
+      st.fire_detect_until = nil
+      st.fire_target_id = nil
+      st.fire_had_target = false
+      if st.aggro_flying then set_aggro_flight(a, st, false) end
     end
     if type(cfg.on_hit) == "function" and not st.done then
       cfg.on_hit(a, hit, st)
@@ -1822,14 +2032,70 @@ function M.spawn(spec, ev)
         return
       end
     end
-    if st.ai then
-      step_ai(a, st, cur)
-    else
+    if not st.done and not st.turn_disabled and st.aggro_sound_at ~= nil and cur >= st.aggro_sound_at then
+      st.aggro_sound_at = nil
+      play_sound(a, sounds.detect, 9)
+    end
+    local firing_pause = false
+    if st.turn_disabled == true then
+      st.firing_busy = false
+      st.aim_target_deg = nil
       sync_motion_state(a, st, cur)
-      if cfg.sleep_idle and not st.ignore_until and a.sleep then
-        if math.abs(a.vx or 0) < 0.05 and math.abs(a.vy or 0) < 0.05 then
-          a:sleep(25, { near = 360 })
+    else
+      if type(cfg.firing) == "table" and cfg.firing.enabled ~= false then
+        local fm = get_firing_mod()
+        if fm and fm.step then
+          firing_pause = fm.step(a, st, cur, is_grounded, play_sound, set_ai_state, actor_die, trigger_enemy_detect_sounds) == true
         end
+      end
+      if st.done then return end
+      if firing_pause then
+        local is_fly = st.ai and (st.ai.mode == "fly" or (st.ai.mode == "walk_fly" and st.aggro_flying))
+        if is_fly then
+          a.vx = (a.vx or 0) * 0.82
+          a.vy = (a.vy or 0) * 0.82
+        elseif is_grounded(a, a.x or 0, a.y or 0, st, cur) then
+          a.vx = 0
+        end
+      elseif st.ai then
+        step_ai(a, st, cur, trigger_enemy_detect_sounds)
+      else
+        sync_motion_state(a, st, cur)
+        if cfg.sleep_idle and not st.ignore_until and a.sleep then
+          if math.abs(a.vx or 0) < 0.05 and math.abs(a.vy or 0) < 0.05 then
+            a:sleep(25, { near = 360 })
+          end
+        end
+      end
+    end
+    if st.head and not st.done then
+      st.prev_head_angle_deg = st.head_angle_deg
+      local hmode = st.head.aim_mode or "firing"
+      local facing = (st.facing or 1) < 0 and -1 or 1
+      local rest_deg = tonumber(st.head.rest_angle_deg) or 0
+      local desired = facing < 0 and normalize_deg(180 - rest_deg) or rest_deg
+      if hmode == "firing" and st.aim_target_deg ~= nil then
+        desired = st.aim_target_deg
+      elseif hmode == "target" then
+        local tid = st.fire_target_id or st.target_id
+        local t = worm_by_id(tid)
+        if t then
+          local tx = t.x or 0
+          local ax = a.x or 0
+          if math.abs(tx - ax) > 1 then
+            facing = tx >= ax and 1 or -1
+            st.facing = facing
+            a.facing = facing
+          end
+          desired = wa.math.atan((t.y or 0) - (a.y or 0), tx - ax) * RAD_TO_DEG
+        end
+      end
+      desired = clamp_head_deg(desired, st.head, facing)
+      local rate = clamp(tonumber(st.head.turn_rate) or 0.35, 0.05, 1.0)
+      if rate >= 0.999 then
+        st.head_angle_deg = desired
+      else
+        st.head_angle_deg = normalize_deg((st.head_angle_deg or desired) + short_arc(st.head_angle_deg or desired, desired) * rate)
       end
     end
     if st.draw_art and not st.done then
@@ -1926,6 +2192,13 @@ function M.spawn(spec, ev)
   st.actor = a
   ACTORS[a.id] = st
   ACTOR_IDS[#ACTOR_IDS + 1] = a.id
+  ensure_cleanup_hook()
+  if type(cfg.firing) == "table" and cfg.firing.enabled ~= false then
+    local fm = get_firing_mod()
+    if fm and fm.register then
+      fm.register(a, st)
+    end
+  end
 
   if type(cfg.on_spawn) == "function" then
     cfg.on_spawn(a, st, ev)

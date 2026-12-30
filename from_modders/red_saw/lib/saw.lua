@@ -22,10 +22,22 @@ local MASKS = {
 local MASK_SPRITES = {}
 for i = 1, #MASKS do MASK_SPRITES[i] = MASKS[i].path end
 
-local function mask_for(radius)
-  local best = MASKS[1].path
-  for i = 1, #MASKS do
-    if MASKS[i].r <= radius - 1 then best = MASKS[i].path end
+-- The damage hitbox is 100% of the visual blade radius (100*size) minus this
+-- many pixels, so it stays inside the blade's outer tooth tips at every size.
+-- The mask PNGs step in 8px discs: pick the disc nearest the damage radius,
+-- and one step smaller purely for the rope anchor so it sits inside the body
+-- and doesn't interfere with walks or other collisions.
+local HITBOX_SHAVE_PX = 3
+
+local function mask_index_for(radius)
+  local best = 1
+  local best_gap = math.abs(MASKS[1].r - radius)
+  for i = 2, #MASKS do
+    local gap = math.abs(MASKS[i].r - radius)
+    if gap < best_gap then
+      best_gap = gap
+      best = i
+    end
   end
   return best
 end
@@ -331,13 +343,33 @@ local function tick(a, s)
 end
 
 local function spawn_controller(s)
-  local a = wa.actors.spawn{
+  return wa.actors.spawn{
     owner = fetchWorm() or current_worm(),
-    sprite = mask_for(s.radius), x = s.x, y = s.y,
-    body = { mask = { worms = true, weapons = true, rope = true } },
+    sprite = false, x = s.x, y = s.y,
+    body = {
+      shape = s.body_mask,
+      hits = {},
+      hit_by = "all",
+      pushed_by = { worms = 0, missiles = 0, arrows = 0, mines = 0, actors = 0 },
+    },
     grab = false,
     persist = true,
-    on = function(actor) tick(actor, s) end,
+    on = {
+      frame = function(actor) tick(actor, s) end,
+      hit = function() end,
+    },
+  }
+end
+
+local function spawn_rope_anchor(s)
+  if not s.rope_mask then return nil end
+  local a = wa.actors.spawn{
+    owner = fetchWorm() or current_worm(),
+    sprite = s.rope_mask, x = s.x, y = s.y,
+    body = { hit_by = { melee = true }, mask = { worms = true, only_worms = true, rope = true } },
+    grab = false,
+    persist = true,
+    on = { hit = function() end },
   }
   if not a then return nil end
   a:gfx{ blend = "add", tint = 0, depth = s.depth }
@@ -429,6 +461,9 @@ function M.install()
       if not s.controller or s.controller.id == 0 then
         s.controller = spawn_controller(s)
       end
+      if s.rope_mask and (not s.rope_anchor or s.rope_anchor.id == 0) then
+        s.rope_anchor = spawn_rope_anchor(s)
+      end
     end
   end)
   wa.on.turn_end(function() turn_active = false end)
@@ -438,8 +473,17 @@ end
 function M.spawn(o)
   if not installed or not o or not o.x or not o.y then return nil end
   local size = math.max(0.1, math.min(1.0, o.size or 0.5))
+  local visual_radius = 100 * size
+  local hitbox_radius = visual_radius - HITBOX_SHAVE_PX
+  local body_idx = mask_index_for(hitbox_radius)
+  local body_mask = MASKS[body_idx].path
+  local rope_mask = body_idx > 1 and MASKS[body_idx - 1].path or nil
   local s = {
-    x = o.x, y = o.y, size = size, radius = 100 * size,
+    x = o.x, y = o.y, size = size,
+    visual_radius = visual_radius,
+    body_mask = body_mask,
+    rope_mask = rope_mask,
+    radius = hitbox_radius,
     team = o.team,
     electric = false, ring = nil,
     angle = 0, rotation = wa.random(-125, -80) / 1000,
@@ -450,6 +494,7 @@ function M.spawn(o)
   }
   s.controller = spawn_controller(s)
   if not s.controller then return nil end
+  s.rope_anchor = spawn_rope_anchor(s)
   saws[#saws + 1] = s
   if o.electric then M.zap(s, true) end
   return s
@@ -461,7 +506,7 @@ function M.zap(s, quiet)
   if not s or s.electric then return end
   s.electric = true
   local kind = wa.random(1, 3)
-  local radius = s.radius
+  local radius = s.visual_radius
   local opts
   if kind == 2 then
     opts = { radius = radius * 0.75, segments = 12, noise = 3.5,

@@ -19,7 +19,8 @@ local M = {}
 local EFFECT_KEYS = { "radius", "r", "g", "b", "noise", "duration", "fade",
   "grow", "live", "segments", "thickness", "core", "ellipse", "rebuffer",
   "smoke", "depth", "preset", "owner", "seed", "random", "rainbow",
-  "style", "shape", "points", "spin", "glow", "ring" }
+  "style", "shape", "points", "spin", "glow", "ring",
+  "wa_explosion", "wa_explosion_size" }
 
 local function numbers(o)
   local damage = math.floor(o.damage or o.power or 0)
@@ -152,7 +153,7 @@ function M.explode(o)
               local force = (dmg / 5) * (push / 100)
               px, py = dx / dist * force, dy / dist * force
             end
-            w:hit{ amount = dmg, vx = px, vy = py }
+            w:hit{ amount = dmg, vx = px, vy = py, kind = o.kind }
             hits = hits + 1
           end
         end
@@ -179,6 +180,7 @@ function M.explode(o)
     fx.crater{ x = x, y = y, radius = hole }
   end
 
+  local wa_size = damage > 0 and damage or (hole > 0 and hole or effect_radius)
   if o.effect ~= false and fx.burst then
     local spec = {}
     local src = type(o.effect) == "table" and o.effect or {}
@@ -189,7 +191,25 @@ function M.explode(o)
     spec.x, spec.y = x, y
     spec.radius = spec.radius or effect_radius
     spec.owner = spec.owner or o.owner
+    if o.wa_explosion ~= nil and spec.wa_explosion == nil then
+      spec.wa_explosion = o.wa_explosion
+    end
+    if spec.wa_explosion and spec.wa_explosion_size == nil then
+      spec.wa_explosion_size = wa_size > 0 and wa_size or spec.radius
+    end
     fx.burst(spec)
+  elseif o.wa_explosion and fx.wa_explosion then
+    local wa_opt = type(o.wa_explosion) == "table" and o.wa_explosion or {}
+    fx.wa_explosion({
+      x = x, y = y,
+      size = wa_opt.size or o.wa_explosion_size or (wa_size > 0 and wa_size or 45),
+      word = wa_opt.word,
+      embers = wa_opt.embers,
+      smoke = wa_opt.smoke,
+      flashes = wa_opt.flashes,
+      depth = wa_opt.depth,
+      owner = o.owner,
+    })
   end
   return hits
 end

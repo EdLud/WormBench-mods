@@ -42,8 +42,62 @@ fx.PRESETS.thunder = {
 }
 
 local installed, settings, driver
-local emitters, arcs, bursts, sparks, glows, smokes, rings = {}, {}, {}, {}, {}, {}, {}
+local emitters, arcs, bursts, sparks, glows, smokes, rings, wa_blasts = {}, {}, {}, {}, {}, {}, {}, {}
 local next_key = -1
+local wa_explosion_registered = {}
+
+-- Native WA Gfx.dir explosion sprites (verified against WA 3.8.1 / wormhead):
+-- circle/ellipse flashes (4 tiers), comic words (size >= 40), light smoke
+-- rings (3 tiers), dark smoke ember trails (3 sizes), and flying embers.
+local WA_EXPLOSION_SPRITES = {
+  "circle25", "circle50", "circle75", "circl100",
+  "elipse25", "elipse50", "elipse75", "elips100",
+  "exfoom", "exbiff", "expoot", "expow",
+  "smklt25", "smklt50", "smklt75",
+  "smkdrk20", "smkdrk30", "smkdrk40",
+  "flame1",
+}
+fx.WA_EXPLOSION_SPRITES = WA_EXPLOSION_SPRITES
+
+local WA_SPRITE_META = {
+  circle25 = { frames = 8,  w = 50,  h = 50  },
+  circle50 = { frames = 8,  w = 100, h = 100 },
+  circle75 = { frames = 4,  w = 150, h = 150 },
+  circl100 = { frames = 4,  w = 200, h = 200 },
+  elipse25 = { frames = 20, w = 74,  h = 74  },
+  elipse50 = { frames = 20, w = 150, h = 150 },
+  elipse75 = { frames = 10, w = 224, h = 224 },
+  elips100 = { frames = 10, w = 300, h = 300 },
+  exfoom   = { frames = 20, w = 100, h = 100 },
+  exbiff   = { frames = 12, w = 60,  h = 60  },
+  expoot   = { frames = 18, w = 70,  h = 70  },
+  expow    = { frames = 12, w = 60,  h = 60  },
+  smklt25  = { frames = 28, w = 44,  h = 44  },
+  smklt50  = { frames = 28, w = 60,  h = 60  },
+  smklt75  = { frames = 28, w = 90,  h = 90  },
+  smkdrk20 = { frames = 28, w = 20,  h = 20  },
+  smkdrk30 = { frames = 28, w = 30,  h = 30  },
+  smkdrk40 = { frames = 28, w = 40,  h = 40  },
+  flame1   = { frames = 32, w = 60,  h = 60  },
+}
+
+local WA_CIRCLE_TIERS = { "circle25", "circle50", "circle75", "circl100" }
+local WA_ELLIPSE_TIERS = { "elipse25", "elipse50", "elipse75", "elips100" }
+local WA_WORD_SPRITES = { "exfoom", "exbiff", "expoot", "expow" }
+local WA_PUFF_DRAW_ORDER = { "smklt25", "smklt50", "smklt75", "smkdrk40", "smkdrk30", "smkdrk20" }
+local WA_RINGS = {
+  { reach_share = 60,  speed_share = 30, least_ageing = 1638 / 65536 },
+  { reach_share = 100, speed_share = 15, least_ageing = 983  / 65536 },
+}
+local WA_PUFF_CAP = 256
+local WA_CIRCLE_STEP = 6553 / 65536   -- ~10 ticks (0.20 s)
+local WA_ELLIPSE_STEP = 3276 / 65536  -- ~20 ticks (0.40 s)
+local WA_WORD_STEP = 2621 / 65536     -- ~25 ticks (0.50 s)
+local WA_PUFF_LIFT = -0.15            -- -0x2666 / 65536
+local WA_PUFF_DAMP = 0.95             -- 0xF333 / 65536
+local WA_EMBER_GRAVITY = 0.24
+local WA_MOST_EMBERS = 24
+local WA_WHITE = 0xFFFFFFFF
 -- Simulation ticks: the hue clock for rainbow effects, so every peer agrees.
 local clock = 0
 
@@ -60,7 +114,8 @@ local TRAIL_KEYS = { "every", "max", "vanish", "core_w", "glow_w", "noise",
   "wave_freq", "wave_speed" }
 local BURST_KEYS = { "r", "g", "b", "noise", "duration", "fade", "grow",
   "live", "segments", "thickness", "core", "ellipse", "rebuffer", "smoke",
-  "depth", "rainbow", "style", "shape", "points", "spin", "glow", "ring" }
+  "depth", "rainbow", "style", "shape", "points", "spin", "glow", "ring",
+  "wa_explosion", "wa_explosion_size" }
 local BURST_GLOW_KEYS = { "shape", "scale", "expand", "spin", "inner", "r", "g", "b" }
 local SMOKE_KEYS = { "count", "kinds", "r", "g", "b", "spread", "up", "life",
   "drag", "size", "depth", "sprite" }
@@ -370,17 +425,21 @@ end
 -- draws as the component running when it is made, and the draw callback runs
 -- as the claimant). A sheet the brush can't take raises here.
 local BRUSHES = {}
+local BRUSHES_ALPHA = {}
 local SMOKE_BUF = {}
+local WA_BUF = {}
 
 -- By component, then sheet, then depth: no key to build for each box drawn.
-local function get_brush(mod, sprite, depth)
-  local by_mod = BRUSHES[mod or ""]
-  if not by_mod then by_mod = {}; BRUSHES[mod or ""] = by_mod end
+local function get_brush(mod, sprite, depth, blend)
+  local use_alpha = blend == "alpha"
+  local cache = use_alpha and BRUSHES_ALPHA or BRUSHES
+  local by_mod = cache[mod or ""]
+  if not by_mod then by_mod = {}; cache[mod or ""] = by_mod end
   local by_sheet = by_mod[sprite]
   if not by_sheet then by_sheet = {}; by_mod[sprite] = by_sheet end
   local brush = by_sheet[depth or 0]
   if not brush then
-    brush = wa.draw.brush{ sprite = sprite, blend = "add", depth = depth }
+    brush = wa.draw.brush{ sprite = sprite, blend = use_alpha and "alpha" or "add", depth = depth }
     by_sheet[depth or 0] = brush
   end
   return brush
@@ -794,6 +853,157 @@ local function make_smoke(o)
   return sm
 end
 
+local function wa_flash_tier(size)
+  if size >= 80 then return 4
+  elseif size >= 60 then return 3
+  elseif size >= 40 then return 2
+  else return 1 end
+end
+
+local function wa_puff_sprite(size)
+  if size >= 45 then return "smklt75"
+  elseif size >= 30 then return "smklt50"
+  else return "smklt25" end
+end
+
+local function wa_frame_of(sprite, age)
+  local meta = WA_SPRITE_META[sprite]
+  local frames = meta and meta.frames or 1
+  local f = math.floor(age * frames)
+  if f < 0 then return 0 end
+  if f >= frames then return frames - 1 end
+  return f
+end
+
+local function update_wa_blast(wb)
+  local rng = wb.rng
+  local puffs = wb.puffs
+  for i = #puffs, 1, -1 do
+    local p = puffs[i]
+    p.x = p.x + p.vx
+    p.y = p.y + p.vy
+    p.vy = p.vy + WA_PUFF_LIFT
+    p.vx = (p.vx + rand_float(rng, -0.5, 0.5)) * WA_PUFF_DAMP
+    p.vy = (p.vy + rand_float(rng, -0.5, 0.5)) * WA_PUFF_DAMP
+    p.age = p.age + p.age_step
+    if p.age >= 1 then table.remove(puffs, i) end
+  end
+
+  local embers = wb.embers
+  local wg = wa.world and wa.world.gravity
+  local grav = (type(wg) == "number" and wg) or (wg and wg()) or WA_EMBER_GRAVITY
+  local ww = wa.world and wa.world.water
+  local water = (type(ww) == "number" and ww) or (ww and ww()) or nil
+  for i = #embers, 1, -1 do
+    local em = embers[i]
+    em.x = em.x + em.vx
+    em.y = em.y + em.vy
+    em.vy = em.vy + grav
+    em.trail = em.trail + (math.abs(em.vx) + math.abs(em.vy)) / 20
+    while em.trail >= 1 do
+      em.trail = em.trail - 1
+      if #puffs < WA_PUFF_CAP then
+        local spr
+        if em.age < 0.333333 then spr = "smkdrk40"
+        elseif em.age < 0.666667 then spr = "smkdrk30"
+        else spr = "smkdrk20" end
+        puffs[#puffs + 1] = {
+          x = em.x, y = em.y, vx = 0, vy = 0,
+          sprite = spr, age = 0,
+          age_step = 0.025 + rand_float(rng, 0, 0.01),
+        }
+      end
+    end
+    em.age = em.age + em.age_step
+    if em.age >= 1 or (water and em.y >= water) then
+      table.remove(embers, i)
+    end
+  end
+
+  local stills = wb.stills
+  for i = #stills, 1, -1 do
+    local st = stills[i]
+    st.age = st.age + st.age_step
+    if st.age >= 1 then table.remove(stills, i) end
+  end
+
+  if #puffs == 0 and #embers == 0 and #stills == 0 then
+    wb.done = true
+  end
+end
+
+local function draw_wa_blast(wb)
+  if wb.done then return end
+  local base_depth = wb.depth or settings.depth.effect
+  local mod = wb.mod
+
+  -- 1. Smoke puffs (light rings + dark ember trails), grouped by sprite for batched draws.
+  local puffs = wb.puffs
+  if #puffs > 0 then
+    local by_spr = {}
+    for i = 1, #puffs do
+      local p = puffs[i]
+      local list = by_spr[p.sprite]
+      if not list then list = {}; by_spr[p.sprite] = list end
+      list[#list + 1] = p
+    end
+    for s_i = 1, #WA_PUFF_DRAW_ORDER do
+      local spr = WA_PUFF_DRAW_ORDER[s_i]
+      local list = by_spr[spr]
+      if list then
+        local meta = WA_SPRITE_META[spr]
+        local w, h = meta.w, meta.h
+        local brush = get_brush(mod, spr, base_depth - 1, "alpha")
+        local out = 0
+        for i = 1, #list do
+          local p = list[i]
+          local o = out * 7
+          WA_BUF[o + 1] = p.x
+          WA_BUF[o + 2] = p.y
+          WA_BUF[o + 3] = w
+          WA_BUF[o + 4] = h
+          WA_BUF[o + 5] = 0
+          WA_BUF[o + 6] = wa_frame_of(spr, p.age)
+          WA_BUF[o + 7] = WA_WHITE
+          out = out + 1
+        end
+        if out > 0 then brush:boxes(WA_BUF, out) end
+      end
+    end
+  end
+
+  -- 2. Flying embers (flame1, 50% horizontally mirrored via negative width).
+  local embers = wb.embers
+  if #embers > 0 then
+    local meta = WA_SPRITE_META.flame1
+    local brush = get_brush(mod, "flame1", base_depth, "alpha")
+    local out = 0
+    for i = 1, #embers do
+      local em = embers[i]
+      local o = out * 7
+      WA_BUF[o + 1] = em.x
+      WA_BUF[o + 2] = em.y
+      WA_BUF[o + 3] = em.mirror and -meta.w or meta.w
+      WA_BUF[o + 4] = meta.h
+      WA_BUF[o + 5] = 0
+      WA_BUF[o + 6] = wa_frame_of("flame1", em.age)
+      WA_BUF[o + 7] = WA_WHITE
+      out = out + 1
+    end
+    if out > 0 then brush:boxes(WA_BUF, out) end
+  end
+
+  -- 3. Still flashes (circle + ellipse) and topmost comic word (FOOM/BIFF/POOT/POW).
+  local stills = wb.stills
+  for i = 1, #stills do
+    local st = stills[i]
+    local meta = WA_SPRITE_META[st.sprite]
+    local d = base_depth + (st.layer or 1)
+    local brush = get_brush(mod, st.sprite, d, "alpha")
+    brush:box(st.x, st.y, meta.w, meta.h, 0, wa_frame_of(st.sprite, st.age), WA_WHITE)
+  end
+end
+
 local function draw_emitter(e)
   if e.dead or e.ready == false then return end
   if e.spark then
@@ -831,6 +1041,7 @@ draw = function(mod)
   else
     view_l = nil
   end
+  draw_each(wa_blasts, draw_wa_blast, mod)
   draw_each(smokes, draw_smoke, mod)
   draw_each(emitters, draw_emitter, mod)
   draw_each(arcs, draw_arc, mod)
@@ -998,10 +1209,23 @@ tick = function(a)
     update_ring(rings[i])
     if rings[i].done then table.remove(rings, i) end
   end
+  for i = #wa_blasts, 1, -1 do
+    update_wa_blast(wa_blasts[i])
+    if wa_blasts[i].done then table.remove(wa_blasts, i) end
+  end
   if #emitters == 0 and #arcs == 0 and #bursts == 0 and #sparks == 0
-      and #glows == 0 and #smokes == 0 and #rings == 0 then
+      and #glows == 0 and #smokes == 0 and #rings == 0 and #wa_blasts == 0 then
     driver = nil
     a:remove()
+  end
+end
+
+function fx.register_wa_explosion()
+  local mod = (wa and wa._mod) or ""
+  if wa_explosion_registered[mod] then return end
+  if wa and wa.assets and wa.assets.load then
+    wa_explosion_registered[mod] = true
+    wa.assets.load({ wa_sprites = WA_EXPLOSION_SPRITES })
   end
 end
 
@@ -1027,6 +1251,9 @@ function fx.install(o)
       smoke = d.smoke or wa.depth.EFFECTS,
       ring = d.ring or wa.depth.EFFECTS,
     }
+  end
+  if o.wa_explosion then
+    fx.register_wa_explosion()
   end
   -- The first install fixed the shared sheets; a later mod can still ask for
   -- the ribbon, and `trail.install` is idempotent.
@@ -1284,7 +1511,119 @@ function fx.burst(o)
       make_smoke(sm)
     end
   end
+  if o.wa_explosion or b.wa_explosion then
+    local wa_opt = type(o.wa_explosion) == "table" and o.wa_explosion or {}
+    fx.wa_explosion({
+      x = st.x,
+      y = st.y,
+      size = wa_opt.size or o.wa_explosion_size or o.size or o.damage or st.radius,
+      word = wa_opt.word,
+      embers = wa_opt.embers,
+      smoke = wa_opt.smoke,
+      flashes = wa_opt.flashes,
+      depth = wa_opt.depth or o.depth,
+      owner = o.owner,
+      rng = st.rng,
+    })
+  end
   return st
+end
+
+-- Pure draw-only recreation of Worms Armageddon's native explosion particles:
+-- tiered circle/ellipse flashes, comic word (size >= 40), two light smoke
+-- rings, and flying embers with dark smoke trails. Deals no damage, crater,
+-- or sound.
+function fx.wa_explosion(o)
+  if not installed then wa.log("px_effects: fx.install(ctx) first") return nil end
+  o = o or {}
+  if not ensure_driver(o.owner) then return nil end
+  local x, y = o.x or 0, o.y or 0
+  local size = math.max(1, math.floor(tonumber(o.size or o.damage or o.radius) or 45))
+  local rng = new_rng(o)
+  local wb = {
+    mod = claimant(),
+    x = x,
+    y = y,
+    size = size,
+    depth = o.depth,
+    rng = rng,
+    puffs = {},
+    embers = {},
+    stills = {},
+    done = false,
+  }
+
+  -- 1. Tiered circle + ellipse flashes, plus comic word for size >= 40.
+  if o.flashes ~= false then
+    local tier = wa_flash_tier(size)
+    wb.stills[#wb.stills + 1] = {
+      x = x, y = y, sprite = WA_CIRCLE_TIERS[tier],
+      age = 0, age_step = WA_CIRCLE_STEP, layer = 1,
+    }
+    wb.stills[#wb.stills + 1] = {
+      x = x, y = y, sprite = WA_ELLIPSE_TIERS[tier],
+      age = 0, age_step = WA_ELLIPSE_STEP, layer = 1,
+    }
+    if size >= 40 and o.word ~= false then
+      local word_idx = type(o.word) == "number" and math.max(1, math.min(4, math.floor(o.word)))
+        or rand_int(rng, 1, 4)
+      wb.stills[#wb.stills + 1] = {
+        x = x, y = y, sprite = WA_WORD_SPRITES[word_idx],
+        age = 0, age_step = WA_WORD_STEP, layer = 2,
+      }
+    end
+  end
+
+  -- 2. Two expanding light smoke rings.
+  if o.smoke ~= false then
+    local count = math.min(24, math.floor(size / 10) + 3)
+    local puff_spr = wa_puff_sprite(size)
+    local biased = size + 5
+    for r = 1, 2 do
+      local ring = WA_RINGS[r]
+      local reach = biased / ring.reach_share
+      local speed = biased / ring.speed_share
+      for i = 1, count do
+        local angle = ((i - 0.5) / count) * 6.283185307179586
+        local ca = wa.math.cos(angle)
+        local sa = wa.math.sin(angle)
+        wb.puffs[#wb.puffs + 1] = {
+          x = x + ca * reach,
+          y = y + sa * reach,
+          vx = ca * speed,
+          vy = sa * speed,
+          sprite = puff_spr,
+          age = 0,
+          age_step = ring.least_ageing + rand_float(rng, 0, 0.01),
+        }
+      end
+    end
+  end
+
+  -- 3. Flying embers (flame1) leaving dark smoke trails.
+  if o.embers ~= false then
+    local count = math.min(WA_MOST_EMBERS, math.floor(size / 6))
+    local scale = size / 8
+    for _ = 1, count do
+      wb.embers[#wb.embers + 1] = {
+        x = x,
+        y = y,
+        vx = (rand_float(rng, 0, 1) - 0.5) * scale,
+        vy = (rand_float(rng, 0, 1) - 1.5) * scale,
+        mirror = rand_float(rng, 0, 1) < 0.5,
+        age = 0,
+        age_step = 0.01 + rand_float(rng, 0, 0.025),
+        trail = 0,
+      }
+    end
+  end
+
+  if #wb.puffs == 0 and #wb.embers == 0 and #wb.stills == 0 then
+    return nil
+  end
+  wa_blasts[#wa_blasts + 1] = wb
+  wb.remove = function(self) self.done = true end
+  return wb
 end
 
 function fx.spark(o)
