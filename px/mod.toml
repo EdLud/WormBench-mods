@@ -1203,7 +1203,7 @@ min = 0
 max = 100
 shares = "drums"
 label = "Explosive Barrels (%)"
-description = "How likely each oil drum on the map is to be each kind. The ten add up to 100."
+description = "How likely each oil drum on the map is to be each kind. The shares add up to 100."
 
 [[components.options]]
 key = "napalm_share"
@@ -1294,6 +1294,16 @@ max = 100
 shares = "drums"
 label = "Bee Barrels (%)"
 description = "Lets out one bee, now and then two."
+
+[[components.options]]
+key = "water_share"
+type = "int"
+default = 0
+min = 0
+max = 100
+shares = "drums"
+label = "Water Barrels (%)"
+description = "Bursts into a splash of simulated water (requires Water Zones)."
 
 [[components]]
 id = "px.hazardous_sentries"
@@ -1452,7 +1462,7 @@ label = "Oil drum"
 category = "Hazards"
 description = "An oil drum of the kind picked here: one of Project X's, or a Black Hole or Bee drum. It bursts as that kind does."
 params = [
-  { key = "kind", type = "choice", label = "Kind", choices = ["Explosive", "Napalm", "Nuke", "Cluster", "Ice", "Electric", "Mines", "Teleport", "Black Hole", "Bee"], default = "Explosive" },
+  { key = "kind", type = "choice", label = "Kind", choices = ["Explosive", "Napalm", "Nuke", "Cluster", "Ice", "Electric", "Mines", "Teleport", "Black Hole", "Bee", "Water"], default = "Explosive" },
 ]
 
 # Map Studio draws a drum's body as lib/oil_drums.lua does, its middle on its place, at its kind's scale.
@@ -1468,6 +1478,7 @@ layers = [
   { sprite = "sprites/oil_drums/teleport1.png", when = { kind = "Teleport" } },
   { sprite = "sprites/oil_drums/black_hole1.png", size = [99, 99], when = { kind = "Black Hole" } },
   { sprite = "sprites/oil_drums/bee1.png", when = { kind = "Bee" } },
+  { sprite = "sprites/oil_drums/icy1.png", tint = 0x5872FF, when = { kind = "Water" } },
 ]
 
 [[components.map_objects]]

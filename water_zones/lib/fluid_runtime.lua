@@ -81,6 +81,32 @@ function M.ensure_installed(opts)
         if not state or not state.grid then return false end
         return state.grid:sample(x, y)
       end,
+      deposit = function(x, y, volume, nx, ny)
+        if not state or not state.grid then return false end
+        local dir_x = nx or 0
+        local dir_y = ny or -1
+        if dir_x == 0 and dir_y == 0 then dir_y = -1 end
+        local grid = state.grid
+        local cx = math.floor(x / grid.CELL)
+        local cy = math.floor(y / grid.CELL)
+        if grid:ensure_solid(cx, cy) ~= 0 then
+          for _, dist in ipairs({ 2, 5, 8 }) do
+            local tcx = math.floor((x + dir_x * dist) / grid.CELL)
+            local tcy = math.floor((y + dir_y * dist) / grid.CELL)
+            if grid:ensure_solid(tcx, tcy) == 0 then
+              cx, cy = tcx, tcy
+              break
+            end
+          end
+        end
+        grid:deposit_near(cx, cy, volume)
+        return true
+      end,
+      splash = function(x, y, strength, scale)
+        if not state or not state.physics then return false end
+        state.physics:push_splash(x, y, strength or 18, scale or 1.25)
+        return true
+      end,
       theme = theme,
       worm_enter_depth = 13,
       min_pool_depth = 22,

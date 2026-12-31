@@ -6,7 +6,8 @@
 local M = {}
 
 M.DRUMS = { Explosive = "explosive", Napalm = "napalm", Nuke = "nuke", Cluster = "cluster", Ice = "icy",
-  Electric = "electric", Mines = "mine", Teleport = "teleport", ["Black Hole"] = "black_hole", Bee = "bee" }
+  Electric = "electric", Mines = "mine", Teleport = "teleport", ["Black Hole"] = "black_hole", Bee = "bee",
+  Water = "water" }
 local COLOUR = { Red = 0, Blue = 1, Green = 2, Yellow = 3, Purple = 4, Cyan = 5 }
 
 -- The Electric Mine's burst (px.electric's weapons/electric_mine.lua): its 45 damage and 90 push, scaled by 1.25.

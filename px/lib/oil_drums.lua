@@ -15,7 +15,7 @@ local SIZES = {
   fallout = { 60, 32 }, petrol2 = { 50, 20 }, petrol3 = { 40, 20 }, clustlet = { 60, 6 },
   smklt50 = { 60, 28 }, smklt75 = { 90, 28 }, mineoff = { 60, 32 }, wteltlk = { 60, 10 },
   nuke_rocket_bullet = { 40, 1 }, magnetsparks = { 26, 10 },
-  swirl = { 40, 5 }, bee = { 32, 4 },
+  swirl = { 40, 5 }, bee = { 32, 4 }, water_bubble = { 12, 4 },
 }
 
 local function phase(p) return p end
@@ -49,12 +49,21 @@ local KINDS = {
     -- Small and amber, it stays inside the drum's glass (24 by 36 pixels).
     { "bee", 0, -3, 14, 0.42, 215, function(a) return a * 6 end, sheet = BEE_SHEET,
       orbit = { 3.5, 6 }, tint = 0xE8B850 } } },
+  -- Uses icy's body sheets shifted to deep blue via the shader drum.tint verb;
+  -- the three bubbles stay untinted so they read bright inside the glass.
+  water = { scale = 1.0, body = "icy", tint = 0x5872FF, extras = {
+    { "water_bubble", -4, 4, 14, 0.85, 225, function(a) return a * 1.4 end,
+      orbit = { 2.0, 5.0 }, tint = 0xE8F4FF, no_tint = true },
+    { "water_bubble", 3, -1, 14.5, 0.70, 215, function(a) return a * 1.9 + 0.35 end,
+      orbit = { 2.5, 4.5 }, tint = 0xDCEFFF, no_tint = true },
+    { "water_bubble", -1, -6, 15, 0.60, 200, function(a) return a * 2.3 + 0.7 end,
+      orbit = { 1.5, 3.5 }, tint = 0xF0F8FF, no_tint = true } } },
 }
 local BURST_SHEETS = { icy = { "smklt75" } }
 
 -- Every kind a map's drums are dealt, in the add-on's option order. The
 -- teleport drum is dealt only on cavern maps, as in PX.
-M.DEAL = { "explosive", "napalm", "nuke", "cluster", "icy", "electric", "mine", "teleport", "black_hole", "bee" }
+M.DEAL = { "explosive", "napalm", "nuke", "cluster", "icy", "electric", "mine", "teleport", "black_hole", "bee", "water" }
 
 M.ARC = {
   sprites = {
@@ -68,7 +77,8 @@ M.ARC = {
 function M.sprites()
   local out = {}
   for kind, k in pairs(KINDS) do
-    for i = 1, 4 do out[#out + 1] = SHEETS .. kind .. i .. ".png" end
+    local body = k.body or kind
+    for i = 1, 4 do out[#out + 1] = SHEETS .. body .. i .. ".png" end
     local seen = {}
     local names = {}
     for _, e in ipairs(k.extras) do names[#names + 1] = e.sheet or e[1] end
@@ -76,7 +86,7 @@ function M.sprites()
     for _, name in ipairs(names) do
       if not seen[name] then
         seen[name] = true
-        out[#out + 1] = name:find("/") and name or (SHEETS .. kind .. "_" .. name .. ".png")
+        out[#out + 1] = name:find("/") and name or (SHEETS .. (name == "water_bubble" and "" or (kind .. "_")) .. name .. ".png")
       end
     end
   end
@@ -137,12 +147,22 @@ function M.install(opts)
     end
   end
 
+  local function apply_kind_tint(drum, kind)
+    local k = kind and KINDS[kind]
+    if k and k.tint then
+      pcall(function() drum.tint = k.tint end)
+    end
+  end
+
   local function take(drum)
     if kinds[drum.id] then return kinds[drum.id] end
     if not settings.deal then return nil end
     local kind = deal()
     kinds[drum.id] = kind
-    if kind ~= "stock" then drum.visible = false end
+    if kind ~= "stock" then
+      drum.visible = false
+      apply_kind_tint(drum, kind)
+    end
     return kind
   end
 
@@ -326,6 +346,17 @@ function M.install(opts)
     end
   end
 
+  -- Pours simulated water into the world via water_zones' wa._wf_water hook.
+  BURST.water = function(ev, owner)
+    blast(owner, ev.x, ev.y, 10)
+    local wz = wa._wf_water
+    if wz and wz.deposit then
+      wz.deposit(ev.x, ev.y - 4, 48 * 16, 0, -1)
+      if wz.splash then wz.splash(ev.x, ev.y - 2, 22, 1.35) end
+    end
+    wa.sound.play({ x = ev.x, y = ev.y }, 57)
+  end
+
   local LAUNCHED = {}
 
   LAUNCHED.napalm = function(ev, owner)
@@ -351,6 +382,7 @@ function M.install(opts)
     launched[drum.id] = true
     drum.visible = false
     drum.vx, drum.vy = vx, vy
+    apply_kind_tint(drum, kind)
     wa.log(("oil drums: launched drum %d is %s"):format(drum.id, kind))
     return drum
   end
@@ -362,7 +394,10 @@ function M.install(opts)
     local drum = wa.oil.spawn({ x = x, y = y, snap = false })
     if not drum then return nil end
     kinds[drum.id] = kind
-    if kind ~= "stock" then drum.visible = false end
+    if kind ~= "stock" then
+      drum.visible = false
+      apply_kind_tint(drum, kind)
+    end
     return drum
   end
 
@@ -389,9 +424,12 @@ function M.install(opts)
     local LOOKS = {}
     for kind, k in pairs(KINDS) do
       local look = { body = {}, extras = {} }
-      for i = 1, 4 do look.body[i] = rider_art.tint_brush{ sprite = SHEETS .. kind .. i .. ".png", depth = BODY_DEPTH } end
+      local body = k.body or kind
+      for i = 1, 4 do look.body[i] = rider_art.tint_brush{ sprite = SHEETS .. body .. i .. ".png", depth = BODY_DEPTH } end
       for i, e in ipairs(k.extras) do
-        look.extras[i] = rider_art.tint_brush{ sprite = e.sheet or (SHEETS .. kind .. "_" .. e[1] .. ".png"), depth = z(e[4]) }
+        local path = e.sheet or (SHEETS .. (e[1] == "water_bubble" and "" or (kind .. "_")) .. e[1] .. ".png")
+        local make = e.no_tint and wa.draw.brush or rider_art.tint_brush
+        look.extras[i] = make{ sprite = path, depth = z(e[4]) }
       end
       LOOKS[kind] = look
     end
