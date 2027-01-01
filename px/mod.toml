@@ -12,7 +12,7 @@
 # Development tests and their match setup live outside this pack, in tests/px/.
 id = "px.ports"
 name = "Project X ports"
-version = "0.20.154"
+version = "0.20.155"
 author = "Project X authors"
 mod_icon = "mod_icon.png"
 api_version = 5
@@ -1590,6 +1590,7 @@ description = "One end of a pair of portals, link them by name"
 params = [
   { key = "link", type = "object", label = "Partner", of = ["px.portal"], description = "The portal at the other end." },
   { key = "facing", type = "angle", label = "Facing", default = 270, description = "Which way it opens, out of the land it sits on: 270 up from a floor, 90 down from a ceiling, 0 right out of a wall's right side." },
+  { key = "line", type = "bool", label = "Line to partner", default = true, description = "A line to the other portal shows as the worm whose turn it is comes near. Turning it off on either portal hides it for both." },
 ]
 
 [[components.map_objects]]
@@ -1606,6 +1607,7 @@ params = [
   { key = "any_worm", type = "bool", label = "Sends any worm", default = false, description = "Every worm that comes in goes through, not only the worm whose turn it is." },
   { key = "shine", type = "bool", label = "Shine", default = true, description = "A glow on the land behind it, opposite the side it opens to, or on its own edge if there's no land within 40 pixels of its middle." },
   { key = "colour", type = "colour", label = "Shine colour", default = 0x40A0FF, when = { shine = true } },
+  { key = "line", type = "bool", label = "Line to target", default = true, when = { shine = true }, description = "A line to the teleport it sends to shows as the worm whose turn it is comes near. Turning it off on either teleport hides it." },
 ]
 
 # The Map Editor draws the shine on the area's edge; the game draws it on the land beyond that edge, or on the edge without any.

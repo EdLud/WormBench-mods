@@ -87,6 +87,24 @@ do
   worm.x, worm.y = 100, 350
   for _ = 1, 5 do draws[1]() end
   check("a line to the other side near one", ribbons > 0)
+  ribbons, worm.x, worm.y = 0, 900, 240
+  for _ = 1, 5 do draws[1]() end
+  check("and near B, where E and F's doesn't reach", ribbons > 0)
+
+  -- `line` off on either portal of A and B: none between them, E and F keep theirs.
+  for off = 1, 2 do
+    map[off].params.line = false
+    hooks.turn_start, draws, ribbons = {}, {}, 0
+    mp.install(map, true)
+    for _, f in ipairs(hooks.turn_start) do f() end
+    worm.x, worm.y = 900, 240
+    for _ = 1, 5 do draws[1]() end
+    check("no line with it off on " .. map[off].name, ribbons == 0, ribbons)
+    worm.x, worm.y = 100, 300
+    for _ = 1, 5 do draws[1]() end
+    check("the other pair keeps its line", ribbons > 0)
+    map[off].params.line = nil
+  end
   wa.on.draw = nil
 end
 

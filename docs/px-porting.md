@@ -725,7 +725,8 @@ Not in PX: as the worm whose turn it is comes within 50 pixels of a portal's
 opening, a line curving out of it to the other portal fades in, brightest at
 the opening
 (`lib/portal_line.lua`, for the Portal Gun's portals, a map's portals and a
-map's teleports that shine). It is hidden along with an invisible worm.
+map's teleports that shine). It is hidden along with an invisible worm. A map's
+portals and teleports have a `line` setting that turns it off.
 
 `lib/portals.lua` owns pairs, placement, reentry suppression, swept crossings
 and clearance. It accepts configurable dimensions, placement offset, grace,

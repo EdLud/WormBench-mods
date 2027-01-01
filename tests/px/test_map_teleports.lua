@@ -358,6 +358,19 @@ do
     and ribbons[1].y1 == floor_y and ribbons[1].y2 == floor_y, ribbons[1] and ribbons[1].y1)
   worm.turn = false
   check("only for the worm whose turn it is", #at(200) == 0)
+  worm.turn = true
+  for off = 1, 2 do
+    reset()
+    worm.id = 41 + off
+    mt.install({
+      teleport(1, "A", "B", 200, 500, 30, 20, { line = off ~= 1 }),
+      teleport(2, "B", "A", 600, 500, 30, 20, { line = off ~= 2 }),
+      teleport(3, "C", "D", 1000, 500, 30, 20),
+      teleport(4, "D", "C", 1400, 500, 30, 20),
+    })
+    check("line off on one teleport hides it at both", #at(180) == 0 and #at(620) == 0)
+    check("and leaves the other pair's", #at(980) == 2)
+  end
 end
 
 if failed > 0 then error(failed .. " map teleport checks failed") end

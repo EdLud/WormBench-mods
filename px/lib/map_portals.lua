@@ -1,5 +1,6 @@
 -- Map portals: the portal pairs a map's layer places (wa.map), always open, with the Portal Gun's network and art.
 -- Each px.portal names its partner (`link`); the first of a pair in the map's order is orange, the other blue.
+-- The line between a pair (lib/portal_line.lua) is hidden when either portal has `line` off.
 
 local M = {}
 
@@ -101,7 +102,12 @@ function M.install(portals, gun)
       end
       brush:box(x, y, w, h, angle or 0, frame or 0, colour, visibility)
     end
-    local draw_lines = wa.draw.ribbon and require("lib/portal_line").portals(network)
+    local hidden, lines = {}, false
+    for group, pair in ipairs(pairs_list) do
+      hidden[group] = pair[1].params.line == false or pair[2].params.line == false
+      lines = lines or not hidden[group]
+    end
+    local draw_lines = lines and wa.draw.ribbon and require("lib/portal_line").portals(network, hidden)
     wa.on.draw(function()
       if draw_lines then draw_lines() end
       for _, pair in pairs(network.pairs) do

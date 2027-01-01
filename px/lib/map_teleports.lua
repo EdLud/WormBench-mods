@@ -13,7 +13,7 @@
 -- the side it opens to (within 40 px of its middle), along that side of it: its colour fading out 20 px away
 -- from the land, flickering. With no land there it shines on its own edge on that side, as the Map Editor draws
 -- it, and the log names it. A line shows the worm whose turn it is where a teleport that shines sends it, as it comes
--- near one (lib/portal_line.lua), from the middle of its shine.
+-- near one (lib/portal_line.lua), from the middle of its shine, unless either teleport has `line` off.
 
 local crossing = require("lib/portals").crossing
 
@@ -48,7 +48,7 @@ local function teleport(o)
     axis = axis, side = way, opens = OPENS[p.side] and p.side or "up", exit_x = exit_x, exit_y = exit_y,
     surface = axis == "x" and { -way, 0 } or { 0, -way }, -- toward the land behind it
     exit_only = p.exit_only == true, missiles = p.missiles ~= false, any_worm = p.any_worm == true,
-    shine = p.shine ~= false and (p.colour or 0) & 0xFFFFFF or nil,
+    shine = p.shine ~= false and (p.colour or 0) & 0xFFFFFF or nil, line = p.line ~= false,
   }
 end
 
@@ -84,11 +84,11 @@ local function link(list)
 end
 
 -- The lines' links: a teleport that sends and shines, and the one it sends to; two that send to each other share one.
--- `both` marks a link whose second end sends back along it.
+-- `both` marks a link whose second end sends back along it. One with `line` off at either end is left out.
 local function links(senders)
   local out, shared = {}, {}
   for _, t in ipairs(senders) do
-    if t.shine and not shared[t] then
+    if t.shine and t.line and t.target.line and not shared[t] then
       local to = t.target
       local both = to.target == t and to.shine ~= nil
       if both then shared[to] = true end

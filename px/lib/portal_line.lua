@@ -141,14 +141,14 @@ function M.new(links, sends, colour)
   end
 end
 
--- The same for a portal network (lib/portals.lua): its complete pairs, orange to blue.
-function M.portals(network)
+-- The same for a portal network (lib/portals.lua): its complete pairs, orange to blue, without the groups in `hidden`.
+function M.portals(network, hidden)
   local list = {}
   return M.new(function()
     local n = 0
     for _, group in ipairs(network:groups()) do
       local pair = network.pairs[group]
-      if pair[1] and pair[2] then
+      if pair[1] and pair[2] and not (hidden and hidden[group]) then
         n = n + 1
         list[n] = pair
       end
