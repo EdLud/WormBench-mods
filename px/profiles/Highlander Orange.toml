@@ -1,6 +1,6 @@
 # WormBench profile "Highlander Orange": made in the mod loader; safe to edit by hand.
 description = "SDET. Each worm has an individual weapon stock. Killing a worm steals their weapons. 3 Balloons each turn."
-features = ["core.utilities", "hl.rules", "px.oil_drums"]
+features = ["core.cpu_teams", "core.utilities", "hl.rules", "px.oil_drums"]
 
 [options."core.utilities"]
 agility = true
@@ -60,7 +60,7 @@ keep_control_after_skimming = "lose_control"
 loss_of_control_doesn_t_end_turn = false
 manual_worm_placement = false
 maximum_crate_count_on_map_at_once = 5
-maximum_flamelet_count = 200
+maximum_flamelet_count = 65535
 maximum_jet_pack_speed = 5.0
 maximum_projectile_speed = 32.0
 maximum_rope_speed = 16.0

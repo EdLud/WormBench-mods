@@ -1,7 +1,7 @@
 # WormBench profile "Holy War": made in the mod loader; safe to edit by hand.
 # Project X's Holy War scheme, by raffie.
 description = "A Holy Hand Grenade each turn, a Girder each turn after 6 rounds and random earthquakes after 8. Shift + T shows the rules."
-features = ["core.utilities", "core.weather", "holy_war.rules"]
+features = ["core.cpu_teams", "core.utilities", "core.weather", "holy_war.rules"]
 
 [options."core.utilities"]
 changing_wind = true
@@ -22,6 +22,7 @@ editor_marker = 137
 hazards = 40
 health_crate_energy = 100
 health_crate_weight = 0
+maximum_flamelet_count = 65535
 round_time = 30
 sudden_death = "nothing"
 super_weapons = false

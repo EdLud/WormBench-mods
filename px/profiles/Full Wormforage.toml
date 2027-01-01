@@ -1,6 +1,6 @@
 # WormBench profile "Full Wormforage": made in the mod loader; safe to edit by hand.
 description = "The Full Fromage"
-features = ["core.utilities", "px.oil_drums", "px.saw_random", "spawn.bees.swarm"]
+features = ["core.cpu_teams", "core.utilities", "px.oil_drums", "px.saw_random", "spawn.bees.swarm"]
 
 [options."core.utilities"]
 agility = true
@@ -21,6 +21,7 @@ bee_density = 10
 [scheme]
 hazards = 143
 loss_of_control_doesn_t_end_turn = true
+maximum_flamelet_count = 65535
 turn_time = "unlimited"
 weapon_use_doesn_t_end_turn = true
 worm_energy = 250

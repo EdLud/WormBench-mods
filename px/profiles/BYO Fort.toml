@@ -1,6 +1,6 @@
 # WormBench profile "BYO Fort": made in the mod loader; safe to edit by hand.
 description = "Build Your Own Fort by 0rang3: start with Tetris pieces on your half of the map, then fight across the line. Best on a map with two empty halves."
-features = ["byo_fort.rules", "core.utilities"]
+features = ["byo_fort.rules", "core.cpu_teams", "core.utilities"]
 
 [options."core.utilities"]
 ex_turn_side = true
@@ -15,6 +15,7 @@ blood = true
 display_total_round_time = true
 editor_marker = 137
 hazards = 48
+maximum_flamelet_count = 65535
 mine_delay = "random"
 round_time = 12
 sudden_death = "nothing"

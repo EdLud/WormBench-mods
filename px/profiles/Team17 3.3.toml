@@ -2,7 +2,7 @@
 # Generated from the PX scheme's records and its WSC by a local script
 # (local/team17/make_profile.py); edit this file.
 description = "Team17: only the Super Tele ends the turn, one F4 and one F7 weapon a turn, and every kill gives 30 HP and a weapon and a utility crate."
-features = ["core.utilities", "team17.rules"]
+features = ["core.cpu_teams", "core.utilities", "team17.rules"]
 
 [options."core.utilities"]
 ex_turn_side = true
@@ -52,7 +52,7 @@ keep_control_after_skimming = "lose_control"
 loss_of_control_doesn_t_end_turn = false
 manual_worm_placement = false
 maximum_crate_count_on_map_at_once = 5
-maximum_flamelet_count = 200
+maximum_flamelet_count = 65535
 maximum_jet_pack_speed = 5.0
 maximum_projectile_speed = 32.0
 maximum_rope_speed = 16.0

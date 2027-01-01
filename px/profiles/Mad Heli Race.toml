@@ -1,6 +1,6 @@
 # WormBench profile "Mad Heli Race": made in the mod loader; safe to edit by hand.
 description = "Big Rope Race maps recommended. One Bullet Time and 100 health per turn. Shift to Dash."
-features = ["core.utilities", "mad_heli_race.rules", "px.hazardous_sentries", "px.oil_drums", "spawn.bees.swarm"]
+features = ["core.cpu_teams", "core.utilities", "mad_heli_race.rules", "px.hazardous_sentries", "px.oil_drums", "spawn.bees.swarm"]
 
 [options."core.utilities"]
 fast_aim = true
@@ -40,6 +40,7 @@ hazards = 143
 indestructible_land = true
 loss_of_control_doesn_t_end_turn = true
 manual_worm_placement = true
+maximum_flamelet_count = 65535
 rubberworm_anti_sink = true
 turn_time = 40
 weapon_use_doesn_t_end_turn = true

@@ -1,6 +1,6 @@
 # WormBench profile "KTK 3.3": made in the mod loader; safe to edit by hand.
 description = "Kill the King 3.3 by x0rang3x. Play on special maps available at <link>"
-features = ["core.utilities", "ktk.rules"]
+features = ["core.cpu_teams", "core.utilities", "ktk.rules"]
 
 [options."core.utilities"]
 fast_aim = true
@@ -52,7 +52,7 @@ keep_control_after_skimming = "lose_control"
 loss_of_control_doesn_t_end_turn = false
 manual_worm_placement = false
 maximum_crate_count_on_map_at_once = 5
-maximum_flamelet_count = 200
+maximum_flamelet_count = 65535
 maximum_jet_pack_speed = 5.0
 maximum_projectile_speed = 32.0
 maximum_rope_speed = 16.0
