@@ -1061,7 +1061,10 @@ ported: `script_antiglitch` and `script_weapon_panel`, as in Random Race.
   upward part is 0.3 of (its downward speed minus its speed), so what it
   hits goes up over it, and the most when the missile flies level or up.
   A worm is punched once, as WA's hit took the worm out of PX's missile's
-  way, and with half that push. WA's movement passes through a body the
+  way, and with half that push. The missile lets its shooter and the worms it
+  punched through only while it flies and until they are clear of it: WA's
+  guns pass through what the worm firing them passes through, so its own
+  shooter could never shoot it down (Orange's report, 2027-01-01). WA's movement passes through a body the
   missile starts inside, so a worm it's fired into point blank (its
   mine-shaped body touching the worm's) takes the punch as the
   missile leaves the launcher, and the missile flies on. A sentry was a mine to PX and stayed in

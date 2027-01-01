@@ -70,11 +70,32 @@ function weapon.setup()
     return vx * PUNCH, (vy - speed) * PUNCH
   end
 
+  local function let_through(m, a, worm)
+    if a:collision_ignore(worm, true) then m.passing[#m.passing + 1] = { worm = worm, id = worm.id } end
+  end
+
+  -- A worm's shots pass through what the worm passes through, so once the missile stops flying,
+  -- each worm it let through meets it again as soon as it is clear of the missile's body.
+  local function end_passage(m, a)
+    if m.phase == FLYING or #m.passing == 0 then return end
+    local near = {}
+    for _, w in ipairs(wa.worms.all{ near = { m.x, m.y, 24 } }) do
+      if math.abs(w.x - m.x) <= 9 and w.y - m.y >= -10 and w.y - m.y <= 13 then near[w.id] = true end
+    end
+    for i = #m.passing, 1, -1 do
+      local p = m.passing[i]
+      if not near[p.id] then
+        a:collision_ignore(p.worm, false)
+        table.remove(m.passing, i)
+      end
+    end
+  end
+
   -- Once per worm, as WA's hit takes a worm out of the way of Project X's missile. The worm
   -- passes through the missile from then on, but WA still stops the missile on the worm.
   local function punch_worm(m, a, worm, vx, vy)
     worm:hit({ amount = PUNCH_DAMAGE, vx = vx * WORM_PUNCH, vy = vy * WORM_PUNCH })
-    a:collision_ignore(worm, true)
+    let_through(m, a, worm)
     m.lifted[worm.id] = 0
   end
 
@@ -196,6 +217,7 @@ function weapon.setup()
         m.angle = m.angle + (m.vx < 0 and -1 or 1) * math.min(0.5, 0.04 * speed)
       end
     end
+    end_passage(m, a)
     pose(m, a)
     if m.turns > 0 then
       m.field.native = not (m.ended_at and m.age - m.ended_at >= 300)
@@ -207,7 +229,7 @@ function weapon.setup()
   shared.fires.magnetic_missile = function(fire)
     local worm = fire.worm
     local pol = magnet.polarity(worm)
-    local m = { pol = pol, turns = TURNS, health = HEALTH, phase = FLYING, ignore_damage = true, punched = {}, lifted = {},
+    local m = { pol = pol, turns = TURNS, health = HEALTH, phase = FLYING, ignore_damage = true, punched = {}, lifted = {}, passing = {},
       x = fire.x, y = fire.y, vx = worm.vx + fire.vx * SPEED, vy = worm.vy + fire.vy * SPEED }
     m.angle = wa.math.atan(m.vy, m.vx)
     local a = wa.actors.spawn({
@@ -220,7 +242,7 @@ function weapon.setup()
         contact = function(actor, ev) contact(m, actor, ev) end,
       },
     })
-    a:collision_ignore(worm, true)
+    let_through(m, a, worm)
     point_blank(m, a, worm)
     m.a, m.team = a, worm.team
     magnet.add(m, { range = FIELD.range, strength = FIELD.strength, max_force = FIELD.max_force,

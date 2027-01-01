@@ -2078,6 +2078,30 @@ do
   inside.knock, inside.hp = nil, 100
   require("lib/shared").fires.magnetic_missile({ worm = shooter, x = 110, y = 100, vx = 0.5, vy = 0 })
   check("a missile too slow to punch leaves it alone", inside.knock == nil and inside.hp == 100)
+
+  -- 2027-01-01 20.09.08 replay: Orange's Shotgun hit a worm beside their own stuck missile, which
+  -- took nothing: a worm's shots pass through what the worm itself passes through.
+  a = M.spawned[1]
+  for _ = 1, 40 do a.spec.on.frame(a) end
+  check("in flight, the shooter and the punched worms keep their passage",
+    a.ignored_worms[shooter.id] and a.ignored_worms[inside.id] and a.ignored_worms[edge.id])
+  shooter.x, shooter.y, edge.x, edge.y = 400, 100, 400, 100
+  inside.x, inside.y = 306, 104
+  M.solid = function(x) return x >= 303 end
+  a.x, a.y, a.vx, a.vy = 300, 100, 0, 0
+  a.spec.on.contact(a, { other = "land", x = 300, y = 100, vx = 10, vy = 0, frame = 60, first = true })
+  a.spec.on.frame(a)
+  check("stuck, it can be shot by its shooter and the worms it punched, once they are clear",
+    a.gravity == 0 and not a.ignored_worms[shooter.id] and not a.ignored_worms[edge.id])
+  check("a worm still in it keeps its passage", a.ignored_worms[inside.id] == true)
+  inside.x = 320
+  a.spec.on.frame(a)
+  check("until it steps out", not a.ignored_worms[inside.id])
+  local calls = #a.ignore_calls
+  inside.x = 300
+  a.spec.on.frame(a)
+  check("and gets none by coming back", not a.ignored_worms[inside.id] and #a.ignore_calls == calls)
+  M.solid = nil
   wa.magnetism.field = field
 end
 
