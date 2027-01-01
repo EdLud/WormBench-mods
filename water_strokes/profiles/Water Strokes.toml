@@ -1,0 +1,38 @@
+description = "Water Strokes (1.1.0) with auto-filled basins, Water Hose, Water Balloon, and tools to carve holes and test drowning."
+
+features = ["water.strokes"]
+
+[options."water.strokes"]
+auto_fill = "medium"
+drain_speed = "normal"
+
+[weapons]
+"water.strokes.hose" = true
+"water.strokes.balloon" = true
+"stock.bazooka" = true
+"stock.grenade" = true
+"stock.shotgun" = true
+"stock.blow_torch" = true
+"stock.pneumatic_drill" = true
+"stock.girder" = true
+"stock.ninja_rope" = true
+"stock.mine" = true
+"stock.skip_go" = true
+
+[weapon_settings."water.strokes.hose"]
+ammo = -1
+
+[weapon_settings."water.strokes.balloon"]
+ammo = -1
+
+[weapon_settings."stock.ninja_rope"]
+ammo = -1
+
+[weapon_settings."stock.blow_torch"]
+ammo = -1
+
+[weapon_settings."stock.pneumatic_drill"]
+ammo = -1
+
+[weapon_settings."stock.girder"]
+ammo = -1

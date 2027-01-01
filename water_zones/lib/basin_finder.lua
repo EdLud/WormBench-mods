@@ -25,9 +25,8 @@ function M.auto_fill(grid, worms, mode, rng)
 
   -- 1. Bottom-up containment pass: an air run [rx0..rx1] is contained iff both
   --    ends hit solid walls (not map edges) and every cell beneath is solid or contained.
+  --    Leave tables sparse (nil = falsy) to avoid pre-zeroing millions of cells on mega-maps.
   local contained = {}
-  local total = grid.total
-  for i = 1, total do contained[i] = 0 end
 
   for cy = sea_row, 0, -1 do
     local base = cy * cols
@@ -67,7 +66,6 @@ function M.auto_fill(grid, worms, mode, rng)
 
   -- 2. Connected components over contained cells.
   local label = {}
-  for i = 1, total do label[i] = 0 end
   local basins = {}
   local q = {}
 
@@ -75,7 +73,7 @@ function M.auto_fill(grid, worms, mode, rng)
     local base = cy * cols
     for cx = 0, cols - 1 do
       local start_i = base + cx + 1
-      if contained[start_i] == 1 and label[start_i] == 0 then
+      if contained[start_i] == 1 and not label[start_i] then
         local bid = #basins + 1
         local b = {
           id = bid,
@@ -103,26 +101,26 @@ function M.auto_fill(grid, worms, mode, rng)
           if ccy < b.min_cy then b.min_cy = ccy end
           if ccy > b.max_cy then b.max_cy = ccy end
 
-          if ccy == 0 or (solid[ci - cols] == 0 and contained[ci - cols] == 0) then
+          if ccy == 0 or (solid[ci - cols] == 0 and contained[ci - cols] ~= 1) then
             b.open_top = true
           end
 
           -- 4-connected neighbors.
           if ccx > 0 then
             local ni = ci - 1
-            if contained[ni] == 1 and label[ni] == 0 then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
+            if contained[ni] == 1 and not label[ni] then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
           end
           if ccx + 1 < cols then
             local ni = ci + 1
-            if contained[ni] == 1 and label[ni] == 0 then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
+            if contained[ni] == 1 and not label[ni] then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
           end
           if ccy > 0 then
             local ni = ci - cols
-            if contained[ni] == 1 and label[ni] == 0 then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
+            if contained[ni] == 1 and not label[ni] then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
           end
           if ccy < sea_row then
             local ni = ci + cols
-            if contained[ni] == 1 and label[ni] == 0 then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
+            if contained[ni] == 1 and not label[ni] then label[ni] = bid; q[tail] = ni; tail = tail + 1 end
           end
         end
 
@@ -145,7 +143,7 @@ function M.auto_fill(grid, worms, mode, rng)
           local base = cy * cols
           for cx = cx0, cx1 do
             local bid = label[base + cx + 1]
-            if bid > 0 then
+            if bid then
               local b = basins[bid]
               if safe_row > b.fill_top then
                 b.fill_top = safe_row
@@ -203,10 +201,13 @@ function M.auto_fill(grid, worms, mode, rng)
   end
 
   -- 6. Fill chosen basins settled (no active rows needed — 100% contained).
+  --    Mark dirty chunks by basin bounding box and leave geometry rebuild to
+  --    water_render:draw()'s budgeted on-screen-first rebuild.
   local filled_basins = 0
   local filled_cells = 0
   local max_lvl = grid.MAX_LVL
   local level = grid.level
+  local has_rect_dirty = (grid.mark_dirty_rect ~= nil)
 
   for i = 1, #chosen do
     local b = chosen[i]
@@ -217,19 +218,21 @@ function M.auto_fill(grid, worms, mode, rng)
       local cy = (ci - 1) // cols
       if cy >= target_top then
         level[ci] = max_lvl
-        grid:mark_dirty(cy)
+        if not has_rect_dirty then
+          grid:mark_dirty(cy, (ci - 1) % cols)
+        end
         placed = placed + 1
       end
     end
     if placed > 0 then
+      if has_rect_dirty then
+        grid:mark_dirty_rect(b.min_cx, target_top, b.max_cx, b.max_cy)
+      end
       filled_basins = filled_basins + 1
       filled_cells = filled_cells + placed
     end
   end
 
-  if filled_cells > 0 then
-    grid:rebuild_geometry()
-  end
   return filled_basins, filled_cells
 end
 

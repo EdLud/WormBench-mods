@@ -19,7 +19,12 @@ local WAVE_SPR = "sprites/water_wave.png"
 local FILL_SPR = "sprites/water_fill.png"
 local GLOB_SPR = "sprites/water_glob.png"
 local BUBBLE_SPR = "sprites/water_bubble.png"
+local CASCADE_SPR = "sprites/water_cascade.png"
+local CIRCLE_SPR = "sprites/water_circle.png"
 local STOCK_SPRITES = { "wdrown", "wfdrown" }
+
+local CASCADE_FRAMES = 8
+local CASCADE_SPEED = 0.42                    -- animation frames per sim frame
 
 -- WA wave texture scaled by 0.75x (2 tight rows right on the waterline).
 local SCALE = 0.75
@@ -54,7 +59,7 @@ function M.load_art()
   if art_loaded then return end
   art_loaded = true
   wa.assets.load({
-    sprites = { WAVE_SPR, FILL_SPR, GLOB_SPR, BUBBLE_SPR },
+    sprites = { WAVE_SPR, FILL_SPR, GLOB_SPR, BUBBLE_SPR, CASCADE_SPR, CIRCLE_SPR },
     wa_sprites = STOCK_SPRITES,
   })
 end
@@ -75,6 +80,13 @@ function M.new(grid, physics, projectiles, theme)
     _body_list = {},
     _body_list2 = {},
     _wf_list = {},
+    _casc_quads = {},
+    _cap_quads = {},
+    _circ_boxes = {},
+    _miter_lx = {},
+    _miter_ly = {},
+    _miter_rx = {},
+    _miter_ry = {},
     _wb_list = {},
     _wf_wave_list = {},
     _splash_list = {},
@@ -85,15 +97,14 @@ function M.new(grid, physics, projectiles, theme)
     _qpts = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
     _quv = { 0, 0, 1, 1 },
     _qspec = nil,
-    -- Lazily created brushes & kept handles on first draw call.
+    -- Lazily created brushes & per-chunk kept handles on first draw call.
     _fill_back = nil,
-    _fill_kept = nil,
-    _fill_kept2 = nil,
-    _kept_active = false,
-    _kept_ver = -1,
-    _kept_sea_y = -1,
-    _kept_col = -1,
+    _has_keep = false,
+    _chunk_kept = {},
+    _kept_buf = {},
     _fill_wf = nil,
+    _cascade_brush = nil,
+    _circle_brush = nil,
     _wave_back_brush = nil,
     _wave_front_brush = nil,
     _glob_front = nil,
@@ -123,11 +134,10 @@ function M.new(grid, physics, projectiles, theme)
     --   wdrown/wfdrown (+5) -> body & edge fills (+2) -> waterfall (+1) -> single wave (+0) -> bubbles (-2).
     r._fill_back = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 2, occluded_by = occ_terrain })
     local ok_keep, has_keep = pcall(function() return r._fill_back.keep ~= nil end)
-    if ok_keep and has_keep then
-      r._fill_kept = r._fill_back:keep()
-      r._fill_kept2 = r._fill_back:keep()
-    end
+    r._has_keep = (ok_keep and has_keep == true)
     r._fill_wf = wa.draw.brush({ sprite = FILL_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
+    r._cascade_brush = wa.draw.brush({ sprite = CASCADE_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
+    r._circle_brush = wa.draw.brush({ sprite = CIRCLE_SPR, blend = "alpha", depth = water_z + 1, occluded_by = occ_terrain })
     r._wave_back_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = water_z, occluded_by = occ_terrain })
     r._wave_front_brush = wa.draw.brush({ sprite = WAVE_SPR, blend = "alpha", depth = water_z, occluded_by = occ_terrain, uv = { 0, 0, 1, 0.75 } })
     r._glob_front = wa.draw.brush({ sprite = GLOB_SPR, blend = "alpha", depth = wa.depth.FRONT - 1, occluded_by = occ_terrain })
@@ -358,9 +368,6 @@ function M.new(grid, physics, projectiles, theme)
     end
     ensure_brushes()
     drain_cues()
-    if grid.has_dirty then
-      grid:rebuild_geometry()
-    end
 
     local frac = wa.draw.fraction()
     local now = wa.world.frame() + frac
@@ -378,160 +385,376 @@ function M.new(grid, physics, projectiles, theme)
     local sea_y = wa.world.water()
     local phase = (now * WAVE_SPEED) % 1.0
 
+    -- Rebuild dirty chunks progressively (up to 24 visible + up to 8 off-screen)
+    -- so even zooming out on a mega-map stays smooth and within the step budget.
+    if grid.has_dirty then
+      grid:rebuild_geometry(view_l, view_t, view_r, view_b, 8, 24)
+    end
+
     local water_z = wa.depth.FRONT + 10
     local occ_terrain = { "terrain" }
     local theme = r.theme
+    local body_col = theme.body
+    local wf_col = theme.waterfall
+    local casc_frame = math_floor(now * CASCADE_SPEED) % CASCADE_FRAMES
+    local math_sqrt = math.sqrt
 
-    -- 1. Single wave row (Band::Worms at water_z, occluded by solid terrain).
-    --    Consolidated to front depth so there is no alpha overlap between two wave rows.
-    local spans = grid.surface_spans
+    local wet_chunks = grid.wet_chunks
+    local active_stamp = grid.chunk_active_stamp or 0
+    local has_keep = r._has_keep
+    local chunk_kept = r._chunk_kept
+    local kept_buf = r._kept_buf
+    local body_list = r._body_list
     local wb_list = r._wb_list
+    local casc_quads = r._casc_quads
+    local cap_quads = r._cap_quads
+    local circ_boxes = r._circ_boxes
+    local mlx = r._miter_lx
+    local mly = r._miter_ly
+    local mrx = r._miter_rx
+    local mry = r._miter_ry
+
     local wb_cnt = 0
-    for i = 1, #spans do
-      local sp = spans[i]
-      if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
-        wb_cnt = draw_wave_row(sp, 0, 0.35, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, 0.04, wb_list, wb_cnt, 1.0)
+    local bcnt = 0
+    local qcnt = 0
+    local cap_cnt = 0
+    local ccnt = 0
+
+    -- Clear kept handles belonging to chunks that have completely drained.
+    if has_keep then
+      local g_chunks = grid.chunks
+      for cid, entry in pairs(chunk_kept) do
+        local ck = g_chunks[cid]
+        if (not ck or not ck.has_water) and entry.active then
+          entry.handle:clear()
+          entry.active = false
+          entry.ver = -1
+        end
       end
     end
+
+    -- 1-3. Frustum-culled per-chunk rendering with per-chunk brush:keep() so
+    --      sleeping chunks stay cached on GPU even when another chunk flows.
+    for ci = 1, #wet_chunks do
+      local ck = wet_chunks[ci]
+      local ck_active = (ck.active_stamp == active_stamp and active_stamp > 0)
+      local in_view = (ck.x2 >= view_l and ck.x1 <= view_r and ck.y2 >= view_t and ck.y1 <= view_b)
+
+      -- Translucent body + border edge fills: kept per chunk when sleeping.
+      if has_keep and not ck_active then
+        local entry = chunk_kept[ck.id]
+        local cver = ck.geom_version or 0
+        if not entry or not entry.active or entry.ver ~= cver or entry.sea_y ~= sea_y or entry.col ~= body_col then
+          local kc = 0
+          local rects = ck.body_rects
+          for i = 1, #rects do
+            local rc = rects[i]
+            local ry1 = rc.y1
+            local ry2 = (rc.y2 < sea_y) and rc.y2 or sea_y
+            if ry2 > ry1 and kc < MAX_BODY_BOXES then
+              kc = kc + 1
+              local o = (kc - 1) * 7
+              local rx1, rx2 = rc.x1, rc.x2
+              kept_buf[o + 1] = (rx1 + rx2) * 0.5
+              kept_buf[o + 2] = (ry1 + ry2) * 0.5
+              kept_buf[o + 3] = rx2 - rx1
+              kept_buf[o + 4] = ry2 - ry1
+              kept_buf[o + 5] = 0
+              kept_buf[o + 6] = 0
+              kept_buf[o + 7] = body_col
+            end
+          end
+          local edges = ck.edge_rects
+          for i = 1, #edges do
+            local rc = edges[i]
+            local ry1 = rc.y1
+            local ry2 = (rc.y2 < sea_y) and rc.y2 or sea_y
+            if ry2 > ry1 and kc < MAX_BODY_BOXES then
+              kc = kc + 1
+              local o = (kc - 1) * 7
+              local rx1, rx2 = rc.x1, rc.x2
+              kept_buf[o + 1] = (rx1 + rx2) * 0.5
+              kept_buf[o + 2] = (ry1 + ry2) * 0.5
+              kept_buf[o + 3] = rx2 - rx1
+              kept_buf[o + 4] = ry2 - ry1
+              kept_buf[o + 5] = 0
+              kept_buf[o + 6] = 0
+              kept_buf[o + 7] = body_col
+            end
+          end
+          if kc > 0 then
+            if not entry then
+              entry = { handle = r._fill_back:keep(), ver = -1, sea_y = -1, col = -1, active = false }
+              chunk_kept[ck.id] = entry
+            end
+            entry.handle:boxes(kept_buf, kc)
+            entry.active = true
+            entry.ver = cver
+            entry.sea_y = sea_y
+            entry.col = body_col
+          elseif entry then
+            if entry.active then entry.handle:clear() end
+            entry.active = false
+            entry.ver = cver
+            entry.sea_y = sea_y
+            entry.col = body_col
+          end
+        end
+      else
+        if has_keep then
+          local entry = chunk_kept[ck.id]
+          if entry and entry.active then
+            entry.handle:clear()
+            entry.active = false
+          end
+        end
+        if in_view then
+          local rects = ck.body_rects
+          for i = 1, #rects do
+            local rc = rects[i]
+            local rx1, rx2 = rc.x1, rc.x2
+            local ry1 = rc.y1
+            local ry2 = (rc.y2 < sea_y) and rc.y2 or sea_y
+            if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 then
+              if bcnt >= MAX_BODY_BOXES then
+                r._fill_back:boxes(body_list, bcnt)
+                bcnt = 0
+              end
+              bcnt = bcnt + 1
+              local o = (bcnt - 1) * 7
+              body_list[o + 1] = (rx1 + rx2) * 0.5
+              body_list[o + 2] = (ry1 + ry2) * 0.5
+              body_list[o + 3] = rx2 - rx1
+              body_list[o + 4] = ry2 - ry1
+              body_list[o + 5] = 0
+              body_list[o + 6] = 0
+              body_list[o + 7] = body_col
+            end
+          end
+          local edges = ck.edge_rects
+          for i = 1, #edges do
+            local rc = edges[i]
+            local rx1, rx2 = rc.x1, rc.x2
+            local ry1 = rc.y1
+            local ry2 = (rc.y2 < sea_y) and rc.y2 or sea_y
+            if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 then
+              if bcnt >= MAX_BODY_BOXES then
+                r._fill_back:boxes(body_list, bcnt)
+                bcnt = 0
+              end
+              bcnt = bcnt + 1
+              local o = (bcnt - 1) * 7
+              body_list[o + 1] = (rx1 + rx2) * 0.5
+              body_list[o + 2] = (ry1 + ry2) * 0.5
+              body_list[o + 3] = rx2 - rx1
+              body_list[o + 4] = ry2 - ry1
+              body_list[o + 5] = 0
+              body_list[o + 6] = 0
+              body_list[o + 7] = body_col
+            end
+          end
+        end
+      end
+
+      if in_view then
+        -- Waves
+        local spans = ck.surface_spans
+        for i = 1, #spans do
+          local sp = spans[i]
+          if sp.x2 >= view_l and sp.x1 <= view_r and sp.y >= view_t - 32 and sp.y <= view_b + 32 then
+            wb_cnt = draw_wave_row(sp, 0, 0.35, phase, theme.wave_front, view_l, view_r, view_t, view_b, sea_y, water_z, occ_terrain, v.cx, 0.04, wb_list, wb_cnt, 1.0)
+          end
+        end
+
+        -- Mitered cascade ribbons & hemisphere caps (seamless across chunk borders)
+        local chains = ck.cascade_chains
+        for i = 1, #chains do
+          local ch = chains[i]
+          local n = ch.n
+          if n and n >= 2 and ch.max_x >= view_l and ch.min_x <= view_r and ch.max_y >= view_t and ch.min_y <= view_b then
+            local xs = ch.xs
+            local ys = ch.ys
+            local ws = ch.ws
+
+            local t0x, t0y = ch.head_tx, ch.head_ty
+            if not t0x then
+              t0x, t0y = 0, 1
+              local dx = xs[2] - xs[1]
+              local dy = ys[2] - ys[1]
+              local len = math_sqrt(dx * dx + dy * dy)
+              if len > 1e-4 then
+                t0x = dx / len
+                t0y = dy / len
+              end
+            end
+            do
+              local nx = -t0y
+              local ny = t0x
+              local hw = ws[1] * 0.5
+              mlx[1] = xs[1] + nx * hw
+              mly[1] = ys[1] + ny * hw
+              mrx[1] = xs[1] - nx * hw
+              mry[1] = ys[1] - ny * hw
+            end
+
+            for k = 2, n - 1 do
+              local dx1 = xs[k] - xs[k - 1]
+              local dy1 = ys[k] - ys[k - 1]
+              local l1 = math_sqrt(dx1 * dx1 + dy1 * dy1)
+              local t1x, t1y = 0, 1
+              if l1 > 1e-4 then t1x, t1y = dx1 / l1, dy1 / l1 end
+
+              local dx2 = xs[k + 1] - xs[k]
+              local dy2 = ys[k + 1] - ys[k]
+              local l2 = math_sqrt(dx2 * dx2 + dy2 * dy2)
+              local t2x, t2y = t1x, t1y
+              if l2 > 1e-4 then t2x, t2y = dx2 / l2, dy2 / l2 end
+
+              local n1x, n1y = -t1y, t1x
+              local n2x, n2y = -t2y, t2x
+              local mx = n1x + n2x
+              local my = n1y + n2y
+              local ml = math_sqrt(mx * mx + my * my)
+              local hw = ws[k] * 0.5
+              local nx, ny, eff_hw
+              if ml > 1e-4 then
+                nx = mx / ml
+                ny = my / ml
+                local dot = nx * n1x + ny * n1y
+                if dot < 0.45 then dot = 0.45 end
+                local scale = 1.0 / dot
+                if scale > 1.5 then scale = 1.5 end
+                eff_hw = hw * scale
+              else
+                nx, ny, eff_hw = n1x, n1y, hw
+              end
+              mlx[k] = xs[k] + nx * eff_hw
+              mly[k] = ys[k] + ny * eff_hw
+              mrx[k] = xs[k] - nx * eff_hw
+              mry[k] = ys[k] - ny * eff_hw
+            end
+
+            local tnx, tny = ch.tail_tx, ch.tail_ty
+            if not tnx then
+              tnx, tny = t0x, t0y
+              local dx = xs[n] - xs[n - 1]
+              local dy = ys[n] - ys[n - 1]
+              local len = math_sqrt(dx * dx + dy * dy)
+              if len > 1e-4 then
+                tnx = dx / len
+                tny = dy / len
+              end
+            end
+            do
+              local nx = -tny
+              local ny = tnx
+              local hw = ws[n] * 0.5
+              mlx[n] = xs[n] + nx * hw
+              mly[n] = ys[n] + ny * hw
+              mrx[n] = xs[n] - nx * hw
+              mry[n] = ys[n] - ny * hw
+            end
+
+            for k = 1, n - 1 do
+              if qcnt >= MAX_BODY_BOXES then
+                r._cascade_brush:quads(casc_quads, qcnt)
+                qcnt = 0
+              end
+              qcnt = qcnt + 1
+              local o = (qcnt - 1) * 10
+              casc_quads[o + 1] = mlx[k]
+              casc_quads[o + 2] = mly[k]
+              casc_quads[o + 3] = mrx[k]
+              casc_quads[o + 4] = mry[k]
+              casc_quads[o + 5] = mrx[k + 1]
+              casc_quads[o + 6] = mry[k + 1]
+              casc_quads[o + 7] = mlx[k + 1]
+              casc_quads[o + 8] = mly[k + 1]
+              casc_quads[o + 9] = casc_frame
+              casc_quads[o + 10] = wf_col
+            end
+
+            if ch.head_cap then
+              if cap_cnt >= MAX_BODY_BOXES then
+                r._circle_brush:quads(cap_quads, cap_cnt)
+                cap_cnt = 0
+              end
+              local hwc = ws[1] * 0.5
+              cap_cnt = cap_cnt + 1
+              local o = (cap_cnt - 1) * 10
+              cap_quads[o + 1] = mrx[1]
+              cap_quads[o + 2] = mry[1]
+              cap_quads[o + 3] = mlx[1]
+              cap_quads[o + 4] = mly[1]
+              cap_quads[o + 5] = mlx[1] - t0x * hwc
+              cap_quads[o + 6] = mly[1] - t0y * hwc
+              cap_quads[o + 7] = mrx[1] - t0x * hwc
+              cap_quads[o + 8] = mry[1] - t0y * hwc
+              cap_quads[o + 9] = 1
+              cap_quads[o + 10] = wf_col
+            end
+
+            if ch.tail_cap then
+              if cap_cnt >= MAX_BODY_BOXES then
+                r._circle_brush:quads(cap_quads, cap_cnt)
+                cap_cnt = 0
+              end
+              local hwc = ws[n] * 0.5
+              cap_cnt = cap_cnt + 1
+              local o = (cap_cnt - 1) * 10
+              cap_quads[o + 1] = mlx[n]
+              cap_quads[o + 2] = mly[n]
+              cap_quads[o + 3] = mrx[n]
+              cap_quads[o + 4] = mry[n]
+              cap_quads[o + 5] = mrx[n] + tnx * hwc
+              cap_quads[o + 6] = mry[n] + tny * hwc
+              cap_quads[o + 7] = mlx[n] + tnx * hwc
+              cap_quads[o + 8] = mly[n] + tny * hwc
+              cap_quads[o + 9] = 1
+              cap_quads[o + 10] = wf_col
+            end
+          end
+        end
+
+        -- Isolated droplet circles
+        local drops = ck.droplet_circles
+        for i = 1, #drops do
+          local d = drops[i]
+          local rad = d.r
+          if d.x + rad >= view_l and d.x - rad <= view_r and d.y + rad >= view_t and d.y - rad <= view_b then
+            if ccnt >= MAX_BODY_BOXES then
+              r._circle_brush:boxes(circ_boxes, ccnt)
+              ccnt = 0
+            end
+            ccnt = ccnt + 1
+            local o = (ccnt - 1) * 7
+            local diam = rad * 2
+            circ_boxes[o + 1] = d.x
+            circ_boxes[o + 2] = d.y
+            circ_boxes[o + 3] = diam
+            circ_boxes[o + 4] = diam
+            circ_boxes[o + 5] = 0
+            circ_boxes[o + 6] = 0
+            circ_boxes[o + 7] = wf_col
+          end
+        end
+      end
+    end
+
     if wb_cnt > 0 then
       r._wave_back_brush:boxes(wb_list, wb_cnt)
     end
-
-    -- 2. Translucent body fills + pixel-accurate border edge fills in Band::Worms.
-    --    Uses brush:keep() strictly when settled so sleeping ponds cost 0 upload
-    --    work per frame, and view-culled _fill_back:boxes() while moving.
-    local body_col = theme.body
-    local is_active = grid:is_active()
-    if r._fill_kept and not is_active then
-      local gver = grid.geom_version or 0
-      if not r._kept_active or r._kept_ver ~= gver or r._kept_sea_y ~= sea_y or r._kept_col ~= body_col then
-        r._kept_active = true
-        r._kept_ver = gver
-        r._kept_sea_y = sea_y
-        r._kept_col = body_col
-        local rects = grid.body_rects
-        local edges = grid.edge_rects
-        local list1 = r._body_list
-        local list2 = r._body_list2
-        local c1, c2 = 0, 0
-        local function push_kept(rc)
-          local ry1 = rc.y1
-          local ry2 = math.min(sea_y, rc.y2)
-          if ry2 <= ry1 then return end
-          local rx1, rx2 = rc.x1, rc.x2
-          if c1 < MAX_BODY_BOXES then
-            c1 = c1 + 1
-            local o = (c1 - 1) * 7
-            list1[o + 1] = (rx1 + rx2) * 0.5
-            list1[o + 2] = (ry1 + ry2) * 0.5
-            list1[o + 3] = rx2 - rx1
-            list1[o + 4] = ry2 - ry1
-            list1[o + 5] = 0
-            list1[o + 6] = 0
-            list1[o + 7] = body_col
-          elseif c2 < MAX_BODY_BOXES then
-            c2 = c2 + 1
-            local o = (c2 - 1) * 7
-            list2[o + 1] = (rx1 + rx2) * 0.5
-            list2[o + 2] = (ry1 + ry2) * 0.5
-            list2[o + 3] = rx2 - rx1
-            list2[o + 4] = ry2 - ry1
-            list2[o + 5] = 0
-            list2[o + 6] = 0
-            list2[o + 7] = body_col
-          end
-        end
-        for i = 1, #rects do push_kept(rects[i]) end
-        if edges then
-          for i = 1, #edges do push_kept(edges[i]) end
-        end
-        if c1 > 0 then
-          r._fill_kept:boxes(list1, c1)
-        else
-          r._fill_kept:clear()
-        end
-        if c2 > 0 then
-          r._fill_kept2:boxes(list2, c2)
-        else
-          r._fill_kept2:clear()
-        end
-      end
-    else
-      if r._kept_active then
-        r._kept_active = false
-        r._kept_ver = -1
-        r._fill_kept:clear()
-        r._fill_kept2:clear()
-      end
-      local rects = grid.body_rects
-      local edges = grid.edge_rects
-      local body_list = r._body_list
-      local bcnt = 0
-      for i = 1, #rects do
-        local rc = rects[i]
-        local rx1 = rc.x1
-        local rx2 = rc.x2
-        local ry1 = rc.y1
-        local ry2 = math.min(sea_y, rc.y2)
-        if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
-          bcnt = bcnt + 1
-          local o = (bcnt - 1) * 7
-          body_list[o + 1] = (rx1 + rx2) * 0.5
-          body_list[o + 2] = (ry1 + ry2) * 0.5
-          body_list[o + 3] = rx2 - rx1
-          body_list[o + 4] = ry2 - ry1
-          body_list[o + 5] = 0
-          body_list[o + 6] = 0
-          body_list[o + 7] = body_col
-        end
-      end
-      if edges then
-        for i = 1, #edges do
-          local rc = edges[i]
-          local rx1 = rc.x1
-          local rx2 = rc.x2
-          local ry1 = rc.y1
-          local ry2 = math.min(sea_y, rc.y2)
-          if rx2 >= view_l and rx1 <= view_r and ry2 >= view_t and ry1 <= view_b and ry2 > ry1 and bcnt < MAX_BODY_BOXES then
-            bcnt = bcnt + 1
-            local o = (bcnt - 1) * 7
-            body_list[o + 1] = (rx1 + rx2) * 0.5
-            body_list[o + 2] = (ry1 + ry2) * 0.5
-            body_list[o + 3] = rx2 - rx1
-            body_list[o + 4] = ry2 - ry1
-            body_list[o + 5] = 0
-            body_list[o + 6] = 0
-            body_list[o + 7] = body_col
-          end
-        end
-      end
-      if bcnt > 0 then
-        r._fill_back:boxes(body_list, bcnt)
-      end
+    if bcnt > 0 then
+      r._fill_back:boxes(body_list, bcnt)
     end
-
-    -- 3. Falling waterfall columns (Band::Worms at water_z + 1, terrain-occluded).
-    local wfs = grid.waterfall_rects
-    local wf_list = r._wf_list
-    local wcnt = 0
-    for i = 1, #wfs do
-      local wf = wfs[i]
-      if wf.x2 >= view_l and wf.x1 <= view_r and wf.y2 >= view_t and wf.y1 <= view_b and wcnt < 4096 then
-        wcnt = wcnt + 1
-        local o = (wcnt - 1) * 7
-        local w_px = (wf.x2 - wf.x1) * (0.55 + 0.45 * (wf.lvl or 8) / grid.MAX_LVL)
-        local cx = (wf.x1 + wf.x2) * 0.5 + math.sin(now * 0.35 + i) * 0.4
-        wf_list[o + 1] = cx
-        wf_list[o + 2] = (wf.y1 + wf.y2) * 0.5
-        wf_list[o + 3] = math.min(wf.x2 - wf.x1, w_px)
-        wf_list[o + 4] = wf.y2 - wf.y1
-        wf_list[o + 5] = 0
-        wf_list[o + 6] = 0
-        wf_list[o + 7] = theme.waterfall
-      end
+    if qcnt > 0 then
+      r._cascade_brush:quads(casc_quads, qcnt)
     end
-    if wcnt > 0 then
-      r._fill_wf:boxes(wf_list, wcnt)
+    if cap_cnt > 0 then
+      r._circle_brush:quads(cap_quads, cap_cnt)
+    end
+    if ccnt > 0 then
+      r._circle_brush:boxes(circ_boxes, ccnt)
     end
 
     -- 5. Band::Worms: wdrown/wfdrown sink actors (exact next-respaw-zone ping-pong) & bubbles.

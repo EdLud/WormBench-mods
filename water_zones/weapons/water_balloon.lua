@@ -1,8 +1,10 @@
 -- Water Balloon: charged throwable that bursts into a splash of simulated water.
 
 local runtime = require("lib/fluid_runtime")
+local holds = require("wf-lib/holds")
 
 local BALLOON_VOLUME = 48 * 16 -- ~48 full 8x8 cells (768 integer fluid units)
+local HOLD_SPRITE = "sprites/water_balloon.png"
 
 return {
   defaults = {
@@ -15,6 +17,17 @@ return {
       name = "Water Balloon",
       panel_icon = "sprites/ico_water_balloon.png",
       hold_as = "stock.grenade",
+      worm_sprites = holds.PX_POSTURE,
+      sprites = { HOLD_SPRITE },
+      hold = {
+        thrown = true,
+        sheet = HOLD_SPRITE,
+        hand = holds.PX_HANDS[1],
+        hand_radius = 15,
+        hand_scale = 0.8,
+        weap_rotation = 0.5,
+        weap_radius = 9,
+      },
       missile = {
         sprite = 0,
       },

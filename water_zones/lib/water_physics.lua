@@ -32,12 +32,18 @@ local WALK_PACE = 0.5           -- a walking worm in over its middle
 local ROPE_PACE = 0.5           -- a worm on the rope: its swing and its reeling
 local BLAST_DEPTH = 16          -- px below the surface where an explosion is weakest
 local BLAST_CUT = 0.5           -- of its power, taken off there
-local OBJ_FLOW_X = 0.14
-local OBJ_FLOW_Y = 0.12
+local OBJ_FLOW_X = 0.08
+local OBJ_FLOW_Y = 0.07
+local OBJ_FLOW_CAP = 4.5
 local OBJ_SURGE_THRESH = 3
-local WORM_FLOW_X = 0.16
-local WORM_FLOW_Y = 0.14
-local WORM_GROUND_SURGE = 4
+local WORM_FLOW_X = 0.04
+local WORM_FLOW_Y = 0.03
+local WORM_AIR_CAP = 3.0
+local WORM_PROD_X = 0.35
+local WORM_PROD_MAX_X = 2.0
+local WORM_PROD_VY = -1.4
+local WORM_GROUND_SURGE = 2
+local WORM_PROD_COOLDOWN = 18
 local FLOOR_SINK_FRAMES = 15    -- brief bubbling before a flooded resting object despawns
 local MAX_SINK_AGE = 55
 local MAX_SINK_DIST = 96
@@ -114,6 +120,7 @@ function M.new(grid)
     drowned_ids = {},    -- worm.id -> true (cleared if worm disappears/revives cleanly)
     breath = {},         -- worm.id -> remaining breath in [1..MAX_BREATH]
     worm_was_wet = {},   -- worm.id -> true while inside water (allows multi-hop skipping)
+    last_prod = {},      -- worm.id -> last sim frame prodded by moving water
     pace = {},           -- worm.id -> the time_scale the water gave it
     stalled = {},        -- worm.id -> true while the water holds its jet pack
     drowning = {},       -- active wdrown sink actor records
@@ -314,6 +321,7 @@ function M.new(grid)
     p.submerged[worm.id] = nil
     p.breath[worm.id] = nil
     p.worm_was_wet[worm.id] = nil
+    p.last_prod[worm.id] = nil
 
     local x, y = worm.x, worm.y
     local vx, vy = worm.vx or 0, worm.vy or 0
@@ -445,8 +453,8 @@ function M.new(grid)
         if (frame + id) % 8 == 0 then
           p:push_bubble(x, y, surf_y)
         end
-        local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, 8)
-        local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, 8)
+        local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, OBJ_FLOW_CAP)
+        local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, OBJ_FLOW_CAP)
         body:warp({ x = x, y = y, vx = nvx, vy = nvy })
       else
         if st.g_zeroed then
@@ -455,8 +463,8 @@ function M.new(grid)
           st.g_zeroed = false
         end
         if is_moving and (math.abs(fvx) + math.abs(fvy)) >= OBJ_SURGE_THRESH then
-          local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, 8)
-          local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, 8)
+          local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, OBJ_FLOW_CAP)
+          local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, OBJ_FLOW_CAP)
           if kind == "mine" and body.impulse then
             body:impulse(fvx * OBJ_FLOW_X, -0.4 + math.max(0, fvy) * OBJ_FLOW_Y * 0.5)
           else
@@ -491,8 +499,8 @@ function M.new(grid)
 
     -- Apply WA underwater drag, sinking speed, and moving-water flow push.
     local fvx, fvy = fx or 0, fy or 0
-    local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, 8)
-    local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, 8)
+    local nvx = flow_push(vx * DRAG, fvx * OBJ_FLOW_X, OBJ_FLOW_CAP)
+    local nvy = flow_push(vy * DRAG + SINK_ACC, math.max(0, fvy) * OBJ_FLOW_Y, OBJ_FLOW_CAP)
     if st.entered_on_floor and is_moving and (math.abs(fvx) + math.abs(fvy)) >= OBJ_SURGE_THRESH then
       if (kind == "mine" or kind == "missile") and body.impulse then
         body:impulse(fvx * OBJ_FLOW_X, -0.4 + math.max(0, fvy) * OBJ_FLOW_Y * 0.5)
@@ -560,13 +568,14 @@ function M.new(grid)
         end
       end
 
-      -- Push worms while water is actively moving (never fight held/rope/bungee tools).
+      -- Push airborne worms gently while water is actively moving (never fight held/rope/bungee tools).
+      -- Grounded worms are prodded in step_frame() after g:step() updates flow_vx/flow_vy.
       local fvx, fvy = fx or 0, fy or 0
       if is_moving and not body.taken and not NO_WARP_STATES[body.state] and (fvx ~= 0 or fvy ~= 0) then
         if AIR_PUSH_STATES[body.state] then
-          body:warp({ x = x, y = y, vx = flow_push(vx, fvx * WORM_FLOW_X, 9), vy = flow_push(vy, fvy * WORM_FLOW_Y, 9) })
-        elseif GROUNDED[body.state] and (math.abs(fvx) >= WORM_GROUND_SURGE or fvy >= WORM_GROUND_SURGE + 2) then
-          body:warp({ x = x, y = y, vx = flow_push(vx, fvx * WORM_FLOW_X * 1.4, 7), vy = math.min(vy, -1.2) })
+          vx = flow_push(vx, fvx * WORM_FLOW_X, WORM_AIR_CAP)
+          vy = flow_push(vy, math.max(0, fvy) * WORM_FLOW_Y, WORM_AIR_CAP)
+          body.vx, body.vy = vx, vy
         end
       end
 
@@ -599,9 +608,50 @@ function M.new(grid)
         if not IN_DEATH[w.state] and not p.drowned_ids[id] then
           local mask = w.collision_mask
           if not mask or (mask & WATER_MASK) ~= 0 then
-            local wet, surf_y, depth, bot_y, _, _, is_moving = grid:sample(w.x, w.y)
+            local wet, surf_y, depth, bot_y, fx, fy, is_moving = grid:sample(w.x, w.y)
             if not wet then
               p.worm_was_wet[id] = nil
+            end
+            -- Grounded worm prod tumble on steady flowing water (runs after g:step()
+            -- updates fresh flow_vx/flow_vy, with a feet fallback for slope cascades).
+            if not w.taken and GROUNDED[w.state] and w.state ~= "frozen" and not NO_WARP_STATES[w.state]
+              and (frame - (p.last_prod[id] or -100)) >= WORM_PROD_COOLDOWN then
+              local p_wet, p_fx, p_fy, p_mov = wet, fx or 0, fy or 0, is_moving
+              if not p_wet or (math.abs(p_fx) + math.abs(p_fy)) < WORM_GROUND_SURGE then
+                local fwet, _, _, _, ffx, ffy, fmov = grid:sample(w.x, w.y + 5)
+                if fwet and ((ffx or 0) ~= 0 or (ffy or 0) ~= 0 or fmov) then
+                  p_wet = true
+                  p_fx = ffx or 0
+                  p_fy = ffy or 0
+                  p_mov = fmov
+                end
+              end
+              local fmag = math.abs(p_fx) + math.abs(p_fy)
+              if p_wet and (p_mov or fmag >= WORM_GROUND_SURGE)
+                and (math.abs(p_fx) >= WORM_GROUND_SURGE or p_fy >= WORM_GROUND_SURGE + 1 or fmag >= 3) then
+                local pvx = clamp(p_fx * WORM_PROD_X, -WORM_PROD_MAX_X, WORM_PROD_MAX_X)
+                if math.abs(pvx) < 0.85 then
+                  local sol_dl = wa.land.solid(w.x - 6, w.y + 6)
+                  local sol_dr = wa.land.solid(w.x + 6, w.y + 6)
+                  if not sol_dl and sol_dr then
+                    pvx = -1.3
+                  elseif sol_dl and not sol_dr then
+                    pvx = 1.3
+                  elseif p_fx < 0 then
+                    pvx = -1.0
+                  elseif p_fx > 0 then
+                    pvx = 1.0
+                  else
+                    pvx = (w.facing or 1) * 1.0
+                  end
+                end
+                if w.hit then
+                  w:hit({ amount = 0, vx = pvx, vy = WORM_PROD_VY, kind = "prod" })
+                else
+                  w:warp({ x = w.x, y = w.y, vx = pvx, vy = WORM_PROD_VY })
+                end
+                p.last_prod[id] = frame
+              end
             end
             local submerged = wet and depth >= WORM_DROWN_DEPTH and (bot_y - surf_y) >= MIN_WORM_POOL_DEPTH
             if w.state == "bungee" then
@@ -671,6 +721,11 @@ function M.new(grid)
     for id in pairs(p.worm_was_wet) do
       if not seen_worms[id] then
         p.worm_was_wet[id] = nil
+      end
+    end
+    for id in pairs(p.last_prod) do
+      if not seen_worms[id] then
+        p.last_prod[id] = nil
       end
     end
 

@@ -4,12 +4,22 @@ version = "0.1.0"
 author = "WormBench"
 api_version = 5
 format_version = 2
-dependencies = ["wf.sdk"]
+dependencies = ["wf.sdk", "wfws.sdk"]
 
 [sprites."sprites/water_wave.png"]
 frames = 16
 fps = 24
 play = "loop"
+
+[sprites."sprites/water_cascade.png"]
+frames = 8
+fps = 20
+play = "loop"
+
+[sprites."sprites/water_circle.png"]
+frames = 2
+fps = 1
+play = "once"
 
 [[components]]
 id = "water.zones"
@@ -68,3 +78,21 @@ description = "Throws a balloon that bursts into a splash of simulated water, po
 entry = "weapons/water_balloon.lua"
 icon = "sprites/ico_water_balloon.png"
 default_position = { row = "F2", column = 8 }
+
+[[components]]
+id = "water.air_strike"
+type = "weapon"
+name = "Water Air Strike"
+description = "Calls in a plane dropping blue-tinted water missiles with reduced blast damage that pour simulated water on impact."
+entry = "weapons/water_air_strike.lua"
+icon = "sprites/ico_water_air_strike.png"
+default_position = { row = "F7", column = 8 }
+
+[[components]]
+id = "water.drink_water"
+type = "weapon"
+name = "Drink Water"
+description = "Swells the worm slightly larger with a subtle blue tint and lets it float and paddle slowly in water."
+entry = "weapons/drink_water.lua"
+icon = "sprites/ico_drink_water.png"
+default_position = { row = "F11", column = 8 }

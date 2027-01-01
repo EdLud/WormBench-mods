@@ -129,13 +129,13 @@ function M.ensure_installed(opts)
     state.pending_zones = {}
 
     -- Worm-safe automatic basin filling (runs after worms are placed).
+    -- Geometry rebuild is deferred to water_render:draw()'s budgeted
+    -- on-screen-first pass so mega-maps never trip turn_start's step budget.
     if state.auto_fill ~= "off" then
       local worms = wa.worms.all()
       local filled_basins, filled_cells = basin_finder.auto_fill(grid, worms, state.auto_fill, wa.random)
       wa.log(string.format("water_zones: auto_fill=%s filled %d basin(s) (%d cells)", state.auto_fill, filled_basins, filled_cells))
     end
-
-    grid:rebuild_geometry()
   end
 
   state.init_world = init_world
@@ -207,6 +207,24 @@ function M.spawn_glob(opts)
   end
   if not state.projectiles then return false end
   return state.projectiles:spawn(opts)
+end
+
+function M.deposit(x, y, volume, nx, ny)
+  if not state then return false end
+  if not state.initialized and state.init_world then
+    state.init_world()
+  end
+  if not wa._wf_water or not wa._wf_water.deposit then return false end
+  return wa._wf_water.deposit(x, y, volume, nx, ny)
+end
+
+function M.splash(x, y, strength, scale)
+  if not state then return false end
+  if not state.initialized and state.init_world then
+    state.init_world()
+  end
+  if not wa._wf_water or not wa._wf_water.splash then return false end
+  return wa._wf_water.splash(x, y, strength, scale)
 end
 
 return M

@@ -5,6 +5,8 @@
 local M = {}
 
 local CELL = 8
+local CHUNK_SHIFT = 5
+local CHUNK_SIZE = 32    -- 32x32 cells = 256x256 px spatial chunks
 local MAX_LVL = 16       -- 1 unit = 0.5 px in an 8x8 cell
 local MIN_DRAW_LVL = 2   -- 1 px minimum to render as a body/surface
 local SOLID_THRESHOLD = 6 -- out of 16 samples in a 4x4 subgrid (37.5%)
@@ -46,11 +48,21 @@ function M.new(w, h, sea_y, opts)
   local row_active = {}
   local row_dirty = {}
   local row_had_flow = {}
+  local row_act_c0 = {}
+  local row_act_c1 = {}
+  local row_flow_c0 = {}
+  local row_flow_c1 = {}
   for cy = 0, rows - 1 do
     row_active[cy] = false
     row_dirty[cy] = false
     row_had_flow[cy] = false
+    row_act_c0[cy] = cols
+    row_act_c1[cy] = -1
+    row_flow_c0[cy] = cols
+    row_flow_c1[cy] = -1
   end
+  local chunk_cols = math.max(1, (cols + CHUNK_SIZE - 1) >> CHUNK_SHIFT)
+  local chunk_rows = math.max(1, (rows + CHUNK_SIZE - 1) >> CHUNK_SHIFT)
   local sea_cd = {}
   for cx = 0, cols - 1 do
     sea_cd[cx] = 0
@@ -78,7 +90,23 @@ function M.new(w, h, sea_y, opts)
     row_active = row_active,
     row_dirty = row_dirty,
     row_had_flow = row_had_flow,
+    row_act_c0 = row_act_c0,
+    row_act_c1 = row_act_c1,
+    row_flow_c0 = row_flow_c0,
+    row_flow_c1 = row_flow_c1,
+    flow_rows = {},
+    flow_row_n = 0,
     has_flow = false,
+    -- Terraria-style 32x32-cell spatial chunks (lazy allocation)
+    CHUNK_SIZE = CHUNK_SIZE,
+    chunk_cols = chunk_cols,
+    chunk_rows = chunk_rows,
+    num_chunks = chunk_cols * chunk_rows,
+    chunks = {},
+    wet_chunks = {},
+    dirty_chunks = {},
+    dirty_chunk_n = 0,
+    chunk_active_stamp = 0,
     sea_cd = sea_cd,
     -- Units drained into the sea and not yet raised, and the units in 1 px of
     -- water across the whole map.
@@ -100,6 +128,8 @@ function M.new(w, h, sea_y, opts)
     edge_rects = {},
     surface_spans = {},
     waterfall_rects = {},
+    cascade_chains = {},
+    droplet_circles = {},
     geom_version = 0,
     edge_settled = false,
     -- Land query callbacks
@@ -173,6 +203,19 @@ function M.new(w, h, sea_y, opts)
     _sub_ceil = {},
     _prev_edge_row = {},
     _curr_edge_row = {},
+    -- Cascade & droplet recognition pools/scratch (zero per-frame GC)
+    _stream_mark = {},
+    _stream_stamp = 0,
+    _slice_pool = {},
+    _row_slices = {},
+    _casc_chain_pool = {},
+    _casc_active = {},
+    _casc_next = {},
+    _casc_claimed = {},
+    _casc_sm_x = {},
+    _casc_sm_y = {},
+    _casc_sm_w = {},
+    _drop_pool = {},
   }
 
   local col_free_row_init = g._col_free_row
@@ -184,23 +227,166 @@ function M.new(w, h, sea_y, opts)
     return cy * cols + cx + 1
   end
 
-  local function wake_row(cy)
-    if cy < 0 or cy >= rows then return end
-    g.edge_settled = false
-    if not row_active[cy] then
-      row_active[cy] = true
-      if cy < g.active_min_y then g.active_min_y = cy end
-      if cy > g.active_max_y then g.active_max_y = cy end
+  local chunks = g.chunks
+  local wet_chunks = g.wet_chunks
+  local dirty_chunks = g.dirty_chunks
+  local flow_rows = g.flow_rows
+
+  local function get_or_create_chunk(ccx, ccy)
+    local cid = ccy * chunk_cols + ccx + 1
+    local ck = chunks[cid]
+    if ck then return ck end
+    local cx0 = ccx * CHUNK_SIZE
+    local cy0 = ccy * CHUNK_SIZE
+    local cx1 = cx0 + CHUNK_SIZE - 1
+    if cx1 >= cols then cx1 = cols - 1 end
+    local cy1 = cy0 + CHUNK_SIZE - 1
+    if cy1 >= rows then cy1 = rows - 1 end
+    local x2 = (cx1 + 1) * CELL
+    if x2 > w then x2 = w end
+    local y2 = (cy1 + 1) * CELL
+    if y2 > h then y2 = h end
+    ck = {
+      id = cid,
+      ccx = ccx,
+      ccy = ccy,
+      cx0 = cx0,
+      cy0 = cy0,
+      cx1 = cx1,
+      cy1 = cy1,
+      x1 = cx0 * CELL,
+      y1 = cy0 * CELL,
+      x2 = x2,
+      y2 = y2,
+      dirty = false,
+      in_dirty = false,
+      has_water = false,
+      in_wet = false,
+      wet_idx = 0,
+      geom_version = 0,
+      active_stamp = -1,
+      body_rects = {},
+      edge_rects = {},
+      surface_spans = {},
+      cascade_chains = {},
+      droplet_circles = {},
+      _body_pool = {},
+      _span_pool = {},
+      _strip_pool = {},
+      _strips_arr_pool = {},
+      _casc_pool = {},
+      _drop_pool = {},
+    }
+    chunks[cid] = ck
+    return ck
+  end
+
+  local function mark_chunk_dirty(ccx, ccy)
+    if ccx < 0 or ccx >= chunk_cols or ccy < 0 or ccy >= chunk_rows then return end
+    local ck = get_or_create_chunk(ccx, ccy)
+    if not ck.dirty then
+      ck.dirty = true
+      g.has_dirty = true
+      g.edge_settled = false
+      if not ck.in_dirty then
+        ck.in_dirty = true
+        local dn = g.dirty_chunk_n + 1
+        g.dirty_chunk_n = dn
+        dirty_chunks[dn] = ck
+      end
     end
   end
 
-  local function mark_dirty(cy)
-    if cy < 0 or cy >= rows then return end
+  local function mark_dirty_cell(cx, cy)
+    if cx < 0 or cx >= cols or cy < 0 or cy >= rows then return end
     row_dirty[cy] = true
-    g.has_dirty = true
-    g.edge_settled = false
     if cy < g.wet_min_y then g.wet_min_y = cy end
     if cy > g.wet_max_y then g.wet_max_y = cy end
+    local ccx = cx >> CHUNK_SHIFT
+    local ccy = cy >> CHUNK_SHIFT
+    local lx = cx & 31
+    local ly = cy & 31
+    mark_chunk_dirty(ccx, ccy)
+    local dl = (lx <= 2) and (ccx > 0)
+    local dr = (lx >= 29) and (ccx + 1 < chunk_cols)
+    local du = (ly <= 2) and (ccy > 0)
+    local dd = (ly >= 29) and (ccy + 1 < chunk_rows)
+    if dl then mark_chunk_dirty(ccx - 1, ccy) end
+    if dr then mark_chunk_dirty(ccx + 1, ccy) end
+    if du then mark_chunk_dirty(ccx, ccy - 1) end
+    if dd then mark_chunk_dirty(ccx, ccy + 1) end
+    if dl and du then mark_chunk_dirty(ccx - 1, ccy - 1) end
+    if dr and du then mark_chunk_dirty(ccx + 1, ccy - 1) end
+    if dl and dd then mark_chunk_dirty(ccx - 1, ccy + 1) end
+    if dr and dd then mark_chunk_dirty(ccx + 1, ccy + 1) end
+  end
+
+  local function mark_dirty_span(c0, c1, cy)
+    if cy < 0 or cy >= rows then return end
+    if c0 < 0 then c0 = 0 end
+    if c1 >= cols then c1 = cols - 1 end
+    if c0 > c1 then return end
+    row_dirty[cy] = true
+    if cy < g.wet_min_y then g.wet_min_y = cy end
+    if cy > g.wet_max_y then g.wet_max_y = cy end
+    local ccx0 = (c0 > 3) and ((c0 - 3) >> CHUNK_SHIFT) or 0
+    local ccx1 = (c1 + 3) >> CHUNK_SHIFT
+    if ccx1 >= chunk_cols then ccx1 = chunk_cols - 1 end
+    local ccy0 = (cy > 2) and ((cy - 2) >> CHUNK_SHIFT) or 0
+    local ccy1 = (cy + 2) >> CHUNK_SHIFT
+    if ccy1 >= chunk_rows then ccy1 = chunk_rows - 1 end
+    for ccy = ccy0, ccy1 do
+      for ccx = ccx0, ccx1 do
+        mark_chunk_dirty(ccx, ccy)
+      end
+    end
+  end
+
+  local function wake_span(c0, c1, cy)
+    if cy < 0 or cy >= rows then return end
+    local ac0 = c0 - 1
+    if ac0 < 0 then ac0 = 0 end
+    local ac1 = c1 + 1
+    if ac1 >= cols then ac1 = cols - 1 end
+    if ac0 > ac1 then return end
+    g.edge_settled = false
+    if not row_active[cy] then
+      row_active[cy] = true
+      row_act_c0[cy] = ac0
+      row_act_c1[cy] = ac1
+      if cy < g.active_min_y then g.active_min_y = cy end
+      if cy > g.active_max_y then g.active_max_y = cy end
+    else
+      if ac0 < row_act_c0[cy] then row_act_c0[cy] = ac0 end
+      if ac1 > row_act_c1[cy] then row_act_c1[cy] = ac1 end
+    end
+  end
+
+  local function note_flow(cy, c0, c1)
+    if not row_had_flow[cy] then
+      row_had_flow[cy] = true
+      local n = g.flow_row_n + 1
+      g.flow_row_n = n
+      flow_rows[n] = cy
+      row_flow_c0[cy] = c0
+      row_flow_c1[cy] = c1
+    else
+      if c0 < row_flow_c0[cy] then row_flow_c0[cy] = c0 end
+      if c1 > row_flow_c1[cy] then row_flow_c1[cy] = c1 end
+    end
+    g.has_flow = true
+  end
+
+  local function wake_row(cy)
+    wake_span(0, cols - 1, cy)
+  end
+
+  local function mark_dirty(cy, cx)
+    if cx ~= nil then
+      mark_dirty_cell(cx, cy)
+    else
+      mark_dirty_span(0, cols - 1, cy)
+    end
   end
 
   -- A cell is solid if hits >= SOLID_THRESHOLD, or any full row, full column,
@@ -312,12 +498,37 @@ function M.new(w, h, sea_y, opts)
     return ensure_solid(cx, cy)
   end
 
-  function g:wake_row(cy)
-    wake_row(cy)
+  function g:wake_row(cy, c0, c1)
+    if c0 ~= nil then
+      wake_span(c0, c1 or c0, cy)
+    else
+      wake_row(cy)
+    end
   end
 
-  function g:mark_dirty(cy)
-    mark_dirty(cy)
+  function g:mark_dirty(cy, cx)
+    mark_dirty(cy, cx)
+  end
+
+  function g:mark_dirty_rect(cx0, cy0, cx1, cy1)
+    if cx0 < 0 then cx0 = 0 end
+    if cy0 < 0 then cy0 = 0 end
+    if cx1 >= cols then cx1 = cols - 1 end
+    if cy1 >= rows then cy1 = rows - 1 end
+    if cx0 > cx1 or cy0 > cy1 then return end
+    if cy0 < g.wet_min_y then g.wet_min_y = cy0 end
+    if cy1 > g.wet_max_y then g.wet_max_y = cy1 end
+    local ccx0 = (cx0 > 3) and ((cx0 - 3) >> CHUNK_SHIFT) or 0
+    local ccx1 = (cx1 + 3) >> CHUNK_SHIFT
+    if ccx1 >= chunk_cols then ccx1 = chunk_cols - 1 end
+    local ccy0 = (cy0 > 2) and ((cy0 - 2) >> CHUNK_SHIFT) or 0
+    local ccy1 = (cy1 + 2) >> CHUNK_SHIFT
+    if ccy1 >= chunk_rows then ccy1 = chunk_rows - 1 end
+    for ccy = ccy0, ccy1 do
+      for ccx = ccx0, ccx1 do
+        mark_chunk_dirty(ccx, ccy)
+      end
+    end
   end
 
   function g:is_active()
@@ -330,7 +541,7 @@ function M.new(w, h, sea_y, opts)
     local i = cy * cols + cx + 1
     if level[i] ~= lvl then
       level[i] = lvl
-      mark_dirty(cy)
+      mark_dirty_cell(cx, cy)
     end
     if is_static ~= nil then
       static_cell[i] = is_static and 1 or 0
@@ -364,27 +575,56 @@ function M.new(w, h, sea_y, opts)
         for cy = 0, max_cy do masks[cy] = 0 end
         local bx = cx * CELL
         local c = 0
+        local max_py_lim = max_cy * 8 + 7
         for sx = 1, 7, 2 do
           local px = bx + sx
+          local col_mask = 0x1111 << c
           if px >= w then
             if g.cavern then
-              local col_mask = 0x1111 << c
               for cy = 0, max_cy do masks[cy] = masks[cy] | col_mask end
             end
           else
             local spans = g.land_column(px, 0, max_y)
             if spans then
               for k = 1, #spans, 2 do
-                local top = spans[k]
-                local bot = spans[k + 1]
-                local sy_start = top
+                local sy_start = spans[k]
+                local sy_end = spans[k + 1]
                 if sy_start < 1 then sy_start = 1 end
                 if (sy_start & 1) == 0 then sy_start = sy_start + 1 end
-                for py = sy_start, bot, 2 do
-                  local cy = py >> 3
-                  if cy <= max_cy then
-                    local r = (py & 7) >> 1
-                    masks[cy] = masks[cy] | (1 << (r * 4 + c))
+                if sy_end > max_py_lim then sy_end = max_py_lim end
+                if sy_start <= sy_end then
+                  local cy_top = sy_start >> 3
+                  local cy_bot = sy_end >> 3
+                  if cy_top == cy_bot then
+                    local mk = masks[cy_top]
+                    for py = sy_start, sy_end, 2 do
+                      mk = mk | (1 << (((py & 7) >> 1) * 4 + c))
+                    end
+                    masks[cy_top] = mk
+                  else
+                    if (sy_start & 7) == 1 then
+                      masks[cy_top] = masks[cy_top] | col_mask
+                    else
+                      local mk = masks[cy_top]
+                      local top_end = cy_top * 8 + 7
+                      for py = sy_start, top_end, 2 do
+                        mk = mk | (1 << (((py & 7) >> 1) * 4 + c))
+                      end
+                      masks[cy_top] = mk
+                    end
+                    for cy = cy_top + 1, cy_bot - 1 do
+                      masks[cy] = masks[cy] | col_mask
+                    end
+                    if (sy_end & 7) == 7 then
+                      masks[cy_bot] = masks[cy_bot] | col_mask
+                    else
+                      local mk = masks[cy_bot]
+                      local bot_start = cy_bot * 8 + 1
+                      for py = bot_start, sy_end, 2 do
+                        mk = mk | (1 << (((py & 7) >> 1) * 4 + c))
+                      end
+                      masks[cy_bot] = mk
+                    end
                   end
                 end
               end
@@ -394,7 +634,9 @@ function M.new(w, h, sea_y, opts)
         end
         for cy = 0, max_cy do
           local m = masks[cy]
-          if m ~= 0 then
+          if m == 0xFFFF then
+            solid[cy * cols + cx + 1] = 1
+          elseif m ~= 0 then
             local hits = 0
             local tmp = m
             while tmp ~= 0 do
@@ -433,10 +675,10 @@ function M.new(w, h, sea_y, opts)
         local put = (amount < room) and amount or room
         level[si] = level[si] + put
         amount = amount - put
-        mark_dirty(scy)
-        wake_row(scy)
-        if scy + 1 < rows then wake_row(scy + 1) end
-        if scy - 1 >= 0 then wake_row(scy - 1) end
+        mark_dirty_cell(scx, scy)
+        wake_span(scx, scx, scy)
+        if scy + 1 < rows then wake_span(scx, scx, scy + 1) end
+        if scy - 1 >= 0 then wake_span(scx, scx, scy - 1) end
         if amount == 0 then return 0 end
       end
     end
@@ -468,10 +710,10 @@ function M.new(w, h, sea_y, opts)
             local put = (amount < room) and amount or room
             level[ci] = level[ci] + put
             amount = amount - put
-            mark_dirty(cy)
-            wake_row(cy)
-            if cy + 1 < rows then wake_row(cy + 1) end
-            if cy - 1 >= 0 then wake_row(cy - 1) end
+            mark_dirty_cell(cx, cy)
+            wake_span(cx, cx, cy)
+            if cy + 1 < rows then wake_span(cx, cx, cy + 1) end
+            if cy - 1 >= 0 then wake_span(cx, cx, cy - 1) end
             if amount == 0 then break end
           end
         end
@@ -561,29 +803,29 @@ function M.new(w, h, sea_y, opts)
         local now = sample_cell(cx, cy)
         solid[i] = now
         if old == 1 and now == 0 then
-          -- Hole opened: wake surrounding rows so water falls into it.
-          wake_row(cy - 1)
-          wake_row(cy)
-          wake_row(cy + 1)
-          mark_dirty(cy)
-          if cy > 0 then mark_dirty(cy - 1) end
+          -- Hole opened: wake surrounding cells so water falls into it.
+          wake_span(cx, cx, cy - 1)
+          wake_span(cx, cx, cy)
+          wake_span(cx, cx, cy + 1)
+          mark_dirty_cell(cx, cy)
+          if cy > 0 then mark_dirty_cell(cx, cy - 1) end
         elseif old == 0 and now == 1 then
           local v = level[i]
           if v > 0 and static_cell[i] == 0 then
             level[i] = 0
-            mark_dirty(cy)
+            mark_dirty_cell(cx, cy)
             displaced[#displaced + 1] = cx
             displaced[#displaced + 1] = cy
             displaced[#displaced + 1] = v
           else
-            mark_dirty(cy)
+            mark_dirty_cell(cx, cy)
           end
-          if cy > 0 then wake_row(cy - 1) end
+          if cy > 0 then wake_span(cx, cx, cy - 1) end
         elseif old == now and cy >= g.wet_min_y and cy <= g.wet_max_y then
-          mark_dirty(cy)
+          mark_dirty_cell(cx, cy)
         elseif old == -1 and now == 0 then
           if cy > 0 and level[(cy - 1) * cols + cx + 1] > 0 then
-            wake_row(cy - 1)
+            wake_span(cx, cx, cy - 1)
           end
         end
       end
@@ -607,6 +849,7 @@ function M.new(w, h, sea_y, opts)
       local py = cy * CELL + 4
       if py >= g.sea_y then break end
       local row_changed = false
+      local rc0, rc1 = cols, -1
       local base = cy * cols
       for cx = cx0, cx1 do
         local px = cx * CELL + 4
@@ -615,49 +858,111 @@ function M.new(w, h, sea_y, opts)
           level[i] = MAX_LVL
           static_cell[i] = is_static and 1 or 0
           row_changed = true
+          if cx < rc0 then rc0 = cx end
+          rc1 = cx
           filled = filled + 1
         end
       end
       if row_changed then
-        mark_dirty(cy)
+        mark_dirty_span(rc0, rc1, cy)
         if not is_static then
-          wake_row(cy)
+          wake_span(rc0, rc1, cy)
         end
       end
     end
     return filled
   end
 
-  -- Rebuild compact merged render geometry ONLY for rows modified since last build.
-  -- Actually rebuilds the full merged arrays only when `g.has_dirty` is true
-  -- (a few hundred integer ops on typical maps, 0 ops when ponds are sleeping).
-  function g:rebuild_geometry()
-    if not g.has_dirty then return end
-    g.has_dirty = false
+  -- Rebuild compact merged render geometry for ONE 32x32 chunk `ck`, using a
+  -- 3-col / 2-row read halo so waves, insets, borders and smoothed cascades
+  -- match bit-identically across chunk boundaries.
+  local function set_chunk_wet(ck, is_wet)
+    if is_wet and not ck.in_wet then
+      ck.in_wet = true
+      local idx_w = #wet_chunks + 1
+      ck.wet_idx = idx_w
+      wet_chunks[idx_w] = ck
+    elseif not is_wet and ck.in_wet then
+      ck.in_wet = false
+      local idx_w = ck.wet_idx
+      local last_w = #wet_chunks
+      if idx_w > 0 and idx_w <= last_w then
+        local moved = wet_chunks[last_w]
+        wet_chunks[last_w] = nil
+        if idx_w < last_w then
+          wet_chunks[idx_w] = moved
+          moved.wet_idx = idx_w
+        end
+      end
+      ck.wet_idx = 0
+    end
+  end
 
-    local body_rects = g.body_rects
+  local function rebuild_chunk(ck)
+    local ck_cx0, ck_cy0 = ck.cx0, ck.cy0
+    local ck_cx1, ck_cy1 = ck.cx1, ck.cy1
+    local hx0 = (ck_cx0 > 3) and (ck_cx0 - 3) or 0
+    local hx1 = (ck_cx1 + 3 < cols) and (ck_cx1 + 3) or (cols - 1)
+    local hy0 = (ck_cy0 > 2) and (ck_cy0 - 2) or 0
+    local hy1 = (ck_cy1 + 2 < rows) and (ck_cy1 + 2) or (rows - 1)
+    local sea_y = g.sea_y
+
+    local body_rects = ck.body_rects
     for i = 1, #body_rects do body_rects[i] = nil end
-    local body_pool = g._body_pool
+    local body_pool = ck._body_pool
     local body_used = 0
-    local surface_spans = g.surface_spans
+    local surface_spans = ck.surface_spans
     for i = 1, #surface_spans do surface_spans[i] = nil end
-    local span_pool = g._span_pool
+    local span_pool = ck._span_pool
     local span_used = 0
-    local strip_pool = g._strip_pool
+    local strip_pool = ck._strip_pool
     local strip_used = 0
-    local strips_arr_pool = g._strips_arr_pool
+    local strips_arr_pool = ck._strips_arr_pool
     local strips_arr_used = 0
+    local cascade_chains = ck.cascade_chains
+    for i = 1, #cascade_chains do cascade_chains[i] = nil end
+    local casc_out_pool = ck._casc_pool
+    local casc_out_used = 0
+    local droplet_circles = ck.droplet_circles
+    for i = 1, #droplet_circles do droplet_circles[i] = nil end
+    local drop_pool = ck._drop_pool
+    local drop_used = 0
+    local edge_rects = ck.edge_rects
+    for i = 1, #edge_rects do edge_rects[i] = nil end
+
+    -- Fast empty-chunk check (chunk + 1-cell border halo for Pass D edge fills).
+    local e_cx0 = (ck_cx0 > 0) and (ck_cx0 - 1) or 0
+    local e_cx1 = (ck_cx1 + 1 < cols) and (ck_cx1 + 1) or (cols - 1)
+    local e_cy0 = (ck_cy0 > 0) and (ck_cy0 - 1) or 0
+    local e_cy1 = (ck_cy1 + 1 < rows) and (ck_cy1 + 1) or (rows - 1)
+    local any_wet = false
+    for cy = e_cy0, e_cy1 do
+      if cy * CELL >= sea_y then break end
+      local base = cy * cols
+      for cx = e_cx0, e_cx1 do
+        if level[base + cx + 1] >= MIN_DRAW_LVL then
+          any_wet = true
+          break
+        end
+      end
+      if any_wet then break end
+    end
+    if not any_wet then
+      ck.has_water = false
+      set_chunk_wet(ck, false)
+      ck.geom_version = ck.geom_version + 1
+      return
+    end
+
     local cs_pool = g._cs_pool
     local cs_used = 0
     local col_surf_lists = g._col_surf_lists
     local chain_pool = g._chain_pool
     local chain_used = 0
-    local waterfall_rects = g.waterfall_rects
-    for i = 1, #waterfall_rects do waterfall_rects[i] = nil end
-    local wf_pool = g._wf_pool
-    local wf_used = 0
-    local edge_rects = g.edge_rects
-    for i = 1, #edge_rects do edge_rects[i] = nil end
+    local slice_pool = g._slice_pool
+    local slice_used = 0
+    local casc_chain_pool = g._casc_chain_pool
+    local casc_chain_used = 0
     local prev_runs = g._prev_runs
     local next_runs = g._next_runs
     local prev_run_keys = g._prev_run_keys
@@ -673,7 +978,6 @@ function M.new(w, h, sea_y, opts)
     for k = 1, wf_prev_n do wf_prev[wf_prev_keys[k]] = nil end
     wf_prev_n = 0
 
-    local sea_y = g.sea_y
     local col_surfs = g._col_surfs
     local col_surf_keys = g._col_surf_keys
     local col_surf_n = g._col_surf_n
@@ -718,8 +1022,8 @@ function M.new(w, h, sea_y, opts)
     local exp_stamp = g._exp_stamp
     local cand_stamp = g._cand_stamp
 
-    local scan_min_y = (g.wet_min_y > 0) and g.wet_min_y or 0
-    local scan_max_y = (g.wet_max_y < rows - 1) and g.wet_max_y or (rows - 1)
+    local scan_min_y = hy0
+    local scan_max_y = hy1
     if scan_min_y > scan_max_y then
       g._col_surf_n = 0
       g._inset_n = 0
@@ -727,7 +1031,9 @@ function M.new(w, h, sea_y, opts)
       g._btop_n = 0
       g._prev_run_n = 0
       g._wf_prev_n = 0
-      g.geom_version = g.geom_version + 1
+      ck.has_water = false
+      set_chunk_wet(ck, false)
+      ck.geom_version = ck.geom_version + 1
       return
     end
 
@@ -783,7 +1089,7 @@ function M.new(w, h, sea_y, opts)
       local wmax = -1
       exp_stamp = exp_stamp + 1
       cand_stamp = cand_stamp + 1
-      for cx = 0, cols - 1 do
+      for cx = hx0, hx1 do
         local i = base + cx + 1
         local lv = level[i]
         if lv >= MIN_DRAW_LVL then
@@ -930,8 +1236,68 @@ function M.new(w, h, sea_y, opts)
     --         collapse so normal thick pond walls render in 1 single strip/box pass.
     local wave_step = 2
     local function finish_span_group(cells, s_idx, e_idx, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
-      local first = cells[s_idx]
-      local last = cells[e_idx]
+      -- Always propagate inset_y / fx_y across the full halo span so chunk borders
+      -- receive exact wave-ceiling insets from neighboring chunks above/beside.
+      local body_ins = sp_y + WAVE_BODY_INSET
+      local fx_ins = sp_y + 4
+      for k = s_idx, e_idx do
+        local e = cells[k]
+        local ci = e.cy * cols + e.cx + 1
+        local prev_b = inset_y[ci]
+        if prev_b == nil then
+          inset_n = inset_n + 1
+          inset_keys[inset_n] = ci
+          inset_y[ci] = body_ins
+        elseif body_ins > prev_b then
+          inset_y[ci] = body_ins
+        end
+        local prev_f = fx_y[ci]
+        if prev_f == nil then
+          fx_n = fx_n + 1
+          fx_keys[fx_n] = ci
+          fx_y[ci] = fx_ins
+        elseif fx_ins > prev_f then
+          fx_y[ci] = fx_ins
+        end
+        for dcy = 1, 2 do
+          local ncy = e.cy + dcy
+          if ncy >= rows or ncy * CELL >= sea_y then break end
+          local bi = ncy * cols + e.cx + 1
+          if solid[bi] ~= 0 or level[bi] < MIN_DRAW_LVL then break end
+          local pbb = inset_y[bi]
+          if pbb == nil then
+            inset_n = inset_n + 1
+            inset_keys[inset_n] = bi
+            inset_y[bi] = body_ins
+          elseif body_ins > pbb then
+            inset_y[bi] = body_ins
+          end
+          local pbf = fx_y[bi]
+          if pbf == nil then
+            fx_n = fx_n + 1
+            fx_keys[fx_n] = bi
+            fx_y[bi] = fx_ins
+          elseif fx_ins > pbf then
+            fx_y[bi] = fx_ins
+          end
+        end
+      end
+
+      -- Clip emitted surface span strictly to this chunk's [ck_cx0..ck_cx1] x [ck_cy0..ck_cy1].
+      local cs_idx, ce_idx = nil, nil
+      for k = s_idx, e_idx do
+        local e = cells[k]
+        if e.cy >= ck_cy0 and e.cy <= ck_cy1 and e.cx >= ck_cx0 and e.cx <= ck_cx1 then
+          if not cs_idx then cs_idx = k end
+          ce_idx = k
+        end
+      end
+      if not cs_idx then return end
+      if cs_idx > s_idx then sp_pad_l = false end
+      if ce_idx < e_idx then sp_pad_r = false end
+
+      local first = cells[cs_idx]
+      local last = cells[ce_idx]
       local sp_x1 = first.cx * CELL
       local sp_x2 = (last.cx + 1) * CELL
       if sp_x2 > w then sp_x2 = w end
@@ -1238,51 +1604,6 @@ function M.new(w, h, sea_y, opts)
       sp.solid_ext_l = solid_ext_l
       sp.solid_ext_r = solid_ext_r
       surface_spans[#surface_spans + 1] = sp
-      local body_ins = sp_y + WAVE_BODY_INSET
-      local fx_ins = sp_y + 4
-      for k = s_idx, e_idx do
-        local e = cells[k]
-        local ci = e.cy * cols + e.cx + 1
-        local prev_b = inset_y[ci]
-        if prev_b == nil then
-          inset_n = inset_n + 1
-          inset_keys[inset_n] = ci
-          inset_y[ci] = body_ins
-        elseif body_ins > prev_b then
-          inset_y[ci] = body_ins
-        end
-        local prev_f = fx_y[ci]
-        if prev_f == nil then
-          fx_n = fx_n + 1
-          fx_keys[fx_n] = ci
-          fx_y[ci] = fx_ins
-        elseif fx_ins > prev_f then
-          fx_y[ci] = fx_ins
-        end
-        -- Propagate inset down up to 2 rows (16 px) so body_rects never overlap the wave.
-        for dcy = 1, 2 do
-          local ncy = e.cy + dcy
-          if ncy >= rows or ncy * CELL >= sea_y then break end
-          local bi = ncy * cols + e.cx + 1
-          if solid[bi] ~= 0 or level[bi] < MIN_DRAW_LVL then break end
-          local pbb = inset_y[bi]
-          if pbb == nil then
-            inset_n = inset_n + 1
-            inset_keys[inset_n] = bi
-            inset_y[bi] = body_ins
-          elseif body_ins > pbb then
-            inset_y[bi] = body_ins
-          end
-          local pbf = fx_y[bi]
-          if pbf == nil then
-            fx_n = fx_n + 1
-            fx_keys[fx_n] = bi
-            fx_y[bi] = fx_ins
-          elseif fx_ins > pbf then
-            fx_y[bi] = fx_ins
-          end
-        end
-      end
     end
 
     local function finish_chain(ch)
@@ -1300,6 +1621,7 @@ function M.new(w, h, sea_y, opts)
       local sp_max_depth = e0.depth
       local sp_max_bot = e0.bot_y
 
+      local groups_n = 0
       for k = 2, n do
         local e = cells[k]
         local dty = e.top_y - sp_y
@@ -1311,7 +1633,10 @@ function M.new(w, h, sea_y, opts)
           if e.depth > sp_max_depth then sp_max_depth = e.depth end
           if e.bot_y > sp_max_bot then sp_max_bot = e.bot_y end
         else
-          finish_span_group(cells, s_idx, k - 1, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+          groups_n = groups_n + 1
+          if (k - s_idx) * CELL >= 16 then
+            finish_span_group(cells, s_idx, k - 1, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+          end
           s_idx = k
           sp_y = e.top_y
           sp_pad_l = e.pad_l
@@ -1321,10 +1646,12 @@ function M.new(w, h, sea_y, opts)
           sp_max_bot = e.bot_y
         end
       end
-      finish_span_group(cells, s_idx, n, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+      if groups_n == 0 or (n - s_idx + 1) * CELL >= 16 then
+        finish_span_group(cells, s_idx, n, sp_y, sp_pad_l, sp_pad_r, sp_pad_b, sp_max_depth, sp_max_bot)
+      end
     end
 
-    for cx = 0, cols - 1 do
+    for cx = hx0, hx1 do
       for k = 1, #next_chains do next_chains[k] = nil end
       local list = col_surfs[cx]
       if list then
@@ -1387,14 +1714,447 @@ function M.new(w, h, sea_y, opts)
     end
     g._active_chains, g._next_chains = active_chains, next_chains
 
-    -- Pass C: Build non-falling body rectangles with exact per-cell wave-ceiling insets
-    --         and separate falling waterfall columns (zero pairs(), wet-span only).
+    -- Pass C-1: Classify stream / cascade / loose droplet cells (top-to-bottom).
+    local stream_stamp = g._stream_stamp + 1
+    g._stream_stamp = stream_stamp
+    local stream_mark = g._stream_mark
+
+    if found_min_y <= found_max_y then
+      for cy = found_min_y, found_max_y do
+        local y0 = cy * CELL
+        if y0 >= sea_y then break end
+        local wmin = row_wmin[cy]
+        local wmax = row_wmax[cy]
+        if wmin and wmax and wmin <= wmax then
+          local base = cy * cols
+          local above_base = (cy - 1) * cols
+          local below_base = (cy + 1) * cols
+          local is_last_row = (cy + 1 >= rows) or ((cy + 1) * CELL >= sea_y)
+          local cx = wmin
+          while cx <= wmax do
+            local i0 = base + cx + 1
+            local s0 = solid[i0]
+            if s0 == -1 then s0 = read_solid(cx, cy) end
+            if s0 == 0 and level[i0] >= MIN_DRAW_LVL then
+              local rx0 = cx
+              cx = cx + 1
+              while cx <= wmax do
+                local i2 = base + cx + 1
+                local s2 = solid[i2]
+                if s2 == -1 then s2 = read_solid(cx, cy) end
+                if s2 ~= 0 or level[i2] < MIN_DRAW_LVL then break end
+                cx = cx + 1
+              end
+              local rx1 = cx - 1
+              local run_w = rx1 - rx0 + 1
+              local sol_l = (rx0 == 0)
+              if not sol_l then
+                local ls = solid[base + rx0]
+                if ls == -1 then ls = read_solid(rx0 - 1, cy) end
+                sol_l = (ls == 1)
+              end
+              local sol_r = (rx1 == cols - 1)
+              if not sol_r then
+                local rs = solid[base + rx1 + 2]
+                if rs == -1 then rs = read_solid(rx1 + 1, cy) end
+                sol_r = (rs == 1)
+              end
+              local boxed = sol_l and sol_r
+
+              for x = rx0, rx1 do
+                local i = base + x + 1
+                local lv = level[i]
+                local has_below_open = false
+                if not is_last_row then
+                  local bi = below_base + x + 1
+                  local bs = solid[bi]
+                  if bs == -1 then bs = read_solid(x, cy + 1) end
+                  if bs == 0 and level[bi] < MAX_LVL then
+                    has_below_open = true
+                  end
+                end
+                if has_below_open then
+                  stream_mark[i] = stream_stamp
+                elseif run_w <= 2 and inset_y[i] == nil then
+                  if not boxed then
+                    local has_slope_drop = false
+                    if not is_last_row then
+                      if x > 0 then
+                        local bli = below_base + x
+                        local bls = solid[bli]
+                        if bls == -1 then bls = read_solid(x - 1, cy + 1) end
+                        if bls == 0 and level[bli] < MAX_LVL then has_slope_drop = true end
+                      end
+                      if not has_slope_drop and x + 1 < cols then
+                        local bri = below_base + x + 2
+                        local brs = solid[bri]
+                        if brs == -1 then brs = read_solid(x + 1, cy + 1) end
+                        if brs == 0 and level[bri] < MAX_LVL then has_slope_drop = true end
+                      end
+                    end
+                    local moving = (flow_vx[i] ~= 0) or (flow_vy[i] ~= 0)
+                    local fed_from_above = (cy > 0 and stream_mark[above_base + x + 1] == stream_stamp)
+                    local isolated_speck = (run_w == 1) and (cy == 0 or level[above_base + x + 1] < MIN_DRAW_LVL) and (lv < MAX_LVL)
+                    if has_slope_drop or moving or fed_from_above or isolated_speck then
+                      stream_mark[i] = stream_stamp
+                    end
+                  end
+                elseif run_w >= 3 and inset_y[i] == nil and lv < MAX_LVL and (x == rx0 or x == rx1) then
+                  if not is_last_row then
+                    if x == rx0 and x > 0 and flow_vx[i] < 0 then
+                      local ls = solid[base + x]
+                      if ls == -1 then ls = read_solid(x - 1, cy) end
+                      if ls == 0 then
+                        local bli = below_base + x
+                        local bls = solid[bli]
+                        if bls == -1 then bls = read_solid(x - 1, cy + 1) end
+                        if bls == 0 and level[bli] < MAX_LVL then
+                          stream_mark[i] = stream_stamp
+                        end
+                      end
+                    elseif x == rx1 and x + 1 < cols and flow_vx[i] > 0 then
+                      local rs = solid[base + x + 2]
+                      if rs == -1 then rs = read_solid(x + 1, cy) end
+                      if rs == 0 then
+                        local bri = below_base + x + 2
+                        local brs = solid[bri]
+                        if brs == -1 then brs = read_solid(x + 1, cy + 1) end
+                        if brs == 0 and level[bri] < MAX_LVL then
+                          stream_mark[i] = stream_stamp
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            else
+              cx = cx + 1
+            end
+          end
+        end
+      end
+    end
+
+    -- Pass C: Build non-stream body rectangles with exact per-cell wave-ceiling insets
+    --         and gather contiguous stream slices per row for cascade chaining.
+    local casc_active = g._casc_active
+    local casc_next = g._casc_next
+    local casc_claimed = g._casc_claimed
+    local row_slices = g._row_slices
+    local sm_x = g._casc_sm_x
+    local sm_y = g._casc_sm_y
+    local sm_w = g._casc_sm_w
+    local casc_active_n = 0
+    local casc_next_n = 0
+
+    local function push_droplet(cx_owner, cy_owner, x, y, w_px, lvl)
+      if cx_owner < ck_cx0 or cx_owner > ck_cx1 or cy_owner < ck_cy0 or cy_owner > ck_cy1 then return end
+      drop_used = drop_used + 1
+      local d = drop_pool[drop_used]
+      if not d then
+        d = {}
+        drop_pool[drop_used] = d
+      end
+      local r = w_px * 0.52
+      if r < 3.0 then r = 3.0 elseif r > 6.5 then r = 6.5 end
+      d.x = x
+      d.y = y
+      d.r = r
+      d.lvl = lvl
+      droplet_circles[#droplet_circles + 1] = d
+    end
+
+    local function is_px_solid(px, py)
+      if px < 0 or px >= w or py < 0 or py >= h then return false end
+      local cx_m = px >> 3
+      local cy_m = py >> 3
+      local ci_m = cy_m * cols + cx_m + 1
+      local m = cell_mask[ci_m]
+      if m == nil then m = get_cell_mask(cx_m, cy_m) end
+      return ((m >> (((py & 7) << 3) + (px & 7))) & 1) ~= 0
+    end
+
+    local function finalize_cascade_chain(ch)
+      local xs = ch.xs
+      local ys = ch.ys
+      local ws = ch.ws
+      local lvls = ch.lvls
+      local cxs = ch.cxs
+      local cys = ch.cys
+      local n = ch.n
+      local s0 = ch.first_slice
+      local sn = ch.last_slice
+      local s0_cx = (s0.cx0 + s0.cx1) >> 1
+      local sn_cx = (sn.cx0 + sn.cx1) >> 1
+      local head_cap = false
+      local tail_cap = false
+
+      if not ch.head_anchored then
+        if s0.pool_l or s0.pool_r then
+          local pcx = s0.pool_l and (s0.cx0 - 1) or (s0.cx1 + 1)
+          local pi = s0.cy * cols + pcx + 1
+          local py_top = s0.cy * CELL
+          local plv = level[pi]
+          local py_surf = cell_btop[pi] or ((plv >= MAX_LVL) and py_top or (py_top + CELL - (plv >> 1)))
+          local py_bot = py_top + CELL
+          local ax = s0.pool_l and (s0.cx0 * CELL - 5) or ((s0.cx1 + 1) * CELL + 5)
+          local ay = s0.y_mid
+          if ay < py_surf + 4 then ay = py_surf + 4 end
+          if ay > py_bot - 1.5 then ay = py_bot - 1.5 end
+          for k = n, 1, -1 do
+            xs[k + 1] = xs[k]; ys[k + 1] = ys[k]; ws[k + 1] = ws[k]; lvls[k + 1] = lvls[k]
+            cxs[k + 1] = cxs[k]; cys[k + 1] = cys[k]
+          end
+          xs[1] = ax; ys[1] = ay; ws[1] = s0.w_px; lvls[1] = s0.avg_lvl
+          cxs[1] = s0_cx; cys[1] = s0.cy
+          n = n + 1
+          head_cap = false
+        elseif s0.cy > 0 then
+          local mid_cx = s0_cx
+          local ai = (s0.cy - 1) * cols + mid_cx + 1
+          local as = solid[ai]
+          if as == -1 then as = read_solid(mid_cx, s0.cy - 1) end
+          if as == 0 and level[ai] >= MIN_DRAW_LVL and stream_mark[ai] ~= stream_stamp then
+            for k = n, 1, -1 do
+              xs[k + 1] = xs[k]; ys[k + 1] = ys[k]; ws[k + 1] = ws[k]; lvls[k + 1] = lvls[k]
+              cxs[k + 1] = cxs[k]; cys[k + 1] = cys[k]
+            end
+            xs[1] = s0.x_mid; ys[1] = s0.cy * CELL - 3; ws[1] = s0.w_px; lvls[1] = s0.avg_lvl
+            cxs[1] = s0_cx; cys[1] = s0.cy
+            n = n + 1
+            head_cap = false
+          else
+            -- Check diagonal up-left / up-right for a feeding pond crest cell.
+            local diag_pcx, diag_pi = nil, nil
+            local pcy = s0.cy - 1
+            if s0.cx0 > 0 then
+              local dcx = s0.cx0 - 1
+              local di = pcy * cols + dcx + 1
+              local ds = solid[di]
+              if ds == -1 then ds = read_solid(dcx, pcy) end
+              if ds == 0 and level[di] >= MIN_DRAW_LVL and stream_mark[di] ~= stream_stamp then
+                diag_pcx, diag_pi = dcx, di
+              end
+            end
+            if not diag_pi and s0.cx1 + 1 < cols then
+              local dcx = s0.cx1 + 1
+              local di = pcy * cols + dcx + 1
+              local ds = solid[di]
+              if ds == -1 then ds = read_solid(dcx, pcy) end
+              if ds == 0 and level[di] >= MIN_DRAW_LVL and stream_mark[di] ~= stream_stamp then
+                diag_pcx, diag_pi = dcx, di
+              end
+            end
+            if diag_pi then
+              local py_top = pcy * CELL
+              local plv = level[diag_pi]
+              local py_surf = cell_btop[diag_pi] or ((plv >= MAX_LVL) and py_top or (py_top + CELL - (plv >> 1)))
+              local py_bot = py_top + CELL
+              local ax = (diag_pcx < s0.cx0) and (s0.cx0 * CELL - 4) or ((s0.cx1 + 1) * CELL + 4)
+              local ay = py_surf + 4
+              if ay > py_bot - 1.5 then ay = py_bot - 1.5 end
+              for k = n, 1, -1 do
+                xs[k + 1] = xs[k]; ys[k + 1] = ys[k]; ws[k + 1] = ws[k]; lvls[k + 1] = lvls[k]
+                cxs[k + 1] = cxs[k]; cys[k + 1] = cys[k]
+              end
+              xs[1] = ax; ys[1] = ay; ws[1] = s0.w_px; lvls[1] = s0.avg_lvl
+              cxs[1] = s0_cx; cys[1] = s0.cy
+              n = n + 1
+              head_cap = false
+            else
+              head_cap = true
+            end
+          end
+        else
+          head_cap = true
+        end
+      end
+
+      if not ch.tail_anchored then
+        local mid_cx = sn_cx
+        if (sn.cy + 1) * CELL >= sea_y then
+          n = n + 1
+          xs[n] = sn.x_mid; ys[n] = sea_y + 1; ws[n] = sn.w_px; lvls[n] = sn.avg_lvl
+          cxs[n] = sn_cx; cys[n] = sn.cy
+          tail_cap = false
+        elseif sn.cy + 1 < rows then
+          local bi = (sn.cy + 1) * cols + mid_cx + 1
+          local bs = solid[bi]
+          if bs == -1 then bs = read_solid(mid_cx, sn.cy + 1) end
+          if (bs == 0 and level[bi] >= MIN_DRAW_LVL and stream_mark[bi] ~= stream_stamp) or bs == 1 then
+            n = n + 1
+            xs[n] = sn.x_mid; ys[n] = (sn.cy + 1) * CELL + 3; ws[n] = sn.w_px; lvls[n] = sn.avg_lvl
+            cxs[n] = sn_cx; cys[n] = sn.cy
+            tail_cap = false
+          else
+            tail_cap = true
+          end
+        else
+          tail_cap = false
+        end
+      end
+
+      ch.n = n
+      ch.head_cap = head_cap
+      ch.tail_cap = tail_cap
+
+      if ch.orig_slices == 1 then
+        if n == 1 then
+          push_droplet(s0_cx, s0.cy, s0.x_mid, s0.y_mid, s0.w_px, s0.avg_lvl)
+          return
+        end
+        if head_cap and not ch.tail_anchored and n <= 2 then
+          local dx = xs[2] - xs[1]
+          local dy = ys[2] - ys[1]
+          if dx * dx + dy * dy < 36.0 then
+            push_droplet(s0_cx, s0.cy, s0.x_mid, s0.y_mid, s0.w_px, s0.avg_lvl)
+            return
+          end
+        end
+      end
+      if n < 2 then
+        push_droplet(s0_cx, s0.cy, s0.x_mid, s0.y_mid, s0.w_px, s0.avg_lvl)
+        return
+      end
+
+      -- 1-pass 0.2/0.6/0.2 smoothing on interior vertices (endpoints pinned)
+      -- so ribbons stay glued tightly to curved hillsides without stair-stepping.
+      if n >= 3 then
+        sm_x[1] = xs[1]; sm_y[1] = ys[1]; sm_w[1] = ws[1]
+        sm_x[n] = xs[n]; sm_y[n] = ys[n]; sm_w[n] = ws[n]
+        for k = 2, n - 1 do
+          sm_x[k] = 0.2 * xs[k - 1] + 0.6 * xs[k] + 0.2 * xs[k + 1]
+          sm_y[k] = 0.2 * ys[k - 1] + 0.6 * ys[k] + 0.2 * ys[k + 1]
+          sm_w[k] = 0.2 * ws[k - 1] + 0.6 * ws[k] + 0.2 * ws[k + 1]
+        end
+        for k = 2, n - 1 do
+          xs[k] = sm_x[k]; ys[k] = sm_y[k]; ws[k] = sm_w[k]
+        end
+      end
+
+      -- Single-owner chunk partitioning: segment k -> k+1 belongs to ck iff
+      -- vertex k's cell (cxs[k], cys[k]) lies inside [ck_cx0..ck_cx1] x [ck_cy0..ck_cy1].
+      local k = 1
+      while k <= n - 1 do
+        local vx, vy = cxs[k], cys[k]
+        if vx >= ck_cx0 and vx <= ck_cx1 and vy >= ck_cy0 and vy <= ck_cy1 then
+          local sub_start = k
+          local sub_end = k + 1
+          while sub_end <= n - 1 do
+            local vx2, vy2 = cxs[sub_end], cys[sub_end]
+            if vx2 >= ck_cx0 and vx2 <= ck_cx1 and vy2 >= ck_cy0 and vy2 <= ck_cy1 then
+              sub_end = sub_end + 1
+            else
+              break
+            end
+          end
+          casc_out_used = casc_out_used + 1
+          local out = casc_out_pool[casc_out_used]
+          if not out then
+            out = { xs = {}, ys = {}, ws = {}, lvls = {} }
+            casc_out_pool[casc_out_used] = out
+          end
+          local oxs, oys, ows, olvls = out.xs, out.ys, out.ws, out.lvls
+          local on = sub_end - sub_start + 1
+          local min_x, max_x = xs[sub_start], xs[sub_start]
+          local min_y, max_y = ys[sub_start], ys[sub_start]
+          local max_w = ws[sub_start]
+          for j = 1, on do
+            local src = sub_start + j - 1
+            local xk, yk, wk = xs[src], ys[src], ws[src]
+            oxs[j] = xk; oys[j] = yk; ows[j] = wk; olvls[j] = lvls[src]
+            if xk < min_x then min_x = xk elseif xk > max_x then max_x = xk end
+            if yk < min_y then min_y = yk elseif yk > max_y then max_y = yk end
+            if wk > max_w then max_w = wk end
+          end
+          local pad = max_w * 0.75 + 4
+          out.n = on
+          out.head_cap = (sub_start == 1) and head_cap or false
+          out.tail_cap = (sub_end == n) and tail_cap or false
+          out.head_tx, out.head_ty = nil, nil
+          out.tail_tx, out.tail_ty = nil, nil
+          if sub_start > 1 and sub_start < n then
+            local dx = xs[sub_start + 1] - xs[sub_start - 1]
+            local dy = ys[sub_start + 1] - ys[sub_start - 1]
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 1e-4 then
+              out.head_tx = dx / len
+              out.head_ty = dy / len
+            end
+          end
+          if sub_end > 1 and sub_end < n then
+            local dx = xs[sub_end + 1] - xs[sub_end - 1]
+            local dy = ys[sub_end + 1] - ys[sub_end - 1]
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len > 1e-4 then
+              out.tail_tx = dx / len
+              out.tail_ty = dy / len
+            end
+          end
+          out.min_x = min_x - pad
+          out.max_x = max_x + pad
+          out.min_y = min_y - pad
+          out.max_y = max_y + pad
+          cascade_chains[#cascade_chains + 1] = out
+          k = sub_end + 1
+        else
+          k = k + 1
+        end
+      end
+    end
+
+    local function new_casc_chain(slice, head_anchored, parent_slice)
+      casc_chain_used = casc_chain_used + 1
+      local ch = casc_chain_pool[casc_chain_used]
+      if not ch then
+        ch = { xs = {}, ys = {}, ws = {}, lvls = {}, cxs = {}, cys = {} }
+        casc_chain_pool[casc_chain_used] = ch
+      end
+      local xs, ys, ws, lvls, cxs, cys = ch.xs, ch.ys, ch.ws, ch.lvls, ch.cxs, ch.cys
+      if parent_slice then
+        xs[1] = parent_slice.x_mid
+        ys[1] = parent_slice.y_mid
+        ws[1] = parent_slice.w_px
+        lvls[1] = parent_slice.avg_lvl
+        cxs[1] = (parent_slice.cx0 + parent_slice.cx1) >> 1
+        cys[1] = parent_slice.cy
+        xs[2] = slice.x_mid
+        ys[2] = slice.y_mid
+        ws[2] = slice.w_px
+        lvls[2] = slice.avg_lvl
+        cxs[2] = (slice.cx0 + slice.cx1) >> 1
+        cys[2] = slice.cy
+        ch.n = 2
+        ch.orig_slices = 2
+        ch.first_slice = parent_slice
+      else
+        xs[1] = slice.x_mid
+        ys[1] = slice.y_mid
+        ws[1] = slice.w_px
+        lvls[1] = slice.avg_lvl
+        cxs[1] = (slice.cx0 + slice.cx1) >> 1
+        cys[1] = slice.cy
+        ch.n = 1
+        ch.orig_slices = 1
+        ch.first_slice = slice
+      end
+      ch.last_slice = slice
+      ch.prev_slice = slice
+      ch.head_anchored = head_anchored
+      ch.tail_anchored = false
+      ch.head_cap = false
+      ch.tail_cap = false
+      return ch
+    end
+
+    local MAX_SLICE_CELLS = 3
     if found_min_y <= found_max_y then
     for cy = found_min_y, found_max_y do
       local y0 = cy * CELL
       if y0 >= sea_y then break end
       local wmin = row_wmin[cy]
       local wmax = row_wmax[cy]
+      local row_slice_n = 0
       if wmin and wmax and wmin <= wmax then
         local base = cy * cols
         local below_base = (cy + 1) * cols
@@ -1408,42 +2168,160 @@ function M.new(w, h, sea_y, opts)
           local i = base + cx + 1
           local lv = level[i]
           if lv >= MIN_DRAW_LVL then
-            local has_below_open = false
-            if not is_last_row then
-              local bi = below_base + cx + 1
-              local bs = solid[bi]
-              if bs == -1 then bs = read_solid(cx, cy + 1) end
-              if bs == 0 and level[bi] < MAX_LVL then
-                has_below_open = true
-              end
-            end
-
-            if has_below_open then
-              local wf = wf_prev[cx]
-              if wf then
-                wf.y2 = row_y2
-                if lv > wf.lvl then wf.lvl = lv end
-                wf_next[cx] = wf
-              else
-                wf_used = wf_used + 1
-                local r = wf_pool[wf_used]
-                if not r then
-                  r = {}
-                  wf_pool[wf_used] = r
-                end
-                local rx2 = (cx + 1) * CELL
-                if rx2 > w then rx2 = w end
-                r.x1 = cx * CELL
-                r.y1 = y0
-                r.x2 = rx2
-                r.y2 = row_y2
-                r.lvl = lv
-                waterfall_rects[#waterfall_rects + 1] = r
-                wf_next[cx] = r
-              end
-              wf_next_n = wf_next_n + 1
-              wf_next_keys[wf_next_n] = cx
+            if stream_mark[i] == stream_stamp then
+              local sx0 = cx
               cx = cx + 1
+              while cx <= wmax do
+                local i2 = base + cx + 1
+                if level[i2] < MIN_DRAW_LVL or stream_mark[i2] ~= stream_stamp then break end
+                cx = cx + 1
+              end
+              local sx1 = cx - 1
+              local run_len = sx1 - sx0 + 1
+              local n_chunks = (run_len + MAX_SLICE_CELLS - 1) // MAX_SLICE_CELLS
+              local base_sz = run_len // n_chunks
+              local rem_sz = run_len - base_sz * n_chunks
+              local cur_x = sx0
+              for ci_idx = 1, n_chunks do
+                local sz = base_sz + ((ci_idx <= rem_sz) and 1 or 0)
+                local cx0 = cur_x
+                local cx1 = cur_x + sz - 1
+                cur_x = cur_x + sz
+                local adj_l = (ci_idx > 1)
+                local adj_r = (ci_idx < n_chunks)
+                local sum_lvl = 0
+                local any_open_below = false
+                for x = cx0, cx1 do
+                  local xi = base + x + 1
+                  sum_lvl = sum_lvl + level[xi]
+                  if not is_last_row and not any_open_below then
+                    local bi = below_base + x + 1
+                    local bs = solid[bi]
+                    if bs == -1 then bs = read_solid(x, cy + 1) end
+                    if bs == 0 and level[bi] < MAX_LVL then
+                      any_open_below = true
+                    end
+                  end
+                end
+                local cnt = cx1 - cx0 + 1
+                local avg_lvl = sum_lvl / cnt
+                local x_mid = ((cx0 + cx1 + 1) * CELL) * 0.5
+                local y_mid
+                if any_open_below then
+                  y_mid = y0 + CELL * 0.5
+                else
+                  local half_h = (avg_lvl * CELL) / (2 * MAX_LVL)
+                  if half_h < 2.0 then half_h = 2.0 end
+                  y_mid = y0 + CELL - half_h
+                end
+                local w_px
+                if adj_l or adj_r then
+                  w_px = cnt * CELL
+                elseif cnt == 1 then
+                  w_px = CELL * (0.82 + 0.35 * avg_lvl / MAX_LVL)
+                  if w_px < 7.0 then w_px = 7.0 end
+                else
+                  w_px = cnt * CELL * (0.82 + 0.24 * avg_lvl / MAX_LVL)
+                end
+
+                if not adj_l and not adj_r then
+                  -- Fast open-air skip: avoid 40-pixel probing when surrounding coarse cells are all open.
+                  local near_sol = false
+                  if (cx0 > 0 and read_solid(cx0 - 1, cy) == 1)
+                    or (cx0 > 1 and read_solid(cx0 - 2, cy) == 1)
+                    or (cx1 + 1 < cols and read_solid(cx1 + 1, cy) == 1)
+                    or (cx1 + 2 < cols and read_solid(cx1 + 2, cy) == 1)
+                    or (cy + 1 < rows and read_solid(cx0, cy + 1) == 1)
+                    or (cy + 2 < rows and read_solid(cx0, cy + 2) == 1)
+                    or (cnt > 1 and cy + 1 < rows and read_solid(cx1, cy + 1) == 1)
+                    or (cnt > 1 and cy + 2 < rows and read_solid(cx1, cy + 2) == 1) then
+                    near_sol = true
+                  end
+                  if near_sol then
+                  -- Exact per-pixel terrain-surface snapping with 3.5px tuck so
+                  -- GPU occluded_by={"terrain"} carves the ribbon flush to grass.
+                  local px0 = math.floor(x_mid)
+                  local py0 = math.floor(y_mid)
+                  local wall_r, dr = nil, nil
+                  for d = 1, 14 do
+                    if is_px_solid(px0 + d, py0) then
+                      wall_r = px0 + d
+                      dr = d
+                      break
+                    end
+                  end
+                  local wall_l, dl = nil, nil
+                  for d = 1, 14 do
+                    if is_px_solid(px0 - d, py0) then
+                      wall_l = px0 - d
+                      dl = d
+                      break
+                    end
+                  end
+                  local wall_b, db = nil, nil
+                  for d = 1, 12 do
+                    if is_px_solid(px0, py0 + d) then
+                      wall_b = py0 + d
+                      db = d
+                      break
+                    end
+                  end
+
+                  if wall_l and wall_r and (wall_r - wall_l) <= w_px + 6 then
+                    x_mid = (wall_l + wall_r) * 0.5
+                    w_px = (wall_r - wall_l) + 4.0
+                  elseif wall_r and (not wall_l or dr <= dl) then
+                    w_px = w_px + 3.5
+                    x_mid = wall_r + 3.5 - w_px * 0.5
+                    if wall_b and db <= 10 then
+                      local ny = y_mid + 1.5
+                      local lim = wall_b + 1.0
+                      y_mid = (ny < lim) and ny or lim
+                    end
+                  elseif wall_l then
+                    w_px = w_px + 3.5
+                    x_mid = wall_l - 3.5 + w_px * 0.5
+                    if wall_b and db <= 10 then
+                      local ny = y_mid + 1.5
+                      local lim = wall_b + 1.0
+                      y_mid = (ny < lim) and ny or lim
+                    end
+                  elseif wall_b then
+                    w_px = w_px + 3.0
+                    y_mid = wall_b + 3.0 - w_px * 0.5
+                  end
+                  end
+                end
+
+                local pool_l = false
+                if not adj_l and cx0 > 0 then
+                  local li = base + cx0
+                  local ls = solid[li]
+                  if ls == -1 then ls = read_solid(cx0 - 1, cy) end
+                  pool_l = (ls == 0 and level[li] >= MIN_DRAW_LVL and stream_mark[li] ~= stream_stamp)
+                end
+                local pool_r = false
+                if not adj_r and cx1 + 1 < cols then
+                  local ri = base + cx1 + 2
+                  local rs = solid[ri]
+                  if rs == -1 then rs = read_solid(cx1 + 1, cy) end
+                  pool_r = (rs == 0 and level[ri] >= MIN_DRAW_LVL and stream_mark[ri] ~= stream_stamp)
+                end
+
+                slice_used = slice_used + 1
+                local sl = slice_pool[slice_used]
+                if not sl then
+                  sl = {}
+                  slice_pool[slice_used] = sl
+                end
+                sl.cx0 = cx0; sl.cx1 = cx1; sl.cy = cy
+                sl.cnt = cnt; sl.avg_lvl = avg_lvl
+                sl.x_mid = x_mid; sl.y_mid = y_mid; sl.w_px = w_px
+                sl.pool_l = pool_l; sl.pool_r = pool_r
+                sl.any_open_below = any_open_below
+                row_slice_n = row_slice_n + 1
+                row_slices[row_slice_n] = sl
+              end
             else
               local raw_top = (lv >= MAX_LVL) and y0 or (y0 + CELL - (lv >> 1))
               local ins = inset_y[i]
@@ -1462,6 +2340,7 @@ function M.new(w, h, sea_y, opts)
                 local can_extend = (lv >= MAX_LVL)
                 local top_flush = (lv >= MAX_LVL and btop == y0 and fx_top == y0)
                 local rx0 = cx
+                local in_ck_y = (cy >= ck_cy0 and cy <= ck_cy1)
                 local pad_b = is_last_row
                 if not pad_b then
                   local bi = below_base + cx + 1
@@ -1473,17 +2352,7 @@ function M.new(w, h, sea_y, opts)
                 while cx <= wmax do
                   local i2 = base + cx + 1
                   local lv2 = level[i2]
-                  if lv2 < MIN_DRAW_LVL then break end
-                  local below_open2 = false
-                  if not is_last_row then
-                    local bi2 = below_base + cx + 1
-                    local bs2 = solid[bi2]
-                    if bs2 == -1 then bs2 = read_solid(cx, cy + 1) end
-                    if bs2 == 0 and level[bi2] < MAX_LVL then
-                      below_open2 = true
-                    end
-                  end
-                  if below_open2 then break end
+                  if lv2 < MIN_DRAW_LVL or stream_mark[i2] == stream_stamp then break end
                   local raw_top2 = (lv2 >= MAX_LVL) and y0 or (y0 + CELL - (lv2 >> 1))
                   local ins2 = inset_y[i2]
                   local btop2 = (ins2 and ins2 > raw_top2) and ins2 or raw_top2
@@ -1507,50 +2376,56 @@ function M.new(w, h, sea_y, opts)
                   cx = cx + 1
                 end
                 local rx1 = cx - 1
-                local pad_l = false
-                if rx0 > 0 then
-                  local ls = solid[base + rx0]
-                  if ls == -1 then ls = read_solid(rx0 - 1, cy) end
-                  pad_l = (ls == 1)
-                end
-                local pad_r = false
-                if rx1 + 1 < cols then
-                  local rs = solid[base + rx1 + 2]
-                  if rs == -1 then rs = read_solid(rx1 + 1, cy) end
-                  pad_r = (rs == 1)
-                end
-                local key = ((rx0 * 65536 + rx1) * 4) + (pad_l and 1 or 0) + (pad_r and 2 or 0)
-                local prev = prev_runs[key]
-                if prev and top_flush and prev.full and prev.y2 == y0 then
-                  prev.y2 = row_y2
-                  prev.pad_b = pad_b
-                  next_runs[key] = prev
-                  next_run_n = next_run_n + 1
-                  next_run_keys[next_run_n] = key
-                else
-                  body_used = body_used + 1
-                  local rect = body_pool[body_used]
-                  if not rect then
-                    rect = {}
-                    body_pool[body_used] = rect
-                  end
-                  local rx2 = (rx1 + 1) * CELL
-                  if rx2 > w then rx2 = w end
-                  rect.x1 = rx0 * CELL
-                  rect.y1 = btop
-                  rect.fx_y1 = fx_top
-                  rect.x2 = rx2
-                  rect.y2 = row_y2
-                  rect.full = can_extend
-                  rect.pad_l = pad_l
-                  rect.pad_r = pad_r
-                  rect.pad_b = pad_b
-                  rect.has_wave = (ins ~= nil)
-                  body_rects[#body_rects + 1] = rect
-                  if can_extend then
-                    next_runs[key] = rect
-                    next_run_n = next_run_n + 1
-                    next_run_keys[next_run_n] = key
+                if in_ck_y then
+                  local ex0 = (rx0 < ck_cx0) and ck_cx0 or rx0
+                  local ex1 = (rx1 > ck_cx1) and ck_cx1 or rx1
+                  if ex0 <= ex1 then
+                    local pad_l = false
+                    if ex0 > 0 and ex0 == rx0 then
+                      local ls = solid[base + ex0]
+                      if ls == -1 then ls = read_solid(ex0 - 1, cy) end
+                      pad_l = (ls == 1)
+                    end
+                    local pad_r = false
+                    if ex1 + 1 < cols and ex1 == rx1 then
+                      local rs = solid[base + ex1 + 2]
+                      if rs == -1 then rs = read_solid(ex1 + 1, cy) end
+                      pad_r = (rs == 1)
+                    end
+                    local key = ((ex0 * 65536 + ex1) * 4) + (pad_l and 1 or 0) + (pad_r and 2 or 0)
+                    local prev = prev_runs[key]
+                    if prev and top_flush and prev.full and prev.y2 == y0 then
+                      prev.y2 = row_y2
+                      prev.pad_b = pad_b
+                      next_runs[key] = prev
+                      next_run_n = next_run_n + 1
+                      next_run_keys[next_run_n] = key
+                    else
+                      body_used = body_used + 1
+                      local rect = body_pool[body_used]
+                      if not rect then
+                        rect = {}
+                        body_pool[body_used] = rect
+                      end
+                      local rx2 = (ex1 + 1) * CELL
+                      if rx2 > w then rx2 = w end
+                      rect.x1 = ex0 * CELL
+                      rect.y1 = btop
+                      rect.fx_y1 = fx_top
+                      rect.x2 = rx2
+                      rect.y2 = row_y2
+                      rect.full = can_extend
+                      rect.pad_l = pad_l
+                      rect.pad_r = pad_r
+                      rect.pad_b = pad_b
+                      rect.has_wave = (ins ~= nil)
+                      body_rects[#body_rects + 1] = rect
+                      if can_extend then
+                        next_runs[key] = rect
+                        next_run_n = next_run_n + 1
+                        next_run_keys[next_run_n] = key
+                      end
+                    end
                   end
                 end
               end
@@ -1575,8 +2450,113 @@ function M.new(w, h, sea_y, opts)
         for k = 1, wf_prev_n do wf_prev[wf_prev_keys[k]] = nil end
         wf_prev_n = 0
       end
+
+      -- Pass C-3: Link this row's stream slices to active cascade chains.
+      for ai = 1, casc_active_n do
+        local ch = casc_active[ai]
+        ch.prev_slice = ch.last_slice
+        casc_claimed[ai] = false
+      end
+      casc_next_n = 0
+      for si = 1, row_slice_n do
+        local sl = row_slices[si]
+        local best_ai = nil
+        local best_dx = 1e9
+        for ai = 1, casc_active_n do
+          if not casc_claimed[ai] then
+            local ls = casc_active[ai].prev_slice
+            if sl.cx0 <= ls.cx1 + 1 and sl.cx1 >= ls.cx0 - 1 then
+              local dx = sl.x_mid - ls.x_mid
+              if dx < 0 then dx = -dx end
+              if dx < best_dx then
+                best_dx = dx
+                best_ai = ai
+              end
+            end
+          end
+        end
+        if best_ai then
+          casc_claimed[best_ai] = true
+          local ch = casc_active[best_ai]
+          local nn = ch.n + 1
+          ch.n = nn
+          ch.orig_slices = ch.orig_slices + 1
+          ch.xs[nn] = sl.x_mid
+          ch.ys[nn] = sl.y_mid
+          ch.ws[nn] = sl.w_px
+          ch.lvls[nn] = sl.avg_lvl
+          ch.cxs[nn] = (sl.cx0 + sl.cx1) >> 1
+          ch.cys[nn] = sl.cy
+          ch.last_slice = sl
+          casc_next_n = casc_next_n + 1
+          casc_next[casc_next_n] = ch
+        else
+          -- Fork check: does this slice touch an already-claimed chain from row cy - 1?
+          local parent_ai = nil
+          local parent_dx = 1e9
+          for ai = 1, casc_active_n do
+            if casc_claimed[ai] then
+              local ls = casc_active[ai].prev_slice
+              if sl.cx0 <= ls.cx1 + 1 and sl.cx1 >= ls.cx0 - 1 then
+                local dx = sl.x_mid - ls.x_mid
+                if dx < 0 then dx = -dx end
+                if dx < parent_dx then
+                  parent_dx = dx
+                  parent_ai = ai
+                end
+              end
+            end
+          end
+          local ch
+          if parent_ai then
+            ch = new_casc_chain(sl, true, casc_active[parent_ai].prev_slice)
+          else
+            ch = new_casc_chain(sl, false, nil)
+          end
+          casc_next_n = casc_next_n + 1
+          casc_next[casc_next_n] = ch
+        end
+      end
+      -- Finalize unmatched chains (checking for merge into a slice on row cy).
+      for ai = 1, casc_active_n do
+        if not casc_claimed[ai] then
+          local ch = casc_active[ai]
+          local ls = ch.prev_slice
+          local merge_sl = nil
+          local merge_dx = 1e9
+          for si = 1, row_slice_n do
+            local sl = row_slices[si]
+            if sl.cx0 <= ls.cx1 + 1 and sl.cx1 >= ls.cx0 - 1 then
+              local dx = sl.x_mid - ls.x_mid
+              if dx < 0 then dx = -dx end
+              if dx < merge_dx then
+                merge_dx = dx
+                merge_sl = sl
+              end
+            end
+          end
+          if merge_sl then
+            local nn = ch.n + 1
+            ch.n = nn
+            ch.xs[nn] = merge_sl.x_mid
+            ch.ys[nn] = merge_sl.y_mid
+            ch.ws[nn] = merge_sl.w_px
+            ch.lvls[nn] = merge_sl.avg_lvl
+            ch.cxs[nn] = (merge_sl.cx0 + merge_sl.cx1) >> 1
+            ch.cys[nn] = merge_sl.cy
+            ch.tail_anchored = true
+          end
+          finalize_cascade_chain(ch)
+        end
+      end
+      casc_active, casc_next = casc_next, casc_active
+      casc_active_n = casc_next_n
+    end
+    for ai = 1, casc_active_n do
+      finalize_cascade_chain(casc_active[ai])
     end
     end
+    g._casc_active, g._casc_next = casc_active, casc_next
     g._prev_runs, g._next_runs = prev_runs, next_runs
     g._prev_run_keys, g._next_run_keys = prev_run_keys, next_run_keys
     g._prev_run_n = prev_run_n
@@ -1667,6 +2647,7 @@ function M.new(w, h, sea_y, opts)
     for bi = 1, bl_len, 2 do
       local sx = border_list[bi]
       local sy = border_list[bi + 1]
+      if sx >= ck_cx0 and sx <= ck_cx1 and sy >= ck_cy0 and sy <= ck_cy1 then
       local bx = sx * CELL
       local by = sy * CELL
       local row_base = sy * cols
@@ -1871,6 +2852,7 @@ function M.new(w, h, sea_y, opts)
           for ri = cr_len + 1, #cell_rects do cell_rects[ri] = nil end
         end
       end
+      end
     end
     for k = 1, prev_er_n do prev_er[prev_er_keys[k]] = nil end
     g._prev_edge_row, g._curr_edge_row = prev_er, curr_er
@@ -1883,8 +2865,121 @@ function M.new(w, h, sea_y, opts)
     g._exp_stamp = exp_stamp
     g._cand_stamp = cand_stamp
 
+    local has_w = (#body_rects > 0 or #edge_rects > 0 or #surface_spans > 0 or #cascade_chains > 0 or #droplet_circles > 0)
+    ck.has_water = has_w
+    set_chunk_wet(ck, has_w)
+    ck.geom_version = ck.geom_version + 1
+  end
+
+  -- Public geometry rebuild: rebuilds ONLY dirty 32x32 chunks.
+  -- When `budget` is given with a view rect, prioritizes visible dirty chunks
+  -- up to `max_total` and rebuilds at most `budget` off-screen dirty chunks.
+  function g:rebuild_geometry(view_l, view_t, view_r, view_b, budget, max_total)
+    if not g.has_dirty then return end
+
+    -- Fallback for tests/callers that mutate g.level[] and set g.has_dirty = true
+    -- without going through mark_dirty_cell / mark_dirty_span.
+    if g.dirty_chunk_n == 0 then
+      local y0 = (g.wet_min_y > 0) and g.wet_min_y or 0
+      local y1 = (g.wet_max_y < rows - 1) and g.wet_max_y or (rows - 1)
+      local ccy0 = y0 >> CHUNK_SHIFT
+      local ccy1 = y1 >> CHUNK_SHIFT
+      if ccy0 < 0 then ccy0 = 0 end
+      if ccy1 >= chunk_rows then ccy1 = chunk_rows - 1 end
+      for ccy = ccy0, ccy1 do
+        for ccx = 0, chunk_cols - 1 do
+          mark_chunk_dirty(ccx, ccy)
+        end
+      end
+    end
+
+    local dn = g.dirty_chunk_n
+    if not budget or not view_l or dn <= budget then
+      for i = 1, dn do
+        local ck = dirty_chunks[i]
+        dirty_chunks[i] = nil
+        if ck then
+          ck.in_dirty = false
+          if ck.dirty then
+            ck.dirty = false
+            rebuild_chunk(ck)
+          end
+        end
+      end
+      g.dirty_chunk_n = 0
+      g.has_dirty = false
+    else
+      local limit = max_total or math.max(32, budget * 2)
+      local total_done = 0
+      local off_done = 0
+      local remain = 0
+      -- Pass 1: rebuild visible dirty chunks first (up to `limit`).
+      for i = 1, dn do
+        local ck = dirty_chunks[i]
+        dirty_chunks[i] = nil
+        if ck then
+          local in_view = (ck.x2 >= view_l and ck.x1 <= view_r and ck.y2 >= view_t and ck.y1 <= view_b)
+          if in_view and total_done < limit then
+            ck.in_dirty = false
+            if ck.dirty then
+              ck.dirty = false
+              rebuild_chunk(ck)
+              total_done = total_done + 1
+            end
+          else
+            remain = remain + 1
+            dirty_chunks[remain] = ck
+          end
+        end
+      end
+      -- Pass 2: rebuild up to `budget` off-screen dirty chunks while under `limit`.
+      if off_done < budget and total_done < limit and remain > 0 then
+        local rn = remain
+        remain = 0
+        for i = 1, rn do
+          local ck = dirty_chunks[i]
+          dirty_chunks[i] = nil
+          if ck then
+            if off_done < budget and total_done < limit then
+              ck.in_dirty = false
+              if ck.dirty then
+                ck.dirty = false
+                rebuild_chunk(ck)
+                off_done = off_done + 1
+                total_done = total_done + 1
+              end
+            else
+              remain = remain + 1
+              dirty_chunks[remain] = ck
+            end
+          end
+        end
+      end
+      g.dirty_chunk_n = remain
+      g.has_dirty = (remain > 0)
+    end
+
+    -- Sync flat top-level arrays on small/normal maps for backwards compatibility.
+    if g.num_chunks <= 32 then
+      local br = g.body_rects; for i = 1, #br do br[i] = nil end
+      local er = g.edge_rects; for i = 1, #er do er[i] = nil end
+      local ss = g.surface_spans; for i = 1, #ss do ss[i] = nil end
+      local cc = g.cascade_chains; for i = 1, #cc do cc[i] = nil end
+      local dc = g.droplet_circles; for i = 1, #dc do dc[i] = nil end
+      local wfr = g.waterfall_rects; for i = 1, #wfr do wfr[i] = nil end
+      for ci = 1, #wet_chunks do
+        local ck = wet_chunks[ci]
+        local t
+        t = ck.body_rects; for j = 1, #t do br[#br + 1] = t[j] end
+        t = ck.edge_rects; for j = 1, #t do er[#er + 1] = t[j] end
+        t = ck.surface_spans; for j = 1, #t do ss[#ss + 1] = t[j] end
+        t = ck.cascade_chains; for j = 1, #t do cc[#cc + 1] = t[j] end
+        t = ck.droplet_circles; for j = 1, #t do dc[#dc + 1] = t[j] end
+      end
+    end
+
     g.geom_version = g.geom_version + 1
-    if not g:is_active() then
+    if not g:is_active() and not g.has_dirty then
       g.edge_settled = true
     end
   end
@@ -1953,17 +3048,25 @@ function M.new(w, h, sea_y, opts)
     local min_y = g.active_min_y
     if g.has_flow then
       g.has_flow = false
-      for cy = 0, rows - 1 do
-        if row_had_flow[cy] then
-          row_had_flow[cy] = false
-          local base = cy * cols
-          for cx = 0, cols - 1 do
+      local fn = g.flow_row_n
+      for k = 1, fn do
+        local fcy = flow_rows[k]
+        flow_rows[k] = nil
+        if row_had_flow[fcy] then
+          row_had_flow[fcy] = false
+          local fc0 = row_flow_c0[fcy]
+          local fc1 = row_flow_c1[fcy]
+          row_flow_c0[fcy] = cols
+          row_flow_c1[fcy] = -1
+          local base = fcy * cols
+          for cx = fc0, fc1 do
             local i = base + cx + 1
             flow_vx[i] = 0
             flow_vy[i] = 0
           end
         end
       end
+      g.flow_row_n = 0
     end
     if min_y > max_y then
       if not defer_geom and g.has_dirty then g:rebuild_geometry() end
@@ -1979,10 +3082,7 @@ function M.new(w, h, sea_y, opts)
     local col_free_row = g._col_free_row
     local row_open = g._row_open
 
-    -- Pass 1: Vertical gravity ONLY (no budget cutoff).
-    -- Walking bottom-to-top while dynamically reading g.active_min_y lets a
-    -- breach wake and drop the entire column up to the pond surface in one
-    -- frame (no floating upper water bands, no air pockets inside deep ponds).
+    -- Pass 1: Vertical gravity ONLY (no budget cutoff), over active X-bounds.
     local cy = max_y
     while cy >= g.active_min_y do
       if row_active[cy] then
@@ -1991,8 +3091,10 @@ function M.new(w, h, sea_y, opts)
         local row_bottom_px = (cy + 1) * CELL
         local below_sea = (cy * CELL >= sea_limit)
         local is_sea_row = (not below_sea) and ((row_bottom_px >= sea_limit) or (cy + 1 >= rows))
-        local col_start = left_first and 0 or (cols - 1)
-        local col_end = left_first and (cols - 1) or 0
+        local ac0 = row_act_c0[cy]
+        local ac1 = row_act_c1[cy]
+        local col_start = left_first and ac0 or ac1
+        local col_end = left_first and ac1 or ac0
         local col_step = left_first and 1 or -1
 
         for cx = col_start, col_end, col_step do
@@ -2002,7 +3104,7 @@ function M.new(w, h, sea_y, opts)
             if below_sea then
               level[i] = 0
               g.sea_volume_acc = g.sea_volume_acc + lv
-              mark_dirty(cy)
+              mark_dirty_cell(cx, cy)
               if is_sea_row then sea_cd[cx] = 0 end
             elseif not is_sea_row then
               local bi = below_base + cx + 1
@@ -2017,13 +3119,12 @@ function M.new(w, h, sea_y, opts)
                   level[bi] = blv + amt
                   flow_vy[i] = flow_vy[i] + amt
                   flow_vy[bi] = flow_vy[bi] + amt
-                  row_had_flow[cy] = true
-                  row_had_flow[cy + 1] = true
-                  g.has_flow = true
-                  mark_dirty(cy)
-                  mark_dirty(cy + 1)
-                  wake_row(cy + 1)
-                  if cy > 0 then wake_row(cy - 1) end
+                  note_flow(cy, cx, cx)
+                  note_flow(cy + 1, cx, cx)
+                  mark_dirty_cell(cx, cy)
+                  mark_dirty_cell(cx, cy + 1)
+                  wake_span(cx, cx, cy + 1)
+                  if cy > 0 then wake_span(cx, cx, cy - 1) end
                 end
               end
             end
@@ -2036,20 +3137,24 @@ function M.new(w, h, sea_y, opts)
     end
 
     -- Pass 2: Horizontal relaxation across all active rows (including rows
-    -- woken during Pass 1). Zero per-row closures; scans only [scan_c0..scan_c1].
+    -- woken during Pass 1), restricted to each row's active X-bounds.
     for cy = g.active_max_y, g.active_min_y, -1 do
       if row_active[cy] then
+        local ac0 = row_act_c0[cy]
+        local ac1 = row_act_c1[cy]
         row_active[cy] = false
+        row_act_c0[cy] = cols
+        row_act_c1[cy] = -1
 
         local base = cy * cols
         local below_base = (cy + 1) * cols
         local row_bottom_px = (cy + 1) * CELL
-        local row_needs_wake = false
+        local wake_c0, wake_c1 = cols, -1
         local below_sea = (cy * CELL >= sea_limit)
         local is_sea_row = (not below_sea) and ((row_bottom_px >= sea_limit) or (cy + 1 >= rows))
 
         local wet_c0, wet_c1 = cols, -1
-        for cx = 0, cols - 1 do
+        for cx = ac0, ac1 do
           local i = base + cx + 1
           if level[i] > 0 and static_cell[i] == 0 then
             if cx < wet_c0 then wet_c0 = cx end
@@ -2058,7 +3163,7 @@ function M.new(w, h, sea_y, opts)
         end
 
         if is_sea_row and wet_c0 > wet_c1 then
-          for cx = 0, cols - 1 do sea_cd[cx] = 0 end
+          for cx = ac0, ac1 do sea_cd[cx] = 0 end
         end
 
         -- Horizontal span relaxation over contiguous open runs on row cy.
@@ -2068,12 +3173,36 @@ function M.new(w, h, sea_y, opts)
         if wet_c0 <= wet_c1 and not below_sea then
           local scan_c0, scan_c1
           if is_sea_row then
-            scan_c0, scan_c1 = 0, cols - 1
-            for x = 0, cols - 1 do
+            scan_c0, scan_c1 = wet_c0, wet_c1
+            for x = wet_c0, wet_c1 do
               local i = base + x + 1
               local s = solid[i]
               if s == -1 then s = ensure_solid(x, cy) end
               row_open[x] = (s == 0 and static_cell[i] == 0) and 1 or 0
+            end
+            for x = wet_c0 - 1, 0, -1 do
+              local i = base + x + 1
+              local s = solid[i]
+              if s == -1 then s = ensure_solid(x, cy) end
+              if s == 0 and static_cell[i] == 0 then
+                row_open[x] = 1
+                scan_c0 = x
+              else
+                row_open[x] = 0
+                break
+              end
+            end
+            for x = wet_c1 + 1, cols - 1 do
+              local i = base + x + 1
+              local s = solid[i]
+              if s == -1 then s = ensure_solid(x, cy) end
+              if s == 0 and static_cell[i] == 0 then
+                row_open[x] = 1
+                scan_c1 = x
+              else
+                row_open[x] = 0
+                break
+              end
             end
           else
             local cur_tag = free_base + cy
@@ -2165,7 +3294,10 @@ function M.new(w, h, sea_y, opts)
                 local rst = row_open[cx]
                 if rst == 0 then break end
                 if rst == 2 and not ((cx > scan_c0 and row_open[cx - 1] == 1) or (cx < scan_c1 and row_open[cx + 1] == 1)) then
-                  if level[base + cx + 1] > 0 then row_needs_wake = true end
+                  if level[base + cx + 1] > 0 then
+                    if cx < wake_c0 then wake_c0 = cx end
+                    if cx > wake_c1 then wake_c1 = cx end
+                  end
                   break
                 end
                 local lv = level[base + cx + 1]
@@ -2200,11 +3332,13 @@ function M.new(w, h, sea_y, opts)
                       level[i] = v - spill
                       g.sea_volume_acc = g.sea_volume_acc + spill
                       flow_vx[i] = flow_vx[i] + (edge_r and spill or -spill)
-                      row_had_flow[cy] = true
-                      g.has_flow = true
-                      mark_dirty(cy)
-                      if cy > 0 then wake_row(cy - 1) end
-                      if level[i] > 0 then row_needs_wake = true end
+                      note_flow(cy, rx0, rx0)
+                      mark_dirty_cell(rx0, cy)
+                      if cy > 0 then wake_span(rx0, rx0, cy - 1) end
+                      if level[i] > 0 then
+                        if rx0 < wake_c0 then wake_c0 = rx0 end
+                        if rx0 > wake_c1 then wake_c1 = rx0 end
+                      end
                     end
                   elseif supported and run_total <= 1 then
                     level[base + rx0 + 1] = 0
@@ -2212,9 +3346,10 @@ function M.new(w, h, sea_y, opts)
                       g.sea_volume_acc = g.sea_volume_acc + run_total
                       sea_cd[rx0] = 0
                     end
-                    mark_dirty(cy)
+                    mark_dirty_cell(rx0, cy)
                   elseif has_drop then
-                    row_needs_wake = true
+                    if rx0 < wake_c0 then wake_c0 = rx0 end
+                    if rx0 > wake_c1 then wake_c1 = rx0 end
                   end
                 elseif supported and (run_max - run_min) <= 2 then
                   -- Fast flat-pool snap & sleep: distribute exact mass evenly with
@@ -2233,7 +3368,7 @@ function M.new(w, h, sea_y, opts)
                     end
                   end
                   if snapped then
-                    mark_dirty(cy)
+                    mark_dirty_span(rx0, rx1, cy)
                   end
                 else
                   -- Unified Drop-Aware Bresenham Prefix-Sum Flux (both supported
@@ -2300,8 +3435,7 @@ function M.new(w, h, sea_y, opts)
                         local fi = base + rx0 + k
                         flow_vx[fi] = flow_vx[fi] + f
                         flow_vx[fi + 1] = flow_vx[fi + 1] + f
-                        row_had_flow[cy] = true
-                        g.has_flow = true
+                        note_flow(cy, rx0, rx1)
                         run_moved = true
                       end
                     end
@@ -2322,8 +3456,7 @@ function M.new(w, h, sea_y, opts)
                         local fi = base + rx0 + k
                         flow_vx[fi] = flow_vx[fi] - m
                         flow_vx[fi + 1] = flow_vx[fi + 1] - m
-                        row_had_flow[cy] = true
-                        g.has_flow = true
+                        note_flow(cy, rx0, rx1)
                         run_moved = true
                       end
                     end
@@ -2336,8 +3469,7 @@ function M.new(w, h, sea_y, opts)
                     g.sea_volume_acc = g.sea_volume_acc + spill
                     local fi = base + rx0 + 1
                     flow_vx[fi] = flow_vx[fi] - spill
-                    row_had_flow[cy] = true
-                    g.has_flow = true
+                    note_flow(cy, rx0, rx0)
                     run_moved = true
                   end
                   if edge_r and row_buf[rlen] > 0 then
@@ -2346,13 +3478,12 @@ function M.new(w, h, sea_y, opts)
                     g.sea_volume_acc = g.sea_volume_acc + spill
                     local fi = base + rx0 + rlen
                     flow_vx[fi] = flow_vx[fi] + spill
-                    row_had_flow[cy] = true
-                    g.has_flow = true
+                    note_flow(cy, rx1, rx1)
                     run_moved = true
                   end
 
                   if run_moved then
-                    mark_dirty(cy)
+                    mark_dirty_span(rx0, rx1, cy)
                     local new_min, new_max = MAX_LVL, 0
                     for k = 1, rlen do
                       local v = row_buf[k]
@@ -2366,16 +3497,18 @@ function M.new(w, h, sea_y, opts)
                         local bs = solid[bi]
                         if bs == -1 then bs = ensure_solid(x, cy + 1) end
                         if bs == 0 and level[bi] < MAX_LVL then
-                          wake_row(cy + 1)
+                          wake_span(x, x, cy + 1)
                         end
                       end
                     end
-                    if cy > 0 then wake_row(cy - 1) end
+                    if cy > 0 then wake_span(rx0, rx1, cy - 1) end
                     if (new_max - new_min) > 2 or not supported then
-                      row_needs_wake = true
+                      if rx0 < wake_c0 then wake_c0 = rx0 end
+                      if rx1 > wake_c1 then wake_c1 = rx1 end
                     end
                   elseif has_drop then
-                    row_needs_wake = true
+                    if rx0 < wake_c0 then wake_c0 = rx0 end
+                    if rx1 > wake_c1 then wake_c1 = rx1 end
                   end
                 end
 
@@ -2388,7 +3521,8 @@ function M.new(w, h, sea_y, opts)
                     local i = base + k + 1
                     local v = level[i]
                     if v > 0 and static_cell[i] == 0 then
-                      row_needs_wake = true
+                      if k < wake_c0 then wake_c0 = k end
+                      if k > wake_c1 then wake_c1 = k end
                       local cd = sea_cd[k] + 1
                       sea_cd[k] = cd
                       if cd >= SEA_DRAIN_DELAY then
@@ -2397,8 +3531,8 @@ function M.new(w, h, sea_y, opts)
                         local drop = (v < rate) and v or rate
                         level[i] = v - drop
                         g.sea_volume_acc = g.sea_volume_acc + drop
-                        mark_dirty(cy)
-                        if cy > 0 then wake_row(cy - 1) end
+                        mark_dirty_cell(k, cy)
+                        if cy > 0 then wake_span(k, k, cy - 1) end
                         if not splashed and on_sea_drain then
                           splashed = true
                           on_sea_drain(k * CELL + 4, sea_limit)
@@ -2414,25 +3548,42 @@ function M.new(w, h, sea_y, opts)
               end
             else
               if st == 2 and level[base + cx + 1] > 0 then
-                row_needs_wake = true
+                if cx < wake_c0 then wake_c0 = cx end
+                if cx > wake_c1 then wake_c1 = cx end
               end
               cx = cx + 1
             end
           end
         end
 
-        if row_needs_wake then
-          wake_row(cy)
+        if wake_c0 <= wake_c1 then
+          wake_span(wake_c0, wake_c1, cy)
         end
       end
     end
 
-    -- Tighten active [min_y, max_y] bounds so settled grids cost O(1).
+    -- Tighten active [min_y, max_y] bounds and stamp active chunks (scanning
+    -- only the active row window, never 0..rows-1).
+    local act_stamp = g.chunk_active_stamp + 1
+    g.chunk_active_stamp = act_stamp
+    local scan_a0 = (min_y < g.active_min_y) and min_y or g.active_min_y
+    local scan_a1 = (max_y > g.active_max_y) and max_y or g.active_max_y
+    if scan_a0 < 0 then scan_a0 = 0 end
+    if scan_a1 >= rows then scan_a1 = rows - 1 end
     local nmin, nmax = rows, -1
-    for cy = 0, rows - 1 do
+    for cy = scan_a0, scan_a1 do
       if row_active[cy] then
         if cy < nmin then nmin = cy end
         if cy > nmax then nmax = cy end
+        local ccy = cy >> CHUNK_SHIFT
+        local ccx0 = row_act_c0[cy] >> CHUNK_SHIFT
+        local ccx1 = row_act_c1[cy] >> CHUNK_SHIFT
+        if ccx0 < 0 then ccx0 = 0 end
+        if ccx1 >= chunk_cols then ccx1 = chunk_cols - 1 end
+        for ccx = ccx0, ccx1 do
+          local ck = get_or_create_chunk(ccx, ccy)
+          ck.active_stamp = act_stamp
+        end
       end
     end
     g.active_min_y = nmin
