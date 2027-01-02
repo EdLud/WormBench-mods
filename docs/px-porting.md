@@ -828,7 +828,7 @@ Sentry Gun component options, also saved in profiles:
 |---|---:|---:|---|
 | Ammo per turn (`ammo`) | 20 | 1–1000 | Rounds in each sentry, refilled every turn. |
 | Damage per shot (`damage`) | 2 | 0–1000 | Damage from each round; zero permits push without damage. |
-| Push (%) (`push_pct`) | 100 | 0–1000 | Normal Uzi knockback at 100, none at 0, twice normal at 200. |
+| Push (%) (`push_pct`) | 100 | 0–1000 | Half the stock Uzi's knockback at 100, none at 0, the Uzi's own at 200. |
 
 For example, under `[options."px.sentry_gun"]`, set `ammo = 30`,
 `damage = 3` and `push_pct = 150`. The separate Health option remains available.

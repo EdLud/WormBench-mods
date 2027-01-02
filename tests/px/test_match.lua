@@ -1809,7 +1809,7 @@ do
   local bullet = M.bullets[1]
   local dx, dy = bullet.x - body.x, bullet.y - (body.y - turret.muzzle_up)
   check("2 damage, muzzle origin, unit direction, only its own feet excluded",
-    bullet.damage == 2 and bullet.push_pct == 100 and bullet.ignore[1] == body and #bullet.ignore == 1
+    bullet.damage == 2 and bullet.push_pct == 50 and bullet.ignore[1] == body and #bullet.ignore == 1
     and math.abs(dx * dx + dy * dy - 121) < 0.02
     and math.abs(bullet.dx * bullet.dx + bullet.dy * bullet.dy - 1) < 0.001)
   check("rounds create no explosion actors", #M.actor_booms == 0)
@@ -7237,9 +7237,10 @@ do
     check(kind .. ": configured health copied to each placement", t.state[body.id].health == health)
   end
   for _, options in ipairs({
-    { ammo = 1, damage = 0, push_pct = 0 },
-    { ammo = 37, damage = 17, push_pct = 250 },
-    { ammo = 1000, damage = 1000, push_pct = 1000 },
+    { ammo = 1, damage = 0, push_pct = 0, native_push = 0 },
+    { ammo = 2, damage = 1, push_pct = 1, native_push = 1 },
+    { ammo = 37, damage = 17, push_pct = 250, native_push = 125 },
+    { ammo = 1000, damage = 1000, push_pct = 1000, native_push = 500 },
   }) do
     new_match()
     HIGHLANDER_CLAIMING = "px.sentry_gun"
@@ -7255,7 +7256,7 @@ do
     t.fire(t, body, s)
     local shot = M.bullets[#M.bullets]
     check("sentry: configured damage and push reach each native round",
-      shot.damage == options.damage and shot.push_pct == options.push_pct and s.ammo == options.ammo - 1)
+      shot.damage == options.damage and shot.push_pct == options.native_push and s.ammo == options.ammo - 1)
     M.message(worm(32), wa.msg.START_TURN)
     check("sentry: each turn refills its configured ammo", s.ammo == options.ammo and s.active)
   end

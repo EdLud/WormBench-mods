@@ -13,6 +13,7 @@ function M.builder()
   local SND = "sounds/sentry_gun/"
   local MUZZLE_OUT = 11 -- pixels from the pivot along the bore
   local SPREAD_TENTHS = 20 -- +-2.0 degrees
+  local UZI_PUSH_DIVISOR = 2 -- Push at 100% is half a stock Uzi round's
   local CASING = ART .. "casing.png"
   local CASING_FRAMES, CASING_LIFE = 16, 100
   local CASING_JITTER_DEG = 17 -- PX's RandomFloat(-0.3, 0.3) rad
@@ -66,10 +67,12 @@ function M.builder()
     local dx, dy = wa.math.sin(rad), wa.math.cos(rad)
     local mx, my = turret.muzzle(t, a, s.angle)
     casing(t, a, s, rad)
+    -- fire_bullet takes whole percents; rounded up, so only a Push of 0 has none
+    local push_pct = (t.push_pct + UZI_PUSH_DIVISOR - 1) // UZI_PUSH_DIVISOR
     wa.weapons.fire_bullet {
       weapon = "stock.uzi", owner = owner,
       x = mx, y = my, dx = dx, dy = dy,
-      damage = t.damage, push_pct = t.push_pct, ignore = { a },
+      damage = t.damage, push_pct = push_pct, ignore = { a },
     }
     s.ammo = s.ammo - 1
     if s.ammo <= 0 then

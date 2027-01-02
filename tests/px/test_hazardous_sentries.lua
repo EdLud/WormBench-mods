@@ -404,7 +404,7 @@ do
   local shot = M.bullets[1]
   check("it fires", shot ~= nil, #M.bullets)
   check("with its own body as the owner, which keeps out of the round", shot and shot.owner == a and shot.ignore[1] == a)
-  check("on the add-on's damage and push", shot and shot.damage == 2 and shot.push_pct == 100)
+  check("on the add-on's damage and push", shot and shot.damage == 2 and shot.push_pct == 50)
   blue.x = 5000
   red.x, red.y, red.vx = a.x - 120, a.y - 5, 1
   turn_start(red)
