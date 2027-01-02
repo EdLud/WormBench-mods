@@ -1,4 +1,4 @@
--- Tetris Builder: draws Tetris pieces into the land, one a click: 1 to 7 choose one, Up and Down turn it.
+-- Tetris Builder: draws Tetris pieces into the land, one a click: 1 to 7 choose one, Left and Right turn it.
 
 local room = require("lib/make_room")
 local rules = require("lib/builder_rules")
@@ -38,17 +38,19 @@ local PICK = 92 -- a stock sound
 local PIECE_MS = 10000 -- the turn clock after each piece
 local CANT_FIRE = 120 -- the stock sound for a refused shot
 local ON_TOOL = { roping = true, bungee = true, parachuting = true, jetpacking = true }
+-- On its feet, between clicks included: here Left and Right turn the piece, and the worm stays where it is.
+local BUILDING = { standing = true, walking = true, ready = true, prefiring = true, firing = true, fired = true }
 local GHOST = 0xFF505050 -- the piece at the cursor, added to what's behind it
 
 -- This turn's: the piece chosen, the way round it is, and whether the theme has played.
 local piece, way, theme_played = PIECES[1], 1, false
 local aim -- { x, y, left, right }: the cursor and the piece's room, nil while the weapon isn't out
 local placed = 0 -- the last shot of this use that has its piece
-local up_held, down_held = true, true -- a key held as the weapon comes out is no press
+local left_held, right_held = true, true -- a key held as the weapon comes out is no press
 
 local function reset()
   piece, way, theme_played, aim = PIECES[1], 1, false, nil
-  placed, up_held, down_held = 0, true, true
+  placed, left_held, right_held = 0, true, true
 end
 
 -- Where a worm may build: the whole map, or its own half (lib/builder_rules).
@@ -128,7 +130,7 @@ function weapon.setup()
 
   wa.on.worm_message(function(worm)
     if not worm.turn then return end
-    if not out(worm) then aim, up_held, down_held = nil, true, true; return end
+    if not out(worm) then aim, left_held, right_held = nil, true, true; return end
     if worm.state == "ready" then
       placed = 0
     elseif worm.state == "prefiring" and worm.shots_used ~= placed then
@@ -147,9 +149,11 @@ function weapon.setup()
       end
     end
     local held = wa.world.keys()
-    local turn = (held.up and not up_held and 1 or 0) - (held.down and not down_held and 1 or 0)
-    up_held, down_held = held.up, held.down
-    if turn ~= 0 and piece.ways > 1 then
+    local building = BUILDING[worm.state]
+    local turn = (held.right and not right_held and 1 or 0) - (held.left and not left_held and 1 or 0)
+    left_held, right_held = held.left, held.right
+    if building and (held.left or held.right) then worm:clear_keys() end -- before WA walks the worm
+    if building and turn ~= 0 and piece.ways > 1 then
       way = (way - 1 + turn) % piece.ways + 1
       wa.sound.play(worm, PICK)
     end
@@ -163,7 +167,7 @@ function weapon.setup()
   wa.on.turn_end(reset)
 
   require("lib/weapon_hint").register(ID, function()
-    return "Piece: " .. piece.name .. (keys and "\n1 to 7: choose a piece" or "") .. "\nUp and Down: turn it"
+    return "Piece: " .. piece.name .. (keys and "\n1 to 7: choose a piece" or "") .. "\nLeft and Right: turn it"
   end)
 
   local brushes = {}

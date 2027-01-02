@@ -61,7 +61,7 @@ local function new_match(without_keys)
     world = {
       size = function() return LEVEL end,
       pointer = function() return cursor end,
-      keys = function() return { up = arrows.up == true, down = arrows.down == true } end,
+      keys = function() return { left = arrows.left == true, right = arrows.right == true } end,
       set_turn_clock = function(ms) clock = ms end,
     },
     worms = { all = near(worms) }, mines = { all = near(mines) },
@@ -101,6 +101,7 @@ local function new_match(without_keys)
     sent[#sent + 1] = spec
     if self.state == "ready" then self.state, self.shots_used = "prefiring", (self.shots_used or 0) + 1 end
   end
+  function w:clear_keys() self.cleared = (self.cleared or 0) + 1 end
   local on_click = weapon.definition.on_click
   weapon.definition.on_click = function(ev)
     on_click(ev)
@@ -163,7 +164,7 @@ do
   check("and the keys choose nothing", hint():match("Piece: (%u)") == "Z" and count(92) == 7)
 end
 
-print("tetris builder: Up and Down turn the piece")
+print("tetris builder: Left and Right turn the piece")
 do
   local weapon, w = new_match()
   frame(w)
@@ -175,7 +176,7 @@ do
     local fw, fh = png_size(first.sprite)
     local seen = { [first.sprite] = true }
     for turn = 1, WAYS[name] - 1 do
-      arrow(w, "up")
+      arrow(w, "right")
       local q = drawn()[1]
       local pw, ph = png_size(q.sprite)
       assert(not seen[q.sprite], name .. ": a new way round")
@@ -183,23 +184,32 @@ do
       assert(turn % 2 == 0 and pw == fw and ph == fh or turn % 2 == 1 and pw == fh and ph == fw, name .. ": turned")
       assert(q.points[2][1] - q.points[1][1] == pw and q.points[3][2] - q.points[2][2] == ph, name .. ": at its own size")
     end
-    arrow(w, "up")
+    arrow(w, "right")
     assert(drawn()[1].sprite == first.sprite, name .. ": back round to the first")
   end
   check("each piece goes round clockwise and comes back", true)
-  press(w, "2"); arrow(w, "down")
-  check("Down turns it the other way", drawn()[1].sprite:find("/j_3.png", 1, true) ~= nil, drawn()[1].sprite)
-  arrow(w, "up")
-  check("and Up back", drawn()[1].sprite:find("/j_0.png", 1, true) ~= nil)
-  arrows.up = true; frame(w); frame(w); frame(w); arrows.up = nil; frame(w)
+  press(w, "2"); arrow(w, "left")
+  check("Left turns it the other way", drawn()[1].sprite:find("/j_3.png", 1, true) ~= nil, drawn()[1].sprite)
+  arrow(w, "right")
+  check("and Right back", drawn()[1].sprite:find("/j_0.png", 1, true) ~= nil)
+  arrows.right = true; frame(w); frame(w); frame(w); arrows.right = nil; frame(w)
   check("a held key turns it once", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil, drawn()[1].sprite)
-  w.weapon = "stock.bazooka"; arrows.up = true; frame(w); w.weapon = ID; frame(w); arrows.up = nil; frame(w)
+  w.weapon = "stock.bazooka"; arrows.right = true; frame(w); w.weapon = ID; frame(w); arrows.right = nil; frame(w)
   check("a key held as the weapon comes out doesn't", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil)
-  press(w, "2"); arrow(w, "up")
+  press(w, "2"); arrow(w, "right")
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
   check("a turned piece is placed as shown", stamps[1].sprite:find("/j_1.png", 1, true) ~= nil, stamps[1].sprite)
   frame(w)
   check("and stays that way round for the next", drawn()[1].sprite:find("/j_1.png", 1, true) ~= nil)
+  w.cleared = 0; frame(w)
+  check("no key, nothing cleared", w.cleared == 0)
+  arrows.left = true; frame(w); frame(w); arrows.left = nil; frame(w)
+  check("a held key never walks the worm", w.cleared == 2, w.cleared)
+  w.state, w.cleared = "roping", 0
+  local before = drawn()[1].sprite
+  arrow(w, "right"); arrow(w, "left"); arrow(w, "left")
+  check("on the rope the keys are WA's: no turn, nothing cleared", drawn()[1].sprite == before and w.cleared == 0)
+  w.state = "ready"
   press(w, "3")
   check("another piece comes up its first way round", drawn()[1].sprite:find("/l_0.png", 1, true) ~= nil)
 end
@@ -323,7 +333,7 @@ print("tetris builder: the 1.0.0 DLL")
 do
   local weapon, w = new_match(true)
   frame(w)
-  check("without key watching it places the first piece", hint() == "Piece: I\nUp and Down: turn it", hint())
+  check("without key watching it places the first piece", hint() == "Piece: I\nLeft and Right: turn it", hint())
   weapon.definition.on_click{ worm = w, x = 500, y = 300 }
   check("and still works", stamps[1].sprite:find("/i_0.png", 1, true) ~= nil)
 end

@@ -25,7 +25,7 @@ local GONE = { dying = true, drowning = true, dead = true }
 local RULES = {
   { "BYO Fort", color = "yellow" },
   { "Build your own fort: start with your Tetris Builders.", color = "cyan" },
-  { "1 to 7 choose a piece, Up and Down turn it, a click places it on your half of the map.", color = "green" },
+  { "1 to 7 choose a piece, Left and Right turn it, a click places it on your half of the map.", color = "green" },
   { "Don't cross the middle: your worm goes back and loses its turn.", color = "red" },
 }
 

@@ -1380,7 +1380,9 @@ rule set can set the pieces and keep a worm to its own half of the map
   so the next piece can go down meanwhile.
 - **The turn clock** is set to 10 seconds at every piece, as PX does.
 - **Keys** 1 to 7 choose a piece (`wa.keys`, after 1.0.0; the 1.0.0 DLL places
-  only the I), Up turns it clockwise and Down counterclockwise. PX has ten fixed
+  only the I), Right turns it clockwise and Left counterclockwise. The worm doesn't
+  walk meanwhile (`worm:clear_keys`, before WA reads the keys at the frame's
+  end); on the rope and other tools the keys stay WA's. PX has ten fixed
   pieces on 1 to 0, J, L and T twice; 0rang3 wanted seven that turn. The choice
   and its way round last until another piece is chosen or the turn ends.
   `tools/make_tetris_art.py` makes the 19 sheets from PX's blocks, the light
